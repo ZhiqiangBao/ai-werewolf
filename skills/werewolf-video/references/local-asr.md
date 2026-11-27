@@ -4,7 +4,7 @@
 
 ## 语言路由与 workflow
 
-`video:make` 的 TTS 继续使用现有在线 Qwen Token Plan；本地服务仅用于中文/英语 ASR，不是本地 TTS 服务。ASR provider 选择不会把 TTS 改成本地合成。
+`video:make` 按选定的 TTS 模型配音，默认使用 DashScope 的 `qwen-audio-3.1-tts-flash`。本地服务用于中文和英语 ASR，ASR 路由与 TTS 模型独立。[批量 TTS](tts-batch.md)
 
 `pnpm video:make` 支持：
 
@@ -12,7 +12,7 @@
 - 可选 `--asr-aliases=FILE`
 - 可选 `--alignment-provider=qwen-token-plan|qwen-dashscope`
 
-ASR 默认关闭（`off`），按需启用，不会因制作视频自动产生识别请求。显式 `auto` 才按语言路由：中文和英语使用本地 Q8，日语使用 Qwen Token Plan 在线 ASR。日语生产只能用在线 Qwen；显式 `local` 或 `mimo-token-plan` 会被拒绝。MiMo 日语结果仅保存在单独实验报告中，不能进入日语生产路由。
+ASR 默认关闭（`off`）。选择 `auto` 后，中文和英语使用本地 ASR 服务及其已配置的后端，日语使用 Qwen Token Plan 在线 ASR。日语生产支持在线 Qwen，选择 `local` 或 `mimo-token-plan` 会被拒绝。MiMo 日语结果见单独的实验报告。
 
 `auto` 不会在中文/英语本地服务不可用时改走在线 ASR。选择启用 ASR 后，第一次制作前按源局语言准备路由，并在产生外部 TTS 请求前确认前置条件：中文/英语使用 `auto` 时先完成本机模型注册并确认服务 `ready`；日语或显式 Token Plan Qwen 路由须确认项目加密模型库中有可解密的 Qwen Token Plan 条目；显式 `qwen-dashscope` 路由固定读取 `DASHSCOPE_API_KEY`，使用官方 `qwen-audio-3.1-asr-flash` HTTP 接口，不读取 Token Plan 凭据，也不自动回退。Qwen Token Plan ASR 只从 `data/models.json` 和对应项目主密钥读取此凭据，不读取 `WEREWOLF_TTS_API_KEY`；TTS 的凭据来源见 [批量 TTS](tts-batch.md)。如当前机器缺少本地模型，不要假设示例路径存在或擅自下载；在用户授权下显式改选云端路由，或先取得模型安装授权。`off` 是当前默认值，表示没有执行语义核对；不能标记为语音内容通过。
 
@@ -172,6 +172,6 @@ pnpm video:import-alignment --audio=data/video/<room-id>/audio/<clip>.wav --loca
 | 运行方式 | 模型身份 | 权重体积 / SHA-256 |
 | --- | --- | --- |
 | Transformers/CUDA | `Qwen/Qwen3-ASR-0.6B-hf`，revision `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c` | 1,564,928,088 B；`d3f212dd20abecd315d830bc54ae3865e56ebfc3276484e57b771288ba27fd35` |
-| GGUF/Vulkan 当前默认 | `handy-computer/Qwen3-ASR-1.7B-gguf`，revision `0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f`，Q8_0 | 2,185,030,624 B；`9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7` |
+| GGUF/Vulkan 推荐配置 | `handy-computer/Qwen3-ASR-1.7B-gguf`，revision `0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f`，Q8_0 | 2,185,030,624 B；`9a0d81792dfea2d5f278b8a63deb3ea6e02139ce42c2301f32ea19c4f77526b7` |
 
-中文/英语当前本地默认采用 Q8；0.6B Transformers 保留为备用。Q5_K_M 是先前社区 GGUF 对比方案，已不作为当前可用模型。2026-11-03 已完成中、英、日各 10 段、各模型三轮的 Q5/Q8 冻结对比；Q8 的日语原稿差异从 7.59% 降至 5.16%，但仍有否定词等重要错误，不能据此开放日语本地生产。完整数据保存在游戏仓库 `docs/评估/Qwen3-ASR-1.7B量化对比.md`，早期 0.6B 数据为 `docs/本地音频核对与ASR对比.md`；这些历史报告不随独立技能包附带。日语生产只能用在线 Qwen。
+中文和英语本地识别推荐将服务配置为 GGUF Q8，省略后端配置时服务默认使用 Transformers。Q5_K_M 是早期对比方案。2026-11-03 的中、英、日样本对比每种语言各 10 段，每种模型各三轮。Q8 的日语原稿差异从 7.59% 降至 5.16%，仍有否定词等重要错误，日语生产使用在线 Qwen。完整数据保存在游戏仓库 `docs/评估/Qwen3-ASR-1.7B量化对比.md`，早期 0.6B 数据保存在 `docs/本地音频核对与ASR对比.md`。

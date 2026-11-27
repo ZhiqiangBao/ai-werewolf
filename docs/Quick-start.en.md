@@ -6,7 +6,7 @@ Use this guide to start the game on your own computer, prepare a room, and invit
 
 ## 1. Install and start
 
-Install **Node.js 22.12 or newer** and **pnpm**. If pnpm is not available, install it with:
+Install **Node.js 22.12 or newer**, **pnpm**, and **Git**. If pnpm is not available, install it with:
 
 ```bash
 npm install -g pnpm
@@ -23,7 +23,7 @@ pnpm dev
 
 Open **http://127.0.0.1:5173/** in your browser. The development page and its API use the same local service.
 
-To start in production mode, first run `pnpm build`, then run `pnpm start`. Rebuild after changing web source files, and restart after changing server source files.
+For a production build, run `pnpm build` and then `pnpm start`. Use `pnpm status` to check for `production`. If the service is in `dev`, run `pnpm stop`, then start production in the foreground with `node --import tsx apps/server/src/main.ts` using the same data directory, host, and port settings. Rebuild after changing web source files, and restart after changing server source files.
 
 ## 2. Choose your interface language
 

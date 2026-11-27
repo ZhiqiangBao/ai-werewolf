@@ -12,7 +12,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
-![API](https://img.shields.io/badge/API-Chat_Completions-8B5CF6?style=flat-square)
+![API](https://img.shields.io/badge/API-3_Protocols-8B5CF6?style=flat-square)
 
 [快速开始](#-快速开始) · [开一局](#-从建房到天黑) · [配置模型](#-把模型请上桌) · [项目架构](#-引擎与座位如何配合) · [开发与扩展](#-开发与扩展)
 
@@ -315,7 +315,10 @@ ai-werewolf/
 │  ├─ engine/             角色、流程、技能结算与胜负判定
 │  ├─ llm/                提示词、模拟玩家与模型适配器
 │  └─ session/            房间、座位对话、调度、存储与密钥处理
-└─ docs/                  规则基线、诊断记录与架构设计
+├─ local-clients/         外部 AI 席位客户端
+├─ scripts/               服务管理、工具检查和视频制作程序
+├─ skills/                视频制作与对局检查指引
+└─ docs/                  使用与维护指南、规则、问题清单及历史归档
 ```
 
 | 技术 | 用途 |
@@ -355,7 +358,7 @@ pnpm simulate standard12 night-001
 - **动态复制技能**：镜隐迷踪已分离真实身份、查验表现、独立资源与启用时点，使用多夜间步骤和生命周期钩子。新角色复制效果仍须单独定义并验证。
 - **扩展模型协议**：在 `llm/src/adapters` 注册编码与解析器，复用语义历史、工具 Schema、共享网络层和规则引擎。
 
-角色工具注册、语义历史、三协议适配器、真人候场和镜隐迷踪已落地。扩展点见 [模块化与多协议实现](docs/模块化与多协议设计.md)，历史分析见 [架构评估与后续演进](docs/架构评估与后续演进.md)。当前待处理事项以 [待解决问题](docs/待解决问题.md) 为唯一入口，完成结果见 [已解决问题与已实现改进](docs/已解决问题与已实现改进.md)。
+从 [模块化与多协议实现](docs/模块化与多协议设计.md) 查看角色工具、协议适配和席位上下文的扩展入口。当前待处理事项见 [待解决问题](docs/待解决问题.md)，完成结果见 [已解决问题与已实现改进](docs/已解决问题与已实现改进.md)。
 
 <details>
 <summary><b>🧪 使用已配置模型做诊断</b></summary>
@@ -461,6 +464,8 @@ HOST=0.0.0.0 PORT=5173 pnpm dev
 备份或迁移时，保留整个数据目录，包括房间存档、`models.json` 和已使用的 `model-key-envs.json`。恢复席位密钥和模型库中直接填写的 API Key 都需要原项目主密钥。使用默认密钥文件时，一并备份数据目录下的 `secret.key`。使用 `WEREWOLF_SECRET` 时，在目标服务设置相同的值。模型库通过环境变量取密钥的，还需在目标主机设置相应的供应商环境变量，再启动服务，供后续选用这些模型。
 
 ## 📚 文档与常见问题
+
+按用途查找使用、规则、开发和维护指南，见 [项目文档导航](docs/README.md)。
 
 | 想了解什么 | 从这里开始 |
 | :--- | :--- |
