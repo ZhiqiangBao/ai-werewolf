@@ -12,7 +12,8 @@ import type { GameEvent, GodProjection, RoomBrief } from '@werewolf/protocol';
 import { publicCaption } from '../src/components/TableWithCaption';
 import { VoteChart } from '../src/components/VoteChart';
 import { EventLog } from '../src/components/EventLog';
-import { SeatRing } from '../src/components/SeatRing';
+import { SeatInspector, SeatRing } from '../src/components/SeatRing';
+import { IdentityCard } from '../src/components/Cards';
 import { SkillAnimation } from '../src/components/SkillAnimation';
 import type { SkillEffectKind } from '../../../packages/protocol/src/skill-effects';
 import { relicPosition } from '../src/relic-sprite';
@@ -183,7 +184,7 @@ it('夜间阶段公告作为同一阶段的标题，不额外重复为一条卡�
 });
 
 
-it('角色素材只跟随当前视角已授权的身份；阵营查验不推断具体身份', () => {
+it('三视角只在具体身份获准时显示头像身份牌，公开揭示后才出现', () => {
   expect(relicPosition(0, 4, 3)).toBe('0% 0%');
   expect(relicPosition(11, 4, 3)).toBe('100% 100%');
   const game = new TestGame({ deal: DEAL12, values: { 'sheriff.enabled': false } });
@@ -194,10 +195,46 @@ it('角色素材只跟随当前视角已授权的身份；阵营查验不推断�
   try {
     const render = (projection: typeof spectator) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatRing, { projection, room, roles: god.god.roles, catalog: null, effectScope: 'test' })));
     const publicHtml = render(spectator);
-    expect(publicHtml.match(/class="role-relic-art" style="background-position:0% 0%/g)).toHaveLength(spectator.seats.length);
+    expect(publicHtml).not.toContain('role-relic');
+    expect(publicHtml).not.toContain('身份隐藏');
+    expect(publicHtml.match(/class="seat-number"/g)).toHaveLength(12);
     const seerHtml = render(seer);
-    expect(seerHtml).toContain('background-position:100% 0%'); // own Seer identity
-    expect(seatIdentity(seer, seer.seats[7]).role).toBeUndefined(); // good alignment is not Villager
+    expect(seerHtml.match(/class="role-relic-art"/g)).toHaveLength(1);
+    expect(seerHtml).toContain('background-position:100% 0%');
+    expect(seerHtml).not.toContain('好人'); // Alignment-only inspection is not a role.
+    expect(render(god).match(/class="role-relic-art"/g)).toHaveLength(12);
+
+    const revealed = { ...spectator, seats: spectator.seats.map((s) => s.seat === 8 ? { ...s, revealedRole: 'idiot', revealedRoleName: '白痴' } : s), events: [...spectator.events, { seq: 9999, day: 1, phase: 'day' as const, type: 'idiot.flip', audience: 'public' as const, text: '8号翻牌', payload: { seat: 8 } }] };
+    const revealedHtml = render(revealed);
+    expect(revealedHtml.match(/class="role-relic-art"/g)).toHaveLength(1);
+    expect(revealedHtml).toContain('白痴');
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('席位详情和旧数据未知身份不生成图标、标签或隐藏身份提示', () => {
+  const game = new TestGame({ deal: DEAL12, values: { 'sheriff.enabled': false } });
+  game.night({ kill: null, inspect: 8 });
+  const seer = game.view(5), god = projectGod(game.state, game.events), selected = seer.seats[7];
+  const room = { roomId: 'test', viewer: 'seat', status: 'running', paused: false, presetName: '', seats: seer.seats.map(({ seat, name }) => ({ seat, name, controller: 'human' })) } as RoomBrief;
+  vi.stubGlobal('localStorage', { getItem: () => 'zh-CN' });
+  try {
+    const detail = (identity: ReturnType<typeof seatIdentity>) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatInspector, { selected, identity, room, locale: 'zh-CN', onClose: () => {} })));
+    for (const identity of [{}, seatIdentity(seer, selected), { role: 'unknown', name: '身份隐藏' }]) {
+      const html = detail(identity);
+      expect(html).toContain(selected.name);
+      expect(html).not.toContain('身份隐藏');
+      expect(html).not.toContain('好人');
+      expect(html.match(/<svg/g)).toHaveLength(1); // only the close control
+    }
+    const known = detail({ role: 'idiot', name: '白痴', source: 'public' });
+    expect(known).toContain('白痴');
+    expect(known.match(/<svg/g)).toHaveLength(2);
+    const unknownMe = { ...seer.me!, role: 'unknown', roleName: '身份隐藏' };
+    expect(renderToStaticMarkup(createElement(IdentityCard, { me: unknownMe, catalog: null }))).toBe('');
+    const unknownGod = { ...god, god: { ...god.god, roles: god.god.roles.map((role, index) => index === 0 ? { ...role, role: 'unknown', roleName: '身份隐藏', factionName: '未知阵营' } : role) } };
+    const godHtml = renderToStaticMarkup(createElement(I18nProvider, null, createElement(GodPanel, { projection: unknownGod, room, catalog: null })));
+    expect(godHtml).not.toContain('身份隐藏');
+    expect(godHtml).not.toContain('未知阵营');
   } finally { vi.unstubAllGlobals(); }
 });
 

@@ -7,6 +7,12 @@ export interface VisibleIdentity {
   source?: 'self' | 'god' | 'teammate' | 'inspection' | 'public';
 }
 
+/** Alignment-only knowledge is not a revealed role and cannot create a role badge. */
+export function concreteIdentity(identity: VisibleIdentity | null | undefined): (VisibleIdentity & { role: string; name: string }) | null {
+  if (!identity?.role || identity.role === 'unknown' || !identity.name?.trim()) return null;
+  return identity as VisibleIdentity & { role: string; name: string };
+}
+
 /** Only authority-scoped knowledge can reveal another seat; never read its actual hidden role. */
 export function seatIdentity(p: Pick<Projection, 'viewer' | 'me' | 'events'> & { locale?: string }, seat: SeatInfo, roles?: GodSeatInfo[], locale = p.locale): VisibleIdentity {
   if (p.viewer.kind === 'god') {

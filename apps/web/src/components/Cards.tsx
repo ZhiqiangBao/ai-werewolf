@@ -2,8 +2,10 @@ import type { Catalog, GameResult, MeInfo } from '@werewolf/protocol';
 import { gameText } from '@werewolf/protocol';
 import { roleTone, seatName } from '../util';
 import { RoleIcon } from './Icons';
+import { concreteIdentity } from '../game-ui';
 
 export function IdentityCard({ me, catalog, locale }: { me: MeInfo; catalog: Catalog | null; locale?: string }) {
+  if (!concreteIdentity({ role: me.role, name: me.roleName })) return null;
   const tone = roleTone(catalog, me.role);
   return (
     <div className={`panel identity ${tone}`}>

@@ -2,8 +2,8 @@ import { deathLabel, gameText, type SeatDeathView } from '@werewolf/protocol';
 import { useI18n } from '../i18n';
 import { DeathMark } from './DeathMark';
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Catalog, GodSeatInfo, Projection, RoomBrief } from '@werewolf/protocol';
-import { publicActivity, publicElection, seatIdentity, seatPosition } from '../game-ui';
+import type { Catalog, GodSeatInfo, Projection, RoomBrief, SeatInfo } from '@werewolf/protocol';
+import { concreteIdentity, publicActivity, publicElection, seatIdentity, seatPosition, type VisibleIdentity } from '../game-ui';
 import { phaseLabel, roleTone, seatStyle } from '../util';
 import { Icon, PhaseIcon, RoleIcon } from './Icons';
 import { Avatar } from './Avatar';
@@ -68,8 +68,8 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
         </div>
         {p.seats.map((s, i) => {
           const position = seatPosition(i, n);
-          const identity = roleFor(s.seat);
-          const { role, name: roleName } = identity;
+          const identity = concreteIdentity(roleFor(s.seat));
+          const role = identity?.role, roleName = identity?.name;
           const activity = publicActivity({ ...p, locale }, s);
           const candidate = election.phase === 'running' && election.candidates.has(s.seat) && !election.withdrawn.has(s.seat);
           const withdrawn = election.phase === 'running' && election.withdrawn.has(s.seat);
@@ -85,7 +85,7 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
                 {effect?.target === s.seat && <SkillAnimation key={effect.sourceSeq} kind={effect.kind} onComplete={() => completeEffect(effect.sourceSeq)} />}
                 {s.sheriff && <span className="sheriff-badge" title={gt('警长')}><Icon name="sheriff" size={26} /></span>}
                 {s.seat === me && <span className="self-badge">{t('我')}</span>}
-                <span className={'role-relic role-corner ' + (identity.tone ?? roleTone(catalog, role))} title={roleName ? identity.source === 'god' || identity.source === 'public' ? roleName : t('{0}（仅你可见）', identity.source === 'inspection' ? t('查验结果：{0}', roleName) : identity.source === 'teammate' ? t('狼队同伴：{0}', roleName) : roleName) : undefined} aria-hidden="true"><span className="role-relic-art" style={{ backgroundPosition: relicPosition(roleRelicCell(role ?? 'unknown'), 4, 3) }} />{roleName && <span className="role-relic-name">{roleName}</span>}</span>
+                {identity && <span className={'role-relic role-corner ' + (identity.tone ?? roleTone(catalog, role))} title={identity.source === 'god' || identity.source === 'public' ? roleName : t('{0}（仅你可见）', identity.source === 'inspection' ? t('查验结果：{0}', roleName) : identity.source === 'teammate' ? t('狼队同伴：{0}', roleName) : roleName)} aria-hidden="true">{roleRelicCell(identity.role) > 0 && <span className="role-relic-art" style={{ backgroundPosition: relicPosition(roleRelicCell(identity.role), 4, 3) }} />}<span className="role-relic-name">{identity.name}</span></span>}
                 {candidate ? <span className="candidate-mark seat-election" title={gt('已上警')}><Icon name="flag" size={11} />{gt('上警')}</span> : withdrawn ? <span className="withdrawn-mark seat-election" title={gt('已退水')}><Icon name="withdraw" size={11} />{gt('退水')}</span> : null}
                 {!s.alive && <span className="dead-badge"><DeathMark causes={deathFor(s.seat)} locale={locale} /></span>}
               </span>
@@ -94,11 +94,23 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
           );
         })}
       </div>
-      {selected && <div className="seat-inspector" aria-label={t('{0}座位详情', gt('{0}号', selected.seat))}>
-        <RoleIcon role={selectedRole?.role} size={24} /><div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathFor(selected.seat), locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''} · {selectedRole?.name ?? gt('身份隐藏')} · {room.seats.find((s) => s.seat === selected.seat)?.modelLabel || (room.seats.find((s) => s.seat === selected.seat)?.controller === 'human' ? t('真人操作') : t('AI 控制'))}</span></div>
-        <button className="icon-button" aria-label={t('关闭座位详情')} onClick={() => setPicked(null)}><Icon name="close" size={17} /></button>
-      </div>}
+      {selected && <SeatInspector selected={selected} identity={selectedRole} room={room} locale={locale} deathCauses={deathFor(selected.seat)} onClose={() => setPicked(null)} />}
       <footer className="scene-footer"><span><i className="live-dot" />{gt('存活')} <b>{alive}</b><span className="dim"> / {n}</span></span><span className="scene-legend"><Icon name="mic" size={12} />{gt('普通发言')}<Icon name="flag" size={12} />{gt('上警')}<Icon name="sheriff" size={14} />{gt('警长')}</span><span className="scene-hint">{t('点按座位查看详情')}</span></footer>
     </section>
   );
+}
+
+/** The same permission-scoped identity is used for the selected-seat details. */
+export function SeatInspector({ selected, identity, room, locale, deathCauses = ['other'], onClose }: {
+  selected: SeatInfo; identity?: VisibleIdentity | null; room: RoomBrief; locale?: string; deathCauses?: SeatDeathView['causes']; onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const gt = (source: string, ...args: unknown[]) => gameText(locale, source, ...args);
+  const visible = concreteIdentity(identity);
+  const brief = room.seats.find((seat) => seat.seat === selected.seat);
+  return <div className="seat-inspector" aria-label={t('{0}座位详情', gt('{0}号', selected.seat))}>
+    {visible && <RoleIcon role={visible.role} size={24} />}
+    <div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathCauses, locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''}{visible ? ` · ${visible.name}` : ''} · {brief?.modelLabel || (brief?.controller === 'human' ? t('真人操作') : t('AI 控制'))}</span></div>
+    <button className="icon-button" aria-label={t('关闭座位详情')} onClick={onClose}><Icon name="close" size={17} /></button>
+  </div>;
 }

@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import { DeathMark } from './DeathMark';
 import type { Catalog, GodProjection, RoomBrief } from '@werewolf/protocol';
 import { roleTone, seatName, seatStyle } from '../util';
+import { concreteIdentity } from '../game-ui';
 
 /** 上帝视角：全部身份、当前决策里谁还没提交。 */
 export function GodPanel({ projection: p, room, catalog, deaths = [] }: { projection: GodProjection; room: RoomBrief; catalog: Catalog | null; deaths?: SeatDeathView[] }) {
@@ -49,6 +50,7 @@ export function GodPanel({ projection: p, room, catalog, deaths = [] }: { projec
           {p.god.roles.map((r) => {
             const seat = p.seats.find((s) => s.seat === r.seat);
             const config = room.seats.find((s) => s.seat === r.seat);
+            const identity = concreteIdentity({ role: r.role, name: r.roleName });
             return (
               <tr key={r.seat} className={r.alive ? '' : 'dead'}>
                 <td>
@@ -59,9 +61,9 @@ export function GodPanel({ projection: p, room, catalog, deaths = [] }: { projec
                 </td>
                 <td className="muted">{config?.controller === 'human' ? t('真人') : config?.model === null ? t('模拟玩家') : config?.model || '—'}</td>
                 <td>
-                  <span className={`tag ${roleTone(catalog, r.role)}`}>{r.roleName}</span>
+                  {identity && <span className={`tag ${roleTone(catalog, identity.role)}`}>{identity.name}</span>}
                 </td>
-                <td className="muted">{r.factionName}</td>
+                <td className="muted">{identity ? r.factionName : null}</td>
                 <td className="muted">{config?.controller === 'human' ? t('真人') : 'AI'}</td>
                 <td>{r.alive ? gt('存活') : <DeathMark causes={deaths.find((d) => d.seat === r.seat)?.causes} locale={locale} />}</td>
               </tr>
