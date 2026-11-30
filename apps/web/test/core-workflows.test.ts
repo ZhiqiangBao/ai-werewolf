@@ -245,9 +245,10 @@ it('九类技能使用各自的图格，减少动态时仍显示静态素材', (
   try {
     kinds.forEach((kind, index) => {
       const html = renderToStaticMarkup(createElement(SkillAnimation, { kind }));
-      expect(html).toContain(`background-position:${relicPosition(index, 3, 3)}`);
+      // Guard holds its 100 ms impact cel from the 3×2 sheet and the portrait edge; the rest keep one cell of the 3×3 sheets.
+      expect(html).toContain(`background-position:${kind === 'guard' ? relicPosition(1, 3, 2) : relicPosition(index, 3, 3)}`);
       expect(html).toContain('visibility:visible');
-      expect(html).not.toContain('<svg');
+      expect(html.includes('<svg')).toBe(kind === 'guard');
     });
   } finally { vi.unstubAllGlobals(); }
 });

@@ -4,7 +4,7 @@
   pointer-events: none;
   z-index: 5;
 }
-.skill-action-layer, .skill-impact-layer {
+.skill-action-layer, .skill-impact-layer, .skill-guard-cel {
   position: absolute;
   left: 0;
   top: 0;
@@ -17,3 +17,6 @@
 }
 .skill-action-layer { background-image: url('/art/moon-village/skill-actions-v2.webp'); }
 .skill-impact-layer { background-image: url('/art/moon-village/skill-impacts-v2.webp'); }
+
+.skill-guard-cel { background-image: url('/art/moon-village/guard-impact-cels-v3.webp'); background-size: 300% 200%; }
+.skill-guard-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }

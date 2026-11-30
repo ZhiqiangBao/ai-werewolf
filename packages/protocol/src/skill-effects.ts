@@ -2,7 +2,7 @@ import type { GameEvent, Viewer } from './index';
 
 export type SkillEffectKind = 'poison' | 'shot' | 'inspect' | 'guard' | 'wolf' | 'mimic' | 'heal' | 'gift' | 'badge';
 export interface SkillEffect { kind: SkillEffectKind; target: number; sourceSeq: number }
-export const SKILL_EFFECT_DURATION_MS = 1100;
+export const SKILL_EFFECT_DURATION_MS = 560;
 export const LEGACY_SKILL_EFFECT_DURATION_MS = 1800;
 
 const roleCells = ['unknown', 'villager', 'werewolf', 'seer', 'witch', 'guard', 'hunter', 'idiot', 'wolf_king', 'miracle_merchant', 'mirror_maiden', 'awakened_wolf'];
@@ -17,6 +17,8 @@ export interface SkillSpritePose {
 export interface SkillMotionFrame {
   visible: boolean; phase: 'prepare' | 'approach' | 'contact' | 'recoil' | 'settle' | 'complete';
   action: SkillSpritePose; impact: SkillSpritePose; contactFlash: boolean;
+  /** For guard, a hand-drawn cel and a separate pulse anchored to the portrait edge. */
+  guardCel?: number; guardEdgeOpacity?: number;
 }
 type MotionVector = readonly [number, number, number];
 interface SkillMotionProfile {
@@ -39,24 +41,42 @@ const easeOut = (v: number) => 1 - (1 - v) ** 3;
 const mix = (a: number, b: number, v: number) => a + (b - a) * v;
 const blend = (a: MotionVector, b: MotionVector, v: number): MotionVector => [mix(a[0], b[0], v), mix(a[1], b[1], v), mix(a[2], b[2], v)];
 
-/** 30 fps contact occupies exactly frames 12 and 13; the local impact then travels tangentially. */
+/** Shared 560 ms timeline. Guard advances hand-drawn cels; other tools keep distinct inertia. */
 export function skillMotionFrame(kind: SkillEffectKind, elapsedMs: number): SkillMotionFrame {
   const p = skillMotionProfiles[kind], rest: MotionVector = [0, 0, 0];
   const valid = Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < SKILL_EFFECT_DURATION_MS;
   const t = valid ? elapsedMs : SKILL_EFFECT_DURATION_MS;
+  if (kind === 'guard') {
+    // 30fps: 1–2 edge streak, 3–4 impact, 5–8 deflection, 9–15 recoil.
+    const cel = t < 2000 / 30 ? 0 : t < 4000 / 30 ? 1 : t < 8000 / 30 ? 2 : t < 11000 / 30 ? 3 : t < 13000 / 30 ? 4 : 5;
+    const phase: SkillMotionFrame['phase'] = !valid ? 'complete' : t < 2000 / 30 ? 'prepare' : t < 8000 / 30 ? 'contact' : t < 500 ? 'recoil' : 'settle';
+    const contactFlash = valid && t >= 2000 / 30 && t < 4000 / 30;
+    const exit = t < 500 ? 1 : Math.max(0, (SKILL_EFFECT_DURATION_MS - t) / 60);
+    const edge = !valid ? 0 : t < 100 ? .95 : t < 8000 / 30 ? .82 : Math.max(0, .82 * (1 - (t - 8000 / 30) / 220));
+    // Lift the shield towards the portrait, brace at impact, then deflect and withdraw.
+    const motion = t < 100 ? blend([-.08, -.12, -18], [0, 0, -6], easeOut(t / 100))
+      : t < 200 ? blend([0, 0, -6], [.08, -.03, 15], easeOut((t - 100) / 100))
+      : blend([.08, -.03, 15], [-.05, -.10, -8], easeOut(Math.min(1, (t - 200) / 300)));
+    return {
+      visible: valid, phase, contactFlash, guardCel: valid ? cel : undefined, guardEdgeOpacity: edge,
+      action: { x: 1.02 + motion[0], y: -.12 + motion[1], size: 1.10, rotation: motion[2], scaleX: 1, scaleY: 1, opacity: valid ? exit : 0 },
+      impact: { x: 0, y: 0, size: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 0 },
+    };
+  }
   let phase: SkillMotionFrame['phase'], move: MotionVector, compression = 0;
-  if (t < 200) { phase = 'prepare'; move = blend(rest, p.prepare, easeOut(t / 200)); }
-  else if (t < 400) { phase = 'approach'; move = blend(p.prepare, p.contact, easeOut((t - 200) / 200)); }
-  else if (t < 1400 / 3) { phase = 'contact'; move = p.contact; compression = 1; }
-  else if (t < 650) { phase = 'recoil'; const v = easeOut((t - 1400 / 3) / (650 - 1400 / 3)); move = blend(p.contact, p.recoil, v); compression = 1 - v; }
-  else if (valid) { phase = 'settle'; move = blend(p.recoil, rest, easeOut(Math.min(1, (t - 650) / 350))); }
+  if (t < 50) { phase = 'prepare'; move = blend(rest, p.prepare, easeOut(t / 50)); }
+  else if (t < 100) { phase = 'approach'; move = blend(p.prepare, p.contact, easeOut((t - 50) / 50)); }
+  else if (t < 500 / 3) { phase = 'contact'; move = p.contact; compression = 1; }
+  else if (t < 300) { phase = 'recoil'; const v = easeOut((t - 500 / 3) / (300 - 500 / 3)); move = blend(p.contact, p.recoil, v); compression = 1 - v; }
+  else if (valid) { phase = 'settle'; move = blend(p.recoil, rest, easeOut(Math.min(1, (t - 300) / 220))); }
   else { phase = 'complete'; move = rest; }
-  const contactFlash = valid && t >= 400 && t < 1400 / 3;
-  const trail = Math.max(0, Math.min(1, (t - 1400 / 3) / 300));
-  const impactOpacity = valid && t >= 400 && t < 1400 / 3 + 300 ? (contactFlash ? 1 : (1 - trail) ** 2) : 0;
+  const contactFlash = valid && t >= 100 && t < 500 / 3;
+  const trail = Math.max(0, Math.min(1, (t - 500 / 3) / 180));
+  const impactOpacity = valid && t >= 100 && t < 500 / 3 + 180 ? (contactFlash ? 1 : (1 - trail) ** 2) : 0;
+  const exit = t < 500 ? 1 : Math.max(0, (SKILL_EFFECT_DURATION_MS - t) / 60);
   return {
     visible: valid, phase, contactFlash,
-    action: { x: p.x + move[0], y: p.y + move[1], size: p.size, rotation: move[2], scaleX: mix(1, p.compress[0], compression), scaleY: mix(1, p.compress[1], compression), opacity: valid ? 1 : 0 },
+    action: { x: p.x + move[0], y: p.y + move[1], size: p.size, rotation: move[2], scaleX: mix(1, p.compress[0], compression), scaleY: mix(1, p.compress[1], compression), opacity: valid ? exit : 0 },
     impact: { x: p.x + p.tangent[0] * trail, y: p.y + p.tangent[1] * trail, size: p.size * .64, rotation: move[2] * .5 + trail * 20, scaleX: 1 + trail * .12, scaleY: 1 - trail * .12, opacity: impactOpacity },
   };
 }

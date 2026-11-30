@@ -463,6 +463,6 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 
 /* The authorized identity relic and number stay on the portrait's lower edge. */
 .role-relic.role-corner { display: inline-flex; align-items: center; gap: 2px; right: -12px; bottom: -5px; max-width: calc(100% - 2px); min-height: 20px; padding: 1px 3px 1px 1px !important; border: 1px solid #d3b981; border-radius: 5px; background: #182f3e; color: #fff4d8; box-shadow: 0 2px 0 #10222c; font-size: 9px !important; line-height: 1.1; }
-.role-relic-art { display: block; flex: 0 0 19px; width: 19px; height: 19px; background-image: url('/art/moon-village/role-relics-v1.webp'); background-size: 400% 300%; background-repeat: no-repeat; }
+.role-relic-art { display: block; flex: 0 0 22px; width: 22px; height: 22px; background-image: url('/art/moon-village/role-tokens-v2.webp'); background-size: 400% 300%; background-repeat: no-repeat; }
 .role-relic-name { min-width: 0; overflow-wrap: anywhere; text-align: center; }
-@media (max-width: 580px) { .role-relic.role-corner { right: -9px; max-width: calc(100% - 4px); font-size: 8px !important; } .role-relic-art { flex-basis: 15px; width: 15px; height: 15px; } }
+@media (max-width: 580px) { .role-relic.role-corner { right: -9px; max-width: calc(100% - 4px); font-size: 8px !important; } .role-relic-art { flex-basis: 18px; width: 18px; height: 18px; } }

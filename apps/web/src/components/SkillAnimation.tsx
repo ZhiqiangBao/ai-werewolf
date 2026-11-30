@@ -23,16 +23,24 @@ export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; on
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [kind, reduced]);
-  const frame = skillMotionFrame(kind, reduced ? 1300 / 3 : elapsed);
-  const style = (pose: SkillSpritePose): CSSProperties => ({
+  const frame = skillMotionFrame(kind, reduced ? 100 : elapsed);
+  const style = (pose: SkillSpritePose, cell = skillRelicCell(kind), rows = 3): CSSProperties => ({
     width: `${pose.size * 100}%`,
-    backgroundPosition: relicPosition(skillRelicCell(kind), 3, 3),
+    backgroundPosition: relicPosition(cell, 3, rows),
     transform: `translate(${(pose.x / pose.size - .5) * 100}%, ${(pose.y / pose.size - .5) * 100}%) rotate(${pose.rotation}deg) scale(${pose.scaleX}, ${pose.scaleY})`,
     visibility: frame.visible ? 'visible' : 'hidden',
     opacity: pose.opacity,
   });
   return <span className="skill-animation" aria-hidden="true">
-    <span className="skill-action-layer" style={style(frame.action)} />
-    <span className="skill-impact-layer" style={style(frame.impact)} />
+    {kind === 'guard' && frame.guardCel !== undefined ? <>
+      <span className="skill-guard-cel" style={style(frame.action, frame.guardCel, 2)} />
+      <svg className="skill-guard-edge" viewBox="0 0 100 100" style={{ opacity: frame.guardEdgeOpacity }}>
+        <path d="M3 67 L3 15 Q3 3 15 3 L85 3 Q97 3 97 15 L97 67" fill="none" stroke="#27daf8" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M3 67 L3 15 Q3 3 15 3 L85 3 Q97 3 97 15 L97 67" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </> : <>
+      <span className="skill-action-layer" style={style(frame.action)} />
+      <span className="skill-impact-layer" style={style(frame.impact)} />
+    </>}
   </span>;
 }
