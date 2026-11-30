@@ -53,12 +53,16 @@ const FONT_CANDIDATES: Record<FontSlot, FontCandidate[]> = {
     { path: '/System/Library/Fonts/Menlo.ttc', family: 'Menlo' },
   ],
   jp: [
-    { path: 'C:/Windows/Fonts/NotoSansJP-VF.ttf', family: 'Noto Sans JP' },
+    { path: 'C:/Windows/Fonts/NotoSansJP-Bold.otf', family: 'Noto Sans JP' },
     { path: 'C:/Windows/Fonts/YuGothB.ttc', family: 'Yu Gothic' },
     { path: 'C:/Windows/Fonts/meiryob.ttc', family: 'Meiryo' },
+    // Prefer installed static bold faces: libass can select the Thin instance of
+    // Noto's variable JP font even when ASS requests weight 700.
+    { path: '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', family: 'Noto Sans CJK JP' },
     { path: '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', family: 'Noto Sans CJK JP' },
-    { path: '/Library/Fonts/NotoSansJP-VF.ttf', family: 'Noto Sans JP' },
-    { path: join(homedir(), 'Library/Fonts/NotoSansJP-VF.ttf'), family: 'Noto Sans JP' },
+    { path: '/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc', family: 'Hiragino Sans' },
+    { path: '/Library/Fonts/NotoSansJP-Bold.otf', family: 'Noto Sans JP' },
+    { path: join(homedir(), 'Library/Fonts/NotoSansJP-Bold.otf'), family: 'Noto Sans JP' },
     { path: '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc', family: 'Hiragino Sans' },
     { path: '/System/Library/Fonts/PingFang.ttc', family: 'PingFang SC' },
   ],
@@ -68,7 +72,7 @@ const FC_QUERIES: Record<FontSlot, [string, RegExp][]> = {
   bodyBold: [['Noto Sans CJK SC:style=Bold', /Noto Sans CJK SC|Noto Sans SC/i], ['Source Han Sans SC:style=Bold', /Source Han Sans SC/i]],
   serifBold: [['Noto Serif CJK SC:style=Bold', /Noto Serif CJK SC|Noto Serif SC/i], ['Source Han Serif SC:style=Bold', /Source Han Serif SC/i]],
   mono: [['Noto Sans Mono:style=Bold', /Noto Sans Mono/i], ['DejaVu Sans Mono:style=Bold', /DejaVu Sans Mono/i]],
-  jp: [['Noto Sans CJK JP', /Noto Sans CJK JP|Noto Sans JP/i], ['Source Han Sans JP', /Source Han Sans JP/i]],
+  jp: [['Noto Sans CJK JP:style=Bold', /Noto Sans CJK JP/i], ['Source Han Sans JP:style=Bold', /Source Han Sans JP/i]],
 };
 
 let initialized = false;
@@ -99,7 +103,7 @@ function pickAndRegister(slot: FontSlot, alias: string): FontCandidate | undefin
     } catch { /* Report the invalid override below. */ }
     throw Error(`Cannot load VIDEO_FONT_${key}_PATH: ${overridePath}`);
   }
-  const candidates = [...fontconfigCandidates(slot), ...FONT_CANDIDATES[slot], ...fontconfigCandidates(slot, true)];
+  const candidates = [...fontconfigCandidates(slot), ...FONT_CANDIDATES[slot], ...(slot === 'jp' ? [] : fontconfigCandidates(slot, true))];
   for (const [index, candidate] of candidates.entries()) {
     if (!existsSync(candidate.path)) continue;
     try {
