@@ -1,16 +1,35 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { encodingSettings } from './encoding';
+import { fontFingerprint } from './fonts';
 
 export const stillSceneRevision = 'decoded-stills-straight-rgba-v1';
-export const captionRevision = 'shared-captions-v2-word-wrap';
+export const captionRevision = 'shared-captions-v3-word-wrap';
 
 export type VideoLayout = 'legacy' | 'war-report';
 
 export function resolveVideoLayout(explicit?: string | null, env: NodeJS.ProcessEnv = process.env): VideoLayout {
   const value = (explicit ?? env.VIDEO_LAYOUT ?? '').trim();
-  return value === 'war-report' ? 'war-report' : 'legacy';
+  if (!value || value === 'legacy') return 'legacy';
+  if (value === 'war-report') return value;
+  throw Error(`Unsupported video layout: ${value}`);
+}
+
+/** Bind resume and edition receipts to the actual code used by the installed pipeline. */
+export async function visualFingerprints(layout: VideoLayout, locale: string) {
+  const hashFiles = async (files: string[]) => {
+    const hash = createHash('sha256');
+    for (const file of files) {
+      try { hash.update(file).update('\0').update(await readFile(new URL(file, import.meta.url))).update('\0'); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    }
+    return hash.digest('hex');
+  };
+  const fonts = [locale, ...['zh-CN', 'en', 'ja'].map(fontFingerprint)].join(':');
+  const timeline = await hashFiles(['./timeline.ts', './captions.ts', './english-captions.ts', './geometry.ts', './fonts.ts', './mentions.ts', '../../packages/protocol/src/mentions.ts']);
+  const render = await hashFiles(['./scene.ts', './render.ts', './vertical-scene.ts', './vertical-highlight.ts', './edited-video.ts', './video-effect.ts', './skill-effects.ts', './skill-effects-core.ts', './palette.ts', './transitions.ts', './replay.ts', './rule-strip.ts', './rule-cards.ts', './speaker.ts', './video-locale.ts', './video-perspective.ts', './render-wave.ts', './avatar-theme.ts', './death-glyphs.ts', './video-chapters.ts', './mentions.ts', './vote-display.ts', './model-labels.ts', '../../packages/protocol/src/skill-effects.ts', '../../packages/protocol/src/mentions.ts', '../../packages/protocol/src/vote-display.ts', '../../packages/protocol/src/model-labels.ts', '../../packages/protocol/src/death-glyphs.ts', '../../packages/protocol/src/video-chapters.ts', '../../packages/protocol/src/locale.ts']);
+  return { layout, fonts, timeline, render, captionRevision, stillSceneRevision };
 }
 
 const options = {

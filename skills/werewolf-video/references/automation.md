@@ -4,13 +4,15 @@
 
 重新分发前运行 `node scripts/video/package-skill.mjs`。本仓库音频模块与网页语音共用 `packages/session/src/speech/`；打包器将对应实现放入技能的 `audio.ts`、`audio-cache.ts`、`qwen.ts`、`tts-types.ts` 并适配内部导入，不能把仅含重导出的本地入口直接作为独立模板。这样旧游戏仓库没有 `session/src/speech` 时仍能安装视频程序。
 
+版式在制作清单逐版选择；旧作业缺省为 `legacy`，低层单局流程可用 `--layout=war-report`。公共规则保存在授权导出的 `ruleCard`。重渲前保留旧回执和成片，字幕或字体变化从时间轴重建，纯画面变化从渲染重建；按旧回执转存仍会核对媒体哈希。运行 `node scripts/video/verify-bundle.mjs` 在隔离目录验证新安装和增量安装，再播放生成的样片检查实际画面。
+
 重新打包时由 `scripts/video/package-skill.mjs` 生成 `assets/bundle.json` 的版本与功能清单；不要在说明中固定旧版本号，也不要手工改 manifest 冒充已打包。已有仓库升级时，不能以 bootstrap 成功认定旧文件已更新：先查看本地改动，再对照 `assets/pipeline/` 合并对应文件；不要覆盖用户改动。升级凭据读取时同时合并 `qwen.ts` 与 `project-models.ts`；新模板只读项目模型库，不再依赖全局 settings。核对 `materials.ts`／`preflight.ts`、`workflow.ts` 的材料检查阶段、`prepare.ts` 的实际材料路径、音频质量门禁、`publish-copy.ts` 的公开字段选择、`project.ts` 的 `judgeCues`／`clipSeeds`，并保持原稿字幕、有限码率与完整事实不变。游戏导出还需包含公开 `ruleCard`；旧导出缺失时重新导出，不能让模型凭印象补规则。
 
 ## 运行环境
 
 使用目标项目的 Node/tsx 和锁文件；本次验证为 Node 24.18。需要 FFmpeg / FFprobe 在 PATH 中，也可设置 `FFMPEG_PATH`、`FFPROBE_PATH`。画面依赖 `@napi-rs/canvas@0.1.100`，缺少时通过目标项目的包管理器安装。
 
-Windows 读取微软雅黑字体。其他系统应在 `scene.ts` 的字体注册处适配实际安装的中文字体，再看抽帧，不能只凭程序退出成功判断文字正确。
+字体不随技能包分发。Windows 的 `fonts.ts` 优先查找本机 Noto 中日韩字体，缺失时按文件中的候选顺序回退至系统字体；ASS 字幕也需要 FFmpeg 能解析相应字体。使用者应确认本机字体及其授权适用于发行，再看横竖字幕抽帧。其他系统先按 `fonts.ts` 适配已授权字体并检查回退报告，不能只凭程序退出成功判断文字正确。字体变化会触发字幕与画面重建。
 
 ## 文件分工
 

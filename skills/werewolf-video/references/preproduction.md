@@ -8,6 +8,8 @@
 
 第一次运行 `--prepare-only` 前，需要已结束房间、项目依赖和可读的存档；此时不必先手工创建旁白文件。脚本会生成下表的初稿与索引。完整上帝视角进入正式配音前，制作者必须完成上帝解说和声音表的实际核对、选择已授权的 TTS 服务与凭据；再运行 `--check-only`。单玩家视角遵照[该视角的审核字段与材料规则](player-view.md)，不能用本页的自由解说模板。
 
+制作清单逐版选择 `layout`：`war-report` 显示战报，`legacy` 保留原版；旧清单缺项沿用原版。完整规则在该视角导出的 `source.json` 的 `ruleCard` 和本局制作材料中查阅。选择战报版后仍需按本席可见事实审核画面，规则说明不得代替本局事实。
+
 | 文件／事项 | 脚本生成什么 | 开始正式配音前需完成什么 |
 | --- | --- | --- |
 | `plan.json`、`editorial-context.json` | 房间、身份、规则、事实与发言索引 | 阅读材料，引用发言时补读完整原文 |
@@ -37,7 +39,7 @@ ffprobe -version
 
 按项目 `AGENTS.md` 的要求准备 Node.js 22.12 或更新版本和本机 pnpm，不指定 pnpm 版本；上面的引导会优先把可直接执行的本机 pnpm 放到当前 PowerShell 会话的 PATH 前面，避免 Corepack 在制作过程中联网解析版本。依赖未安装时运行 `pnpm install`。FFmpeg 与 FFprobe 必须能从 `PATH` 调用；如果已有可执行文件但不在 `PATH`，在同一 PowerShell 会话设置 `$env:FFMPEG_PATH` 和 `$env:FFPROBE_PATH` 为对应绝对路径。缺失工具时先停止并请用户提供安装或可用路径，不要等整局配音后才发现。`--check-only` 不检查这些程序、TTS 凭据或本地 ASR 模型是否就绪。
 
-安装／bootstrap 后、配音前检查美术资源是否已复制到 `apps/web/public/art/moon-village/`：至少要有昼夜背景、昼夜桌面和当前主题头像图集。先查看 `art-manifest.json` 的主题和图集路径：默认读取房间公开的 `avatarStyle`，显式 `--theme` 优先，旧存档缺失时才使用 `campus`。按清单核对对应图集；出现主题冲突或无法确认旧目录主题时使用新目录，或先明确迁移并核对声音和缓存。缺项可按[程序启动与bootstrap](automation.md#运行环境)及技能入口执行 bootstrap，再检查是否出现；不要用缺图开始整局配音。Windows 画面会尝试注册 `C:/Windows/Fonts/msyh.ttc` 与 `msyhbd.ttc`；其他系统按[硬件说明](hardware.md)选择并注册实际中文字体。若字体不存在，先解决字体回退并用短画面检查文字，不能把程序退出成功当成中文字体正确。
+安装／bootstrap 后、配音前检查美术资源是否已复制到 `apps/web/public/art/moon-village/`：至少要有昼夜背景、昼夜桌面和当前主题头像图集。先查看 `art-manifest.json` 的主题和图集路径：默认读取房间公开的 `avatarStyle`，显式 `--theme` 优先，旧存档缺失时才使用 `campus`。按清单核对对应图集；出现主题冲突或无法确认旧目录主题时使用新目录，或先明确迁移并核对声音和缓存。缺项可按[程序启动与bootstrap](automation.md#运行环境)及技能入口执行 bootstrap，再检查是否出现；不要用缺图开始整局配音。字体查找、授权和回退检查按[程序与打包](automation.md#运行环境)执行；先用短画面检查文字，不能把程序退出成功当成字体正确。
 
 准备出本局 `source.json` 后、任何真实 TTS 前，再按本局语言检查工作流实际会使用的工具和凭据。以下只输出可用性布尔值，不显示密钥；使用自定义 `--data-dir` 时，先把 `$env:VIDEO_DATA_DIR` 和 `$env:WEREWOLF_DATA` 设为同一绝对目录：
 

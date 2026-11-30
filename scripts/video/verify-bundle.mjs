@@ -1,11 +1,13 @@
 /** Offline smoke test against a fresh, bootstrapped temporary project. */
-import { cp, mkdir, mkdtemp, readdir, symlink } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join, resolve, basename } from 'node:path';
+import assert from 'node:assert/strict';
 
 const root = process.cwd(), base = resolve(root, 'data/video-bootstrap-tests');
 await mkdir(base, { recursive: true });
 const target = await mkdtemp(join(base, 'smoke-'));
+try {
 for (const file of ['package.json', 'tsconfig.json', 'vitest.config.ts']) await cp(join(root, file), join(target, file));
 await cp(join(root, 'packages'), join(target, 'packages'), { recursive: true, filter: (path) => basename(path) !== 'node_modules' });
 await cp(join(root, 'scripts/asr'), join(target, 'scripts/asr'), { recursive: true });
@@ -22,6 +24,18 @@ const run = (args, cwd) => {
   return result.stdout;
 };
 run([join(root, 'skills/werewolf-video/scripts/bootstrap.mjs'), `--project=${target}`], root);
+// An upgrade installs missing files while leaving local customizations untouched.
+const kept = join(target, 'scripts/video/production-settings.ts');
+const customized = await readFile(kept, 'utf8') + '\n// local upgrade sentinel\n';
+await writeFile(kept, customized);
+const missing = join(target, 'scripts/video/captions.ts');
+await rm(missing);
+run([join(root, 'skills/werewolf-video/scripts/bootstrap.mjs'), `--project=${target}`], root);
+assert.equal(await readFile(kept, 'utf8'), customized, 'Bootstrap overwrote an existing pipeline file');
+assert.equal(await readFile(missing, 'utf8'), await readFile(join(root, 'skills/werewolf-video/assets/pipeline/captions.ts'), 'utf8'), 'Bootstrap failed to add a missing file');
 const output = run([join(root, 'node_modules/vitest/vitest.mjs'), 'run', 'packages/session/test/player-video.test.ts', '-t', '合成局贯通'], target);
 console.log(output);
-console.log(JSON.stringify({ target, test: 'bootstrapped player export → prepare → synthetic TTS → timeline → render → verify', fixture: 'synthetic' }, null, 2));
+console.log(JSON.stringify({ test: 'fresh bootstrap and non-overwriting upgrade → player export → prepare → synthetic TTS → timeline → render → verify', fixture: 'synthetic' }, null, 2));
+} finally {
+  await rm(target, { recursive: true, force: true });
+}

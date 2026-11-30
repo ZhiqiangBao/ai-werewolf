@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEAL12, TestGame } from '../../engine/test/harness';
 import type { GameEvent } from '@werewolf/protocol';
 import { clipSkillEffect, writeSkillFrames } from '../../../scripts/video/video-effect';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { encodingSettings } from '../../../scripts/video/encoding';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -45,7 +46,74 @@ describe('玩家视角视频权限', () => {
     expect(workflowStatus.completed).toContain('review-audio');
     const clips = JSON.parse(await readFile(join(dir, 'clips.json'), 'utf8'));
     const timeline = JSON.parse(await readFile(join(dir, 'timeline.json'), 'utf8'));
+    const resumeArgs = ['--room=synthetic', `--player-seat=${own}`, `--data-dir=${data}`, '--encoder=cpu', '--resume', '--through=render', '--tts-provider=synthetic-test', `--tts-adapter=${resolve(root, 'packages/session/test/fixtures/synthetic-video-tts.ts')}`];
+    const statusPath = join(dir, 'workflow-status.json');
+    const same = run('scripts/video/workflow.ts', resumeArgs, {}).toString();
+    expect(same).not.toMatch(/VIDEO_STAGE (timeline|render)/);
+    // A checkpoint predating caption fingerprints must regenerate the timeline and media.
+    const oldStatus = JSON.parse(await readFile(statusPath, 'utf8')); delete oldStatus.captions;
+    await writeFile(statusPath, JSON.stringify(oldStatus));
+    const upgraded = run('scripts/video/workflow.ts', resumeArgs, {}).toString();
+    expect(upgraded).toContain('VIDEO_STAGE timeline'); expect(upgraded).toContain('VIDEO_STAGE render');
+    // After interruption the renderer reuses intact segments and completes a missing one.
+    const interrupted = JSON.parse(await readFile(statusPath, 'utf8'));
+    interrupted.completed = interrupted.completed.filter((stage: string) => !['render', 'preview', 'verify'].includes(stage));
+    await writeFile(statusPath, JSON.stringify(interrupted));
+    await rm(join(dir, 'segments', `${clips[0].id}.mp4`));
+    const resumed = run('scripts/video/workflow.ts', resumeArgs, {}).toString();
+    expect(resumed).toContain(`"clip":"${clips[0].id}","cached":false`);
+    expect(resumed).toContain('"cached":true');
+    const changedVisual = JSON.parse(await readFile(statusPath, 'utf8')); changedVisual.visuals = 'older scene';
+    await writeFile(statusPath, JSON.stringify(changedVisual));
+    const redrawn = run('scripts/video/workflow.ts', resumeArgs, {}).toString();
+    expect(redrawn).not.toContain('VIDEO_STAGE timeline'); expect(redrawn).toContain('VIDEO_STAGE render');
+    const warArgs = resumeArgs.filter(arg => arg !== '--through=render').concat(['--layout=war-report', '--through=timeline']);
+    const switched = run('scripts/video/workflow.ts', warArgs, {}).toString();
+    expect(switched).toContain('VIDEO_STAGE timeline');
+    expect(JSON.parse(await readFile(join(dir, 'timeline.json'), 'utf8')).layout).toBe('war-report');
+    run('scripts/video/workflow.ts', resumeArgs, {});
     const source = JSON.parse(await readFile(join(dir, 'source.json'), 'utf8'));
+    // Two full editions of the same view must keep separate media after changing layouts.
+    const job = join(data, 'production.json'), work = join(data, 'production-work');
+    await writeFile(job, JSON.stringify({ roomId: 'synthetic', dataDir: data, workDir: work, deliveryRoot: join(data, 'delivery'), encoder: 'cpu', editions: [
+      { id: 'old', kind: 'full', format: 'horizontal', playerSeat: own },
+      { id: 'report', kind: 'full', format: 'horizontal', playerSeat: own, layout: 'war-report' },
+    ] }));
+    const productionEnv = { VIDEO_TTS_PROVIDER: 'synthetic-test', VIDEO_TTS_ADAPTER: resolve(root, 'packages/session/test/fixtures/synthetic-video-tts.ts') };
+    run('scripts/video/workflow.ts', [`--production=${job}`, '--prepare-only'], productionEnv);
+    const productionNarration = join(work, 'sources', `player-${own}`, 'narration.json');
+    const productionReview = JSON.parse(await readFile(productionNarration, 'utf8'));
+    productionReview.review = narration.review;
+    await writeFile(productionNarration, JSON.stringify(productionReview));
+    run('scripts/video/workflow.ts', [`--production=${job}`, '--media-only'], productionEnv);
+    const oldMedia = JSON.parse(await readFile(join(work, 'editions', 'old', 'media.json'), 'utf8'));
+    const reportMedia = JSON.parse(await readFile(join(work, 'editions', 'report', 'media.json'), 'utf8'));
+    expect(oldMedia.key).not.toBe(reportMedia.key); expect(oldMedia.video).not.toBe(reportMedia.video);
+    expect(oldMedia.expectedMedia.video).toBe(createHash('sha256').update(await readFile(oldMedia.video)).digest('hex'));
+    expect(reportMedia.expectedMedia.video).toBe(createHash('sha256').update(await readFile(reportMedia.video)).digest('hex'));
+    const oldTime = (await readFile(oldMedia.video)).length;
+    run('scripts/video/workflow.ts', [`--production=${job}`, '--media-only'], productionEnv);
+    expect((await readFile(oldMedia.video)).length).toBe(oldTime);
+    // Recreate the pre-upgrade receipt key, then transfer the original media by hash.
+    const project = join(work, 'sources', `player-${own}`), oldEdition = { id: 'old', kind: 'full', format: 'horizontal', playerSeat: own };
+    const legacyKey = createHash('sha256').update(JSON.stringify(['perspective-v2', 'day-night-hard-cut-v1', null, oldEdition,
+      encodingSettings({ ...process.env, VIDEO_ENCODER: 'libx264', VIDEO_REQUIRE_GPU: '0' }), 'cpu', undefined, undefined, undefined, undefined, undefined, undefined, join(data, 'video', 'synthetic')]));
+    for (const file of [join(data, 'rooms/synthetic.json'), join(data, 'exports', `synthetic-player-${own}-video-script.json`), join(project, 'voices.json'), join(project, 'narration.json'), join(project, 'avatar-theme.json')]) legacyKey.update(await readFile(file)).update('\0');
+    for (const name of (await readdir(join(project, 'audio'))).filter(n => /\.wav(?:\.json|\.alignment\.json)?$/i.test(n)).sort()) {
+      const { size, mtimeMs } = await stat(join(project, 'audio', name)); legacyKey.update(JSON.stringify([name, size, mtimeMs]));
+    }
+    const mediaFile = join(work, 'editions', 'old', 'media.json'); oldMedia.key = legacyKey.digest('hex');
+    await writeFile(mediaFile, JSON.stringify(oldMedia));
+    const materials = join(work, 'materials', 'old');
+    await writeFile(join(materials, 'publish-copy.md'), '# 标题\n合成局查验改变了讨论\n\n# 简介\n一段虚构的测试记录。\n');
+    await writeFile(join(materials, 'publication-draft.json'), JSON.stringify({ highlight: { sourceSeqs: [oldMedia.visibleSourceSeqs[0]], description: '合成测试事件' }, coverTitle: '合成局查验', submittedPrompt: '画出标题：合成局查验' }));
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', oldMedia.video, '-frames:v', '1', join(materials, 'cover.png')]);
+    run('scripts/video/workflow.ts', [`--production=${job}`, '--record-publication', '--edition=old', '--reviewed-by=synthetic'], productionEnv);
+    run('scripts/video/workflow.ts', [`--production=${job}`, '--deliver-only', '--edition=old'], productionEnv);
+    const delivered = join(data, 'delivery', 'synthetic', 'old', 'video.mp4');
+    expect(createHash('sha256').update(await readFile(delivered)).digest('hex')).toBe(oldMedia.expectedMedia.video);
+    const altered = await readFile(delivered); altered[Math.floor(altered.length / 2)] ^= 1; await writeFile(delivered, altered);
+    expect(() => run('scripts/video/workflow.ts', [`--production=${job}`, '--deliver-only', '--edition=old'], productionEnv)).toThrow();
     const target = timeline.clips.find((c: any) => c.type === 'seer.result');
     const effect = clipSkillEffect(source, target)!;
     expect(effect.kind).toBe('inspect');
@@ -127,5 +195,5 @@ describe('玩家视角视频权限', () => {
       if (dirname(target) !== expectedBase) throw new Error('测试目录不在预期位置');
       await rm(target, { recursive: true, force: true });
     }
-  }, 180000);
+  }, 300000);
 });

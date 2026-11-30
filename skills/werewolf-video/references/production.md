@@ -8,8 +8,8 @@
   "uiLocale": "zh-CN",
   "encoding": { "videoKbps": 1200, "maxVideoKbps": 1200, "audioKbps": 96 },
   "editions": [
-    { "id": "04-完整横屏", "kind": "full", "format": "horizontal" },
-    { "id": "05-完整竖屏平民视角", "kind": "full", "format": "vertical", "playerSeat": 2 }
+    { "id": "04-完整横屏", "kind": "full", "format": "horizontal", "layout": "war-report" },
+    { "id": "05-完整竖屏平民视角", "kind": "full", "format": "vertical", "layout": "war-report", "playerSeat": 2 }
   ]
 }
 ```
@@ -17,6 +17,7 @@
 | 字段 | 用法 |
 | --- | --- |
 | `kind` / `format` | `full` 完整片，`edit` 按稿剪辑，`sample` 取指定原话。各支持 `horizontal` 或 `vertical`。版本名中的身份须与所选席位实际身份吻合。 |
+| `layout` | 每版选 `war-report` 战报版或 `legacy` 原版；旧清单省略时沿用 `legacy`，原版完整横片保留滚动规则栏。战报版只展示该视角当时可见信息，完整规则见导出规则卡与本局材料。 |
 | `cut` | 剪辑版引用顶层 `cuts` 的一项，如 `"cuts":{"警徽票":{"manuscript":"警徽票.json","reviewFile":"警徽票-审阅.json"}}`。同视角的横竖剪辑引用同一项即可共享选段和解说。[稿件格式](edited-video.md) |
 | `selection` | 样片使用 JSON 文件，例如 `{"description":"警徽投票","sections":[{"title":"投票前","sourceSeqs":[23],"parts":{"23":[3]}}]}`。序号选该视角的已导出事件。省略 `parts` 保留事件的全部分段。 |
 | `masterProject` | 已有同局完整上帝原音项目的路径。请求上帝完整版时，默认主项目为 `data/video/房间号`；如果指定了新目录，该目录将用于制作上帝完整版。单独制作衍生版时可直接指向已有原音。 |
@@ -55,4 +56,4 @@ pnpm video:make --production=制作.json --deliver-only
 
 登记前在缩略图大小逐字检查标题，和实际选段核对文案。程序自动绑定当前文案、封面及来源；完整上帝版按真实存档补上座位和规则说明。需要只登记或转存一版时加 `--edition=版本名`。四件素材齐备后，正常运行不带阶段参数的清单也会执行渲染与交付。改动标题、提示词或封面后重新登记；改动稿件、原音、界面或码率后重新渲染受影响的版本。交付失败保留原音和工作目录，可按报错继续。低层 `--room` 命令供单视角配音和渲染使用；发布的四件套由制作清单交付。
 
-竖屏渲染程序升级后，`--deliver-only` 可以按现有回执转存同一输入和编码设置生成的媒体。重新渲染时使用当前版本的分段缓存。
+新版人物、昼夜和章节切换均使用硬切，不加多帧渐变。程序按版式、视角、字幕、字体及画面实现区分渲染回执。`--deliver-only` 可按原回执转存同一输入和编码设置的旧版媒体，并重新核对媒体哈希；要使用新版画面，先运行 `--media-only`。更换版式时保持原音和历史成片，用独立发行版本输出。低层单局入口可用 `--layout=war-report` 或 `--layout=legacy`，省略时为 `legacy`；`--resume` 在字幕布局变化时重建时间轴，仅画面变化时从渲染续做。
