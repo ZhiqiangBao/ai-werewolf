@@ -1,90 +1,129 @@
 import { createHash } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { GlobalFonts, createCanvas } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
 
-interface FontCandidate {
-  path: string;
-  family: string;
-}
+interface FontCandidate { path: string; family: string }
+type FontSlot = 'body' | 'bodyBold' | 'serifBold' | 'mono' | 'jp';
 
-const FONT_CANDIDATES = {
+// Explicit files cover common installations without requiring fontconfig. On Linux,
+// fontconfig also discovers system and per-user Noto/Source Han installations.
+const FONT_CANDIDATES: Record<FontSlot, FontCandidate[]> = {
   body: [
-    'C:/Windows/Fonts/Noto Sans SC (TrueType).otf',
-    'C:/Windows/Fonts/NotoSansSC-VF.ttf',
-    'C:/Windows/Fonts/msyh.ttc',
-    'C:/Windows/Fonts/arial.ttf',
+    { path: 'C:/Windows/Fonts/Noto Sans SC (TrueType).otf', family: 'Noto Sans SC' },
+    { path: 'C:/Windows/Fonts/NotoSansSC-VF.ttf', family: 'Noto Sans SC' },
+    { path: 'C:/Windows/Fonts/msyh.ttc', family: 'Microsoft YaHei' },
+    { path: '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', family: 'Noto Sans CJK SC' },
+    { path: '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc', family: 'Noto Sans CJK SC' },
+    { path: '/Library/Fonts/NotoSansSC-VF.ttf', family: 'Noto Sans SC' },
+    { path: join(homedir(), 'Library/Fonts/NotoSansSC-VF.ttf'), family: 'Noto Sans SC' },
+    { path: '/System/Library/Fonts/PingFang.ttc', family: 'PingFang SC' },
+    { path: '/System/Library/Fonts/Hiragino Sans GB.ttc', family: 'Hiragino Sans GB' },
+    { path: 'C:/Windows/Fonts/arial.ttf', family: 'Arial' },
   ],
   bodyBold: [
-    'C:/Windows/Fonts/Noto Sans SC Bold (TrueType).otf',
-    'C:/Windows/Fonts/Noto Sans SC Medium (TrueType).otf',
-    'C:/Windows/Fonts/NotoSansSC-VF.ttf',
-    'C:/Windows/Fonts/msyhbd.ttc',
-    'C:/Windows/Fonts/arialbd.ttf',
+    { path: 'C:/Windows/Fonts/Noto Sans SC Bold (TrueType).otf', family: 'Noto Sans SC' },
+    { path: 'C:/Windows/Fonts/Noto Sans SC Medium (TrueType).otf', family: 'Noto Sans SC' },
+    { path: 'C:/Windows/Fonts/NotoSansSC-VF.ttf', family: 'Noto Sans SC' },
+    { path: 'C:/Windows/Fonts/msyhbd.ttc', family: 'Microsoft YaHei' },
+    { path: '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', family: 'Noto Sans CJK SC' },
+    { path: '/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc', family: 'Noto Sans CJK SC' },
+    { path: '/Library/Fonts/NotoSansSC-VF.ttf', family: 'Noto Sans SC' },
+    { path: join(homedir(), 'Library/Fonts/NotoSansSC-VF.ttf'), family: 'Noto Sans SC' },
+    { path: '/System/Library/Fonts/PingFang.ttc', family: 'PingFang SC' },
+    { path: 'C:/Windows/Fonts/arialbd.ttf', family: 'Arial' },
   ],
   serifBold: [
-    'C:/Windows/Fonts/NotoSerifSC-VF.ttf',
-    'C:/Windows/Fonts/simsun.ttc',
-    'C:/Windows/Fonts/msyhbd.ttc',
+    { path: 'C:/Windows/Fonts/NotoSerifSC-VF.ttf', family: 'Noto Serif SC' },
+    { path: 'C:/Windows/Fonts/simsun.ttc', family: 'SimSun' },
+    { path: '/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc', family: 'Noto Serif CJK SC' },
+    { path: '/Library/Fonts/NotoSerifSC-VF.ttf', family: 'Noto Serif SC' },
+    { path: join(homedir(), 'Library/Fonts/NotoSerifSC-VF.ttf'), family: 'Noto Serif SC' },
+    { path: '/System/Library/Fonts/Supplemental/Songti.ttc', family: 'Songti SC' },
   ],
   mono: [
-    'C:/Windows/Fonts/CascadiaMono.ttf',
-    'C:/Windows/Fonts/consolab.ttf',
-    'C:/Windows/Fonts/consola.ttf',
+    { path: 'C:/Windows/Fonts/CascadiaMono.ttf', family: 'Cascadia Mono' },
+    { path: 'C:/Windows/Fonts/consolab.ttf', family: 'Consolas' },
+    { path: '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', family: 'DejaVu Sans Mono' },
+    { path: '/System/Library/Fonts/Menlo.ttc', family: 'Menlo' },
   ],
   jp: [
-    'C:/Windows/Fonts/NotoSansJP-VF.ttf',
-    'C:/Windows/Fonts/YuGothB.ttc',
-    'C:/Windows/Fonts/meiryob.ttc',
-    'C:/Windows/Fonts/meiryo.ttc',
+    { path: 'C:/Windows/Fonts/NotoSansJP-VF.ttf', family: 'Noto Sans JP' },
+    { path: 'C:/Windows/Fonts/YuGothB.ttc', family: 'Yu Gothic' },
+    { path: 'C:/Windows/Fonts/meiryob.ttc', family: 'Meiryo' },
+    { path: '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', family: 'Noto Sans CJK JP' },
+    { path: '/Library/Fonts/NotoSansJP-VF.ttf', family: 'Noto Sans JP' },
+    { path: join(homedir(), 'Library/Fonts/NotoSansJP-VF.ttf'), family: 'Noto Sans JP' },
+    { path: '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc', family: 'Hiragino Sans' },
+    { path: '/System/Library/Fonts/PingFang.ttc', family: 'PingFang SC' },
   ],
-} as const;
+};
+const FC_QUERIES: Record<FontSlot, [string, RegExp][]> = {
+  body: [['Noto Sans CJK SC', /Noto Sans CJK SC|Noto Sans SC/i], ['Source Han Sans SC', /Source Han Sans SC/i], ['WenQuanYi Zen Hei', /WenQuanYi Zen Hei/i]],
+  bodyBold: [['Noto Sans CJK SC:style=Bold', /Noto Sans CJK SC|Noto Sans SC/i], ['Source Han Sans SC:style=Bold', /Source Han Sans SC/i]],
+  serifBold: [['Noto Serif CJK SC:style=Bold', /Noto Serif CJK SC|Noto Serif SC/i], ['Source Han Serif SC:style=Bold', /Source Han Serif SC/i]],
+  mono: [['Noto Sans Mono:style=Bold', /Noto Sans Mono/i], ['DejaVu Sans Mono:style=Bold', /DejaVu Sans Mono/i]],
+  jp: [['Noto Sans CJK JP', /Noto Sans CJK JP|Noto Sans JP/i], ['Source Han Sans JP', /Source Han Sans JP/i]],
+};
 
 let initialized = false;
-const resolvedPaths: Record<string, string | null> = {};
+const resolvedPaths: Partial<Record<FontSlot, FontCandidate>> = {};
 const fallbackNotes: string[] = [];
-
-function pickAndRegister(role: keyof typeof FONT_CANDIDATES, family: string): string | null {
-  const candidates = FONT_CANDIDATES[role];
-  for (let i = 0; i < candidates.length; i++) {
-    const file = candidates[i];
-    if (!existsSync(file)) continue;
+function fontconfigCandidates(slot: FontSlot, generic = false): FontCandidate[] {
+  if (process.platform !== 'linux') return [];
+  const queries: [string, RegExp][] = generic ? [[slot === 'mono' ? 'monospace' : 'sans-serif', /./]] : FC_QUERIES[slot];
+  return queries.flatMap(([query, accepted]) => {
     try {
-      GlobalFonts.registerFromPath(file, family);
-    } catch {
-      continue;
-    }
-    if (i > 0) {
-      fallbackNotes.push(`${role}: fallback to ${file}`);
-    }
-    return file;
+      const output = execFileSync('fc-match', ['-f', '%{file}\n%{family[0]}\n', query], { encoding: 'utf8', timeout: 2000, windowsHide: true });
+      const [path, family] = output.trim().split(/\r?\n/);
+      return path && family && accepted.test(family) ? [{ path, family }] : [];
+    } catch { return []; }
+  });
+}
+function pickAndRegister(slot: FontSlot, alias: string): FontCandidate | undefined {
+  const key = slot.replace(/[A-Z]/g, c => '_' + c).toUpperCase();
+  const overridePath = process.env[`VIDEO_FONT_${key}_PATH`];
+  const overrideFamily = process.env[`VIDEO_FONT_${key}_FAMILY`];
+  if (!!overridePath !== !!overrideFamily || (overrideFamily && /[\r\n,{}]/u.test(overrideFamily))) throw Error(`Specify a valid VIDEO_FONT_${key}_PATH and VIDEO_FONT_${key}_FAMILY together`);
+  if (overridePath && overrideFamily) {
+    try {
+      if (GlobalFonts.registerFromPath(overridePath, alias)) {
+        fallbackNotes.push(`${slot}: explicit ${overridePath}; ensure FFmpeg can resolve ${overrideFamily}`);
+        return { path: overridePath, family: overrideFamily };
+      }
+    } catch { /* Report the invalid override below. */ }
+    throw Error(`Cannot load VIDEO_FONT_${key}_PATH: ${overridePath}`);
   }
-  fallbackNotes.push(`${role}: missing all candidates; using system generic fallback`);
-  return null;
+  const candidates = [...fontconfigCandidates(slot), ...FONT_CANDIDATES[slot], ...fontconfigCandidates(slot, true)];
+  for (const [index, candidate] of candidates.entries()) {
+    if (!existsSync(candidate.path)) continue;
+    try {
+      if (!GlobalFonts.registerFromPath(candidate.path, alias)) continue;
+    } catch { continue; }
+    if (index > 0) fallbackNotes.push(`${slot}: selected ${candidate.path} (${candidate.family})`);
+    if (['body', 'bodyBold', 'jp'].includes(slot) && !/Noto|Source Han|Microsoft YaHei|PingFang|Hiragino|WenQuanYi|Yu Gothic|Meiryo/i.test(candidate.family)) fallbackNotes.push(`${slot}: ${candidate.family} may lack Chinese or Japanese glyphs`);
+    return candidate;
+  }
+  fallbackNotes.push(`${slot}: no usable font found; system generic fallback is not reproducible`);
+  return undefined;
 }
 
 export function ensureVideoFonts(): void {
   if (initialized) return;
-  initialized = true;
-  const body = pickAndRegister('body', 'VideoBody');
-  const bodyBold = pickAndRegister('bodyBold', 'VideoBodyBold');
-  const serifBold = pickAndRegister('serifBold', 'VideoSerifBold');
-  const mono = pickAndRegister('mono', 'VideoMono');
-  const jp = pickAndRegister('jp', 'VideoJP');
-
-  // Legacy family aliases so legacy scene/vertical code paths remain functional.
+  const aliases: Record<FontSlot, string> = { body: 'VideoBody', bodyBold: 'VideoBodyBold', serifBold: 'VideoSerifBold', mono: 'VideoMono', jp: 'VideoJP' };
+  for (const slot of Object.keys(aliases) as FontSlot[]) resolvedPaths[slot] = pickAndRegister(slot, aliases[slot]);
+  const body = resolvedPaths.body?.path, bodyBold = resolvedPaths.bodyBold?.path;
+  if (!body) throw Error('No usable video body font found; install a CJK font or configure VIDEO_FONT_BODY_PATH and VIDEO_FONT_BODY_FAMILY');
   if (body) GlobalFonts.registerFromPath(body, 'GameCN');
   if (bodyBold) GlobalFonts.registerFromPath(bodyBold, 'GameCNBold');
   if (body) GlobalFonts.registerFromPath(body, 'VideoSans');
   if (bodyBold) GlobalFonts.registerFromPath(bodyBold, 'VideoSans');
-
-  resolvedPaths.body = body;
-  resolvedPaths.bodyBold = bodyBold;
-  resolvedPaths.serifBold = serifBold;
-  resolvedPaths.mono = mono;
-  resolvedPaths.jp = jp;
+  initialized = true;
 }
 
 export type VideoFontRole = 'body' | 'bodyBold' | 'serifBold' | 'mono';
@@ -116,13 +155,10 @@ export function canvasFontFamily(role: VideoFontRole, locale = 'zh-CN'): string 
 
 export function assFontName(locale = 'zh-CN', layout: 'legacy' | 'war-report' = 'war-report'): string {
   ensureVideoFonts();
-  if (layout === 'legacy') return 'Microsoft YaHei';
+  // Preserve the original Windows legacy layout when that font is installed.
+  if (layout === 'legacy' && existsSync('C:/Windows/Fonts/msyh.ttc')) return 'Microsoft YaHei';
   const lang = new Intl.Locale(locale).language;
-  if (lang === 'ja' && existsSync('C:/Windows/Fonts/NotoSansJP-VF.ttf')) return 'Noto Sans JP';
-  if (existsSync('C:/Windows/Fonts/Noto Sans SC (TrueType).otf') || existsSync('C:/Windows/Fonts/NotoSansSC-VF.ttf')) {
-    return 'Noto Sans SC';
-  }
-  return 'Microsoft YaHei';
+  return (lang === 'ja' ? resolvedPaths.jp : resolvedPaths.body)?.family ?? resolvedPaths.body?.family ?? 'sans-serif';
 }
 
 export function fontFallbackReport(): readonly string[] {
@@ -130,17 +166,23 @@ export function fontFallbackReport(): readonly string[] {
   return [...fallbackNotes];
 }
 
+/** Hash font contents, not only path/mtime: replacing a font must invalidate cached video. */
+const fontContentCache = new Map<string, { stat: string; hash: string }>();
 export function fontFingerprint(locale = 'zh-CN'): string {
   ensureVideoFonts();
-  const entries = Object.entries(resolvedPaths).map(([k, p]) => {
-    if (!p || !existsSync(p)) return [k, null, 0, 0];
-    const st = statSync(p);
-    return [k, p, st.size, Math.round(st.mtimeMs)];
-  });
-  return createHash('sha256')
-    .update(JSON.stringify({ entries, ass: assFontName(locale, 'war-report') }))
-    .digest('hex')
-    .slice(0, 16);
+  const files = new Map<string, string>();
+  const digest = (path: string) => {
+    if (!files.has(path)) {
+      const stat = statSync(path), signature = JSON.stringify([stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]);
+      const previous = fontContentCache.get(path);
+      const hash = previous?.stat === signature ? previous.hash : createHash('sha256').update(readFileSync(path)).digest('hex');
+      fontContentCache.set(path, { stat: signature, hash }); files.set(path, hash);
+    }
+    return files.get(path);
+  };
+  const entries = Object.entries(resolvedPaths).map(([slot, candidate]) => [slot, candidate?.family ?? null, candidate?.path ?? null, candidate ? digest(candidate.path) : null]);
+  const legacy = existsSync('C:/Windows/Fonts/msyh.ttc') ? digest('C:/Windows/Fonts/msyh.ttc') : null;
+  return createHash('sha256').update(JSON.stringify({ platform: process.platform, entries, legacy, ass: assFontName(locale, 'war-report'), legacyAss: assFontName(locale, 'legacy') })).digest('hex').slice(0, 16);
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
