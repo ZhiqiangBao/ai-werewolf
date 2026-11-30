@@ -10,7 +10,7 @@ import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'skill-overlay-v4-outer-rim';
+export const videoEffectVersion = 'painted-relic-motion-v5';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -52,21 +52,23 @@ export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly
   const viewer: Viewer = script.perspective === 'player' && script.playerSeat ? { kind: 'seat', seat: script.playerSeat } : { kind: 'god' };
   const event = { seq: fact.sourceSeq, day: fact.day, phase: fact.phase, type: fact.type, audience: fact.audience, text: fact.text, payload: fact.data } as GameEvent;
   const effect = skillEffectForEvent(event, viewer, cue ? fact.sourceSeq : (clip.data.replayThrough ?? clip.sourceSeq));
-  if (!effect) return null;
+  if (!effect || (layout === 'legacy' && ['heal', 'gift', 'badge'].includes(effect.kind))) return null;
   const index = script.cast.findIndex((seat) => seat.seat === effect.target);
   if (index < 0) return null;
   const { x, y } = landscapeSeatAnchor(index, script.cast.length, layout);
-  return { ...effect, x: Math.round(x - 75), y: Math.round(y - 75) };
+  const size = layout === 'war-report' ? 184 : 150;
+  return { ...effect, x: Math.round(x - size / 2), y: Math.round(y - size / 2), size };
 }
 
 /** Transparent, time-varying frames; ffmpeg overlays these on the static scene. */
-export async function writeSkillFrames(directory: string, effect: NonNullable<ReturnType<typeof clipSkillEffect>>, clipFrames: number) {
+export async function writeSkillFrames(directory: string, effect: NonNullable<ReturnType<typeof clipSkillEffect>>, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
   await mkdir(directory, { recursive: true });
-  const canvas = createCanvas(150, 150), context = canvas.getContext('2d');
+  const size = effect.size;
+  const canvas = createCanvas(size, size), context = canvas.getContext('2d');
   const frames = Math.min(clipFrames, Math.ceil(SKILL_EFFECT_DURATION_MS * FPS / 1000));
   for (let frame = 0; frame < frames; frame++) {
-    context.clearRect(0, 0, 150, 150);
-    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, 0, 0, 150);
+    context.clearRect(0, 0, size, size);
+    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, 0, 0, size, atlas);
     await writeFile(`${directory}/${String(frame).padStart(3, '0')}.png`, await canvas.encode('png'));
   }
 }

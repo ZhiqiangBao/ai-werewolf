@@ -1,7 +1,6 @@
 import { allRoles } from '../../packages/engine/src/index';
 import { DEATH_GLYPHS } from '../../packages/protocol/src/death-glyphs';
 import { normalizeVoteResult } from '../../packages/protocol/src/vote-display';
-import { seatControlLabel } from '../../packages/protocol/src/model-labels';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { canvasFontFamily, ensureVideoFonts } from './fonts';
@@ -14,6 +13,7 @@ import { createRuleStrip, RULE_SCROLL_SPEED, RULE_VIEW } from './rule-strip';
 import { resolveVideoLayout, type VideoLayout } from './production-settings';
 import { videoChapter, videoUiLocale, videoRole, videoText } from './video-locale';
 import { actionTargetLabel } from './video-effect';
+import { loadTableRelics, drawRoleRelic } from './skill-effects';
 import { bindTheme } from './avatar-theme';
 import { dataDir, projectDir } from './project';
 
@@ -63,7 +63,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v14-war-report';
+export const sceneVersion = 'moon-village-video-v15-open-table';
 
 export interface SceneStoryCard {
   headline: string;
@@ -91,6 +91,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
   const [day, night, tableDay, tableNight, atlas] = await Promise.all(
     ['village-day-v1.webp', 'village-night-v1.webp', 'table-day-v1.webp', 'table-night-v1.webp', `avatars-${theme}-v1.webp`].map((f) => loadImage(`${art}/${f}`)),
   );
+  const relics = layout === 'war-report' ? await loadTableRelics() : undefined;
   const canvas = createCanvas(W, H);
   const g = canvas.getContext('2d');
   const [dayRules, nightRules] = layout === 'legacy'
@@ -206,7 +207,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
   // =========================================================================
   function drawLegacySpeakerPanel(clip: TimedClip, state: ReplayState) {
     const identity = speakerIdentity(script, clip, locale);
-    const { panel, avatar, identity: label, divider } = geom.subtitle;
+    const { panel, avatar, identity: label, divider } = landscapeLayout('legacy').subtitle;
     const tint = identity.kind === 'commentator' ? (clip.phase === 'night' ? '#d3bfff' : '#79549a') : legacyUi.accent;
     round(panel.x, panel.y, panel.width, panel.height, 25, legacyUi.subtitle, legacyUi.borderSoft);
     round(avatar.x - 2, avatar.y - 2, avatar.size + 4, avatar.size + 4, 20, legacyUi.chip, tint, 1.5);
@@ -383,60 +384,17 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
   // =========================================================================
   // WAR-REPORT RENDERER (layout === 'war-report')
   // =========================================================================
-  function drawWarSpeakerPanel(clip: TimedClip, state: ReplayState) {
+  function drawTableSpeaker(clip: TimedClip) {
     const identity = speakerIdentity(script, clip, locale);
-    const { panel, avatar, identity: label, divider } = geom.subtitle;
-    const grad = g.createLinearGradient(0, panel.y, 0, panel.y + panel.height);
-    grad.addColorStop(0, warUi.subtitleTop);
-    grad.addColorStop(1, warUi.subtitleBottom);
-    round(panel.x, panel.y, panel.width, panel.height, 24, grad as unknown as string, warUi.borderSoft, 1.5);
-
-    const tint = identity.kind === 'commentator' ? '#d8bfff' : warUi.accent;
-    round(avatar.x - 2, avatar.y - 2, avatar.size + 4, avatar.size + 4, 20, warUi.chip, tint, 1.8);
-    if (identity.kind === 'player') {
-      portrait(identity.seat, avatar.x, avatar.y, avatar.size, 18, !state.alive.has(identity.seat));
-    } else {
-      icon(identity.kind === 'judge' ? 'gavel' : 'eye', avatar.x + 20, avatar.y + 20, 52, tint);
-      if (identity.kind === 'commentator') {
-        icon('sparkle', avatar.x + 62, avatar.y + 8, 18, tint, tint);
-      }
-    }
-
-    const castItem = identity.kind === 'player' ? script.cast.find((c) => c.seat === identity.seat) : undefined;
-    // 左栏给足全称昵称、席号与可见身份，并附授权模型简称或来源标记
-    const seatPrefix = identity.kind === 'player' ? `${String(identity.seat).padStart(2, '0')} · ` : '';
-    text(`${seatPrefix}${identity.name}`, label.x, label.titleY, 22, warUi.text, true, 'left', label.width);
-
-    const roleDisplay = identity.kind === 'player'
-      ? (castItem?.role === 'unknown'
-        ? (state.revealed.has(identity.seat) ? videoRole(locale, state.revealed.get(identity.seat)!, state.revealed.get(identity.seat)!) : t('身份未知'))
-        : videoRole(locale, castItem?.role ?? 'unknown', castItem?.roleName ?? ''))
-      : identity.title;
-    text(roleDisplay, label.x, label.nameY, 18, tint, true, 'left', identity.marker ? 130 : label.width);
-    if (identity.marker) {
-      round(label.x + 136, label.nameY - 12, 110, 24, 8, warUi.chipAlt, warUi.borderSoft);
-      text(identity.marker, label.x + 191, label.nameY, 13, warUi.text, true, 'center', 100);
-    }
-
-    const metaY = label.metaY ?? 1018;
-    const modelText = castItem
-      ? (castItem.modelLabel
-        ? castItem.modelLabel
-        : castItem.controller === 'human'
-          ? seatControlLabel('human', undefined, locale)
-          : castItem.controller === 'ai'
-            ? seatControlLabel('ai', undefined, locale)
-            : '')
-      : (script.perspective === 'player' ? t('{0}号玩家视角', script.playerSeat) : t('全知视角'));
-    if (modelText) {
-      text(modelText, label.x, metaY, 15, warUi.muted, 'mono', 'left', label.width);
-    }
-
-    round(divider.x, divider.y, 1.5, divider.height, 1, warUi.borderSoft);
+    const speech = clip.type === 'speech' || clip.type === 'wolf.chat';
+    if (!speech && !identity.marker) return;
+    const name = identity.kind === 'player' ? t('{0}号 · {1}', identity.seat, identity.name) : identity.title;
+    text([name, identity.marker].filter(Boolean).join('  ·  '), geom.tableCenter.cx,
+      speech ? 427 : 605, 28, '#fff0bb', true, 'center', 655);
   }
 
   function drawWarSeat(c: Cast, i: number, state: ReplayState, clip: TimedClip) {
-    const { x, y, left, top } = landscapeSeatAnchor(i, script.cast.length, 'war-report');
+    const { x, left, top, size } = landscapeSeatAnchor(i, script.cast.length, 'war-report');
     const revealed = state.revealed.get(c.seat);
     if (c.role === 'unknown' && revealed) c = { ...c, role: revealed };
     const active = clip.seat === c.seat;
@@ -448,11 +406,11 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       g.save();
       g.shadowBlur = 22;
       g.shadowColor = '#93f5d0';
-      round(left - 6, top - 6, 128, 128, 25, 'rgba(125, 226, 188, 0.14)', '#93f5d0', 3.5);
+      round(left - 6, top - 6, size + 12, size + 12, 25, 'rgba(125, 226, 188, 0.14)', '#93f5d0', 3.5);
       g.restore();
     }
-    round(left - 2, top - 2, 120, 120, 22, '#142923', active ? '#a8ffe1' : warUi.borderSoft, active ? 3.5 : 1.5);
-    portrait(c.seat, left, top, 116, 20, !alive);
+    round(left - 2, top - 2, size + 4, size + 4, 22, '#142923', active ? '#a8ffe1' : warUi.borderSoft, active ? 3.5 : 1.5);
+    portrait(c.seat, left, top, size, 20, !alive);
 
     // 死亡边徽放在头像顶部边缘，确保中心 50% 人脸保留区与下方铭牌零遮挡
     if (!alive) {
@@ -491,25 +449,17 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       text(t(withdrawn ? '退水' : '上警'), left + 109, top - 8, 14, '#eef7ff', true, 'center', 44);
     }
 
-    // 双行清晰铭牌：第1行等宽席号+昵称；第2行完整不压扁可见身份+获准模型简称
-    const npX = left - 18;
-    const npY = top + 122;
-    const npW = 152;
-    const npH = 54;
-    round(npX, npY, npW, npH, 12, alive ? '#192B25f2' : '#24292ced', active ? '#93f5d0' : warUi.borderSoft, active ? 1.8 : 1);
-    const numStr = String(c.seat).padStart(2, '0');
-    round(npX + 5, npY + 5, 28, 21, 6, '#263F36', warUi.borderSoft);
-    text(numStr, npX + 19, npY + 15.5, 14, '#E9C578', 'mono', 'center');
-    text(c.name, npX + 39, npY + 15.5, 16, alive ? '#F6F1E5' : '#9da7ad', true, 'left', npW - 45);
-
+    const badgeY = top + size - 35;
+    round(left, badgeY, 40, 35, 9, '#10232c', '#d5b66e', 1.5);
+    text(String(c.seat), left + 20, badgeY + 17, 27, '#fff2ca', true, 'center');
     const roleLabel = c.role === 'unknown' ? t('身份未知') : videoRole(locale, c.role, c.roleName);
-    const hasModel = Boolean(c.modelLabel);
-    const roleMaxW = hasModel ? 66 : npW - 30;
-    icon(roleIcons[c.role] ?? (wolf ? 'wolf' : 'person'), npX + 6, npY + 31, 16, tint);
-    text(roleLabel, npX + 25, npY + 39, 14, tint, true, 'left', roleMaxW);
-    if (hasModel) {
-      text(c.modelLabel!, npX + npW - 6, npY + 39, 11, '#D2CCB8', 'mono', 'right', 60);
-    }
+    round(left + 43, badgeY, size - 43, 35, 9, '#13252d', tint, 1);
+    if (relics) drawRoleRelic(g, relics.roles, c.role, left + 42, badgeY + 1, 32);
+    text(roleLabel, left + (size + 73) / 2, badgeY + 17, 21, tint, true, 'center', size - 75);
+    const nameY = top + size + 6;
+    round(left - 4, nameY, size + 8, c.modelLabel ? 56 : 33, 9, '#152822ed');
+    text(c.name, x, nameY + 17, 23, alive ? '#fff4d8' : '#c2c8cc', true, 'center', size - 4);
+    if (c.modelLabel) text(c.modelLabel, x, nameY + 42, 18, '#dfd2ac', 'mono', 'center', size - 6);
   }
 
   function drawWarCentral(clip: TimedClip, state: ReplayState) {
@@ -538,26 +488,25 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
         lines.forEach((line, idx) => text(line, cx, vl.y + 76 + idx * 28, 20, warUi.text, true, 'center', vl.width - 40));
       } else {
         const maxW = Math.max(0.5, normalized.topWeight);
-        const cols = vl.compact ? 2 : 1;
-        const shown = normalized.rows.slice(0, vl.compact ? 10 : 4);
+        const shown = normalized.rows;
         const colW = vl.compact ? (vl.width - 48) / 2 : vl.width - 40;
 
         shown.forEach((row, idx) => {
           const col = vl.compact ? idx % 2 : 0;
           const rIdx = vl.compact ? Math.floor(idx / 2) : idx;
           const rx = vl.x + 20 + col * (colW + 12);
-          const ry = vl.y + 58 + rIdx * (vl.compact ? 58 : 54);
+          const ry = vl.y + 43 + rIdx * (vl.compact ? 41 : 48);
           const barW = colW - 10;
 
           text(t('{0}号', row.target), rx, ry + 10, vl.compact ? 18 : 21, warUi.text, 'mono', 'left');
           text(t('{0} 票', row.weight), rx + barW, ry + 10, vl.compact ? 18 : 21, row.isTop ? warUi.accent : warUi.text, 'mono', 'right');
-          round(rx, ry + 24, barW, 8, 4, '#0f1c18');
+          round(rx, ry + 21, barW, 5, 4, '#0f1c18');
           const fillW = Math.max(8, Math.round(barW * (row.weight / maxW)));
-          round(rx, ry + 24, fillW, 8, 4, row.isTop ? warUi.accent : '#6ea895');
+          round(rx, ry + 21, fillW, 5, 4, row.isTop ? warUi.accent : '#6ea895');
           const voterStr = row.voters
             .map((v) => `${v.seat}${v.isSheriff || v.nonDefaultWeight ? `(${v.weight})` : ''}`)
             .join(' · ');
-          text(voterStr, rx, ry + 42, vl.compact ? 13 : 15, warUi.muted, 'mono', 'left', barW);
+          text(voterStr, rx, ry + 33, vl.compact ? 15 : 18, warUi.muted, 'mono', 'left', barW);
         });
       }
 
@@ -566,68 +515,18 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       if (normalized.conclusion) footerParts.push(normalized.conclusion);
       text(footerParts.join('  ·  '), cx, vl.y + vl.height - 20, 16, warUi.text, true, 'center', vl.width - 36);
 
-      if (!options?.hideAudioPill) {
-        round(cx - 120, vl.waveY, 240, 36, 14, warUi.panel, warUi.borderSoft);
-      }
       return;
     }
 
-    if (ending) {
-      round(cx - 210, cy - 72, 420, 144, 22, warUi.panel, warUi.border, 1.8);
-      icon('badge', cx - 186, cy - 48, 28, warUi.accent);
-      text(t('终局 · {0}获胜', state.result?.winnerName ?? t('胜利阵营')), cx + 12, cy - 34, 24, warUi.accent, 'serif', 'center', 330);
-      text(state.result?.reason ?? t('对局已结束'), cx, cy + 16, 18, warUi.text, false, 'center', 380);
-      if (!options?.hideAudioPill) round(cx - 120, cy + 84, 240, 36, 14, warUi.panel, warUi.borderSoft);
+    if (ending && state.result) {
+      text(t('终局 · {0}获胜', state.result.winnerName), cx, cy - 88, 45, warUi.accent, 'serif', 'center', 675);
       return;
     }
-
-    // 行动转述 / 技能目标 / 投票开启
-    const actionType = script.events.find((event) => event.sourceSeq === clip.sourceSeq)?.type ?? clip.type;
-    const targetLabel = actionTargetLabel(actionType);
-    const targetSeat = typeof clip.data.target === 'number' ? clip.data.target : clip.type === 'wolf.kill.result' ? clip.data.knife : undefined;
-
-    if (targetLabel && typeof targetSeat === 'number') {
-      round(cx - 195, cy - 64, 390, 128, 22, warUi.panel, warUi.border, 1.6);
-      icon(clip.phase === 'night' ? 'moon' : 'sun', cx - 170, cy - 42, 24, warUi.accent);
-      text(t(targetLabel), cx + 10, cy - 30, 21, warUi.accent, true, 'center', 290);
-      const targetCast = script.cast.find((s) => s.seat === targetSeat);
-      text(`${targetSeat}号 · ${targetCast?.name ?? ''}`, cx, cy + 14, 24, warUi.text, true, 'center', 350);
-      if (!options?.hideAudioPill) round(cx - 120, cy + 78, 240, 36, 14, warUi.panel, warUi.borderSoft);
-      return;
-    }
-
-    if (clip.data.presentationKey === 'vote-open' || clip.type === 'hosting.judge' || clip.voiceKey === 'commentator') {
-      round(cx - 195, cy - 58, 390, 116, 22, warUi.panel, warUi.borderSoft, 1.4);
-      icon(clip.voiceKey === 'commentator' ? 'eye' : 'gavel', cx - 170, cy - 36, 24, warUi.accent);
-      text(
-        clip.voiceKey === 'commentator'
-          ? t(script.perspective === 'player' ? '解说' : '上帝解说')
-          : t('法官播报'),
-        cx + 10, cy - 24, 22, warUi.accent, true, 'center', 290,
-      );
-      text(
-        clip.data.presentationKey === 'vote-open' ? t('请投票 · 结果尚未公布') : videoChapter(locale, clip.day, clip.phase, clip.chapter),
-        cx, cy + 20, 18, warUi.muted, false, 'center', 350,
-      );
-      if (!options?.hideAudioPill) round(cx - 120, cy + 72, 240, 36, 14, warUi.panel, warUi.borderSoft);
-      return;
-    }
-
-    // 常规玩家发言：若有经识别的身份/查杀主张，仅显示署名引语卡；否则保持桌心留白，只保留安静的声波胶囊
-    const quote = state.quotes.find((q) => q.sourceSeq === clip.sourceSeq);
-    if (quote && clip.seat) {
-      const speakerCast = script.cast.find((s) => s.seat === quote.speakerSeat);
-      round(cx - 210, cy - 72, 420, 134, 20, warUi.panelAlt, warUi.borderSoft, 1.4);
-      text(`${t('本轮声称')} · ${quote.speakerSeat}号 ${speakerCast?.name ?? ''}`, cx, cy - 46, 16, warUi.accent, true, 'center', 380);
-      const snippet = quote.text.replace(/\s+/g, ' ').slice(0, 44) + (quote.text.length > 44 ? '…' : '');
-      const lines = wrapLines(`「${snippet}」`, 380, 19, 'body', 2);
-      lines.forEach((l, idx) => text(l, cx, cy - 6 + idx * 28, 19, warUi.text, false, 'center', 380));
-      if (!options?.hideAudioPill) round(cx - 120, cy + 76, 240, 36, 14, warUi.panel, warUi.borderSoft);
-      return;
-    }
-
-    if (!options?.hideAudioPill) {
-      round(cx - 120, cy - 18, 240, 36, 14, warUi.panel, warUi.borderSoft);
+    const actionType = script.events.find(event => event.sourceSeq === clip.sourceSeq)?.type ?? clip.type;
+    const verb = actionTargetLabel(actionType);
+    const target = clip.data.target ?? (clip.type === 'wolf.kill.result' ? clip.data.knife : undefined);
+    if (verb && typeof target === 'number' && (!clip.data.presentationOnly || clip.data.actionSummary || clip.type === 'hosting.choice')) {
+      text(t(verb) + '   →   ' + t('{0}号', target), cx, cy - 82, 43, warUi.accent, 'serif', 'center', 675);
     }
   }
 
@@ -658,23 +557,16 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const power = script.cast.filter((c) => powerRoles.has(c.role) && state.alive.has(c.seat)).length;
     const villagers = Math.max(0, state.alive.size - wolves - power);
 
-    round(innerX, cursorY, innerW, script.perspective === 'god' ? 88 : 54, 14, warUi.card, warUi.borderSoft);
+    text(t('存活 {0} 人', state.alive.size), innerX, cursorY + 17, 29, warUi.text, true, 'left', innerW);
+    cursorY += 42;
     if (script.perspective === 'god') {
-      text(t('存活 {0} 人 · 狼人 {1} · 神职 {2} · 平民 {3}', state.alive.size, wolves, power, villagers), innerX + 14, cursorY + 22, 16, warUi.text, 'mono', 'left', innerW - 28);
-      const totalAlive = Math.max(1, state.alive.size);
-      const barW = innerW - 28;
-      const wW = Math.round(barW * (wolves / totalAlive));
-      const pW = Math.round(barW * (power / totalAlive));
-      const vW = Math.max(0, barW - wW - pW);
-      let bx = innerX + 14;
-      if (wW > 0) { round(bx, cursorY + 42, wW, 10, 4, '#ef8790'); bx += wW + 2; }
-      if (pW > 0) { round(bx, cursorY + 42, Math.max(4, pW - 2), 10, 4, '#E9C578'); bx += pW; }
-      if (vW > 0) { round(bx, cursorY + 42, Math.max(4, vW - 2), 10, 4, '#8bd6b3'); }
-      text(`■ 狼人 ${wolves}   ■ 神职 ${power}   ■ 平民 ${villagers}`, innerX + 14, cursorY + 69, 13, warUi.muted, 'mono', 'left', innerW - 28);
-      cursorY += 98;
-    } else {
-      text(t('存活 {0} 人', state.alive.size), innerX + 14, cursorY + 27, 18, warUi.text, 'mono', 'left', innerW - 28);
-      cursorY += 64;
+      const total = Math.max(state.alive.size, 1);
+      let x = innerX;
+      for (const [count, color] of [[wolves, '#df8997'], [power, '#95b8df'], [villagers, '#8dd0af']] as const) {
+        if (count) { const width = innerW * count / total; round(x, cursorY, width, 8, 3, color); x += width; }
+      }
+      text(t('狼人 {0} · 神职 {1} · 平民 {2}', wolves, power, villagers), innerX, cursorY + 32, 20, warUi.text, true, 'left', innerW);
+      cursorY += 57;
     }
 
     // 警徽与授权资源条
@@ -694,66 +586,63 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       });
     }
     if (state.resources.guard.known && state.resources.guard.lastProtected) {
-      badges.push({ label: `守卫→${state.resources.guard.lastProtected}号`, tone: '#8fcfe9' });
+      badges.push({ label: t('守护目标') + ' ' + t('{0}号', state.resources.guard.lastProtected), tone: '#8fcfe9' });
     }
     if (state.resources.inspections.length > 0) {
       const last = state.resources.inspections[state.resources.inspections.length - 1];
-      const resLabel = last.result === 'good' ? '好人' : last.result === 'wolf' ? '狼人' : last.result;
-      badges.push({ label: `验${last.target}号:${resLabel}`, tone: '#c3a6f6' });
+      const resLabel = last.result === 'good' ? t('好人') : last.result === 'wolf' ? t('狼人') : last.result;
+      badges.push({ label: t('查验目标') + ' ' + t('{0}号', last.target) + ' · ' + resLabel, tone: '#c3a6f6' });
     }
 
     let rx = innerX;
     let ry = cursorY;
-    for (const b of badges.slice(0, 4)) {
-      g.font = fontSpec(13, 'bodyBold');
+    for (const b of badges) {
+      g.font = fontSpec(19, 'bodyBold');
       const bw = Math.min(innerW, Math.ceil(g.measureText(b.label).width) + 20);
       if (rx + bw > innerX + innerW) {
         rx = innerX;
-        ry += 32;
+        ry += 34;
       }
-      round(rx, ry, bw, 26, 8, warUi.chip, warUi.borderSoft);
-      text(b.label, rx + bw / 2, ry + 13, 13, b.tone, true, 'center', bw - 10);
+      round(rx, ry, bw, 29, 6, warUi.chip, warUi.borderSoft);
+      text(b.label, rx + bw / 2, ry + 15, 19, b.tone, true, 'center', bw - 10);
       rx += bw + 8;
     }
     cursorY = ry + 38;
 
-    // 最近战报标题
-    icon('badge', innerX, cursorY - 10, 22, warUi.accent);
-    text(t('最近战报'), innerX + 28, cursorY + 1, 22, warUi.accent, 'serif', 'left', innerW - 32);
-    cursorY += 24;
-
-    const maxBottom = rp.y + rp.height - 16;
-    const availH = maxBottom - cursorY;
-    const items = state.warReport.slice(options?.storyCard ? -4 : -6);
-
+    const bottom = rp.y + rp.height - 127;
+    cursorY += 22;
+    text(t('最近战报'), innerX, cursorY, 32, warUi.accent, 'serif', 'left', innerW);
+    cursorY += 41;
+    const items = state.warReport.slice(-6);
     if (!items.length) {
-      round(innerX, cursorY, innerW, Math.min(220, availH), 14, warUi.card, warUi.borderSoft);
-      text(t('首夜尚无已公布事件'), innerX + 16, cursorY + 30, 17, warUi.text, true, 'left', innerW - 32);
-      const rolesText = (script.publicRoles ?? script.cast.map((c) => c.role))
-        .filter((r) => r !== 'unknown')
-        .reduce((acc, r) => { acc.set(r, (acc.get(r) ?? 0) + 1); return acc; }, new Map<string, number>());
-      const summary = [...rolesText.entries()]
-        .map(([role, n]) => `${videoRole(locale, role, role)}×${n}`)
-        .join(' · ');
-      const lines = wrapLines(`${t('本局身份配置')}：${summary}`, innerW - 32, 15, 'body', 5);
-      lines.forEach((line, idx) => text(line, innerX + 16, cursorY + 62 + idx * 24, 15, warUi.muted, false, 'left', innerW - 32));
+      const roles = script.publicRoles ?? script.cast.map(c => c.role).filter(role => role !== 'unknown');
+      const counts = new Map<string, number>();
+      for (const role of roles) counts.set(role, (counts.get(role) ?? 0) + 1);
+      text(videoChapter(locale, clip.day, clip.phase, clip.chapter), innerX, cursorY + 10, 23, warUi.muted, true);
+      const lines = wrapLines([...counts].map(([role, n]) => videoRole(locale, role, role) + ' ×' + n).join('  ·  '), innerW, 24, 'body', 5);
+      lines.forEach((line, i) => text(line, innerX, cursorY + 50 + i * 33, 24, warUi.text, false, 'left', innerW));
       return;
     }
-
-    // 保留最近 5–6 条，每条最多 2 行
-    const maxItems = Math.min(items.length, Math.max(3, Math.floor(availH / 78)));
-    const shown = items.slice(-maxItems);
-    const slotH = Math.min(86, Math.floor((availH - (shown.length - 1) * 8) / shown.length));
-    shown.forEach((item, idx) => {
-      const iy = cursorY + idx * (slotH + 8);
-      round(innerX, iy, innerW, slotH, 12, warUi.card, warUi.borderSoft);
-      const dayLabel = item.day > 0 ? (item.phase === 'night' ? `D${item.day}夜` : `D${item.day}昼`) : '开局';
-      const provColor = item.provenance === 'private' ? '#c9b4ff' : item.provenance === 'system' ? '#f2c57c' : warUi.accent;
-      round(innerX + 10, iy + 8, 52, 20, 6, warUi.chip);
-      text(dayLabel, innerX + 36, iy + 18, 12, provColor, 'mono', 'center');
-      const lines = wrapLines(item.summary, innerW - 76, 15, 'body', 2);
-      lines.forEach((line, lIdx) => text(line, innerX + 70, iy + 20 + lIdx * 23, 15, warUi.text, false, 'left', innerW - 80));
-    });
+    const lineSize = 30, lineStep = 39;
+    const entries = items.map(item => ({ item, lines: wrapLines(item.summary, innerW - 6, lineSize, 'body', 2) }));
+    const group = (item: typeof items[number]) => videoChapter(locale, item.day, item.phase, '');
+    const requiredHeight = () => entries.reduce((sum, e, i) => sum + e.lines.length * lineStep + 13
+      + (i === 0 || group(entries[i-1].item) !== group(e.item) ? 39 : 0), 0);
+    while (entries.length > 1 && cursorY + requiredHeight() > bottom) entries.shift();
+    let previous = '';
+    for (const { item, lines } of entries) {
+      const heading = group(item);
+      if (heading !== previous) {
+        text(heading, innerX, cursorY + 9, 22, warUi.muted, true, 'left', innerW);
+        cursorY += 39;
+        previous = heading;
+      }
+      for (const line of lines) {
+        text(line, innerX, cursorY + 12, lineSize, warUi.text, false, 'left', innerW);
+        cursorY += lineStep;
+      }
+      cursorY += 13;
+    }
   }
 
   function drawWarReportScene(clip: TimedClip, state: ReplayState, isNight: boolean) {
@@ -762,12 +651,6 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const bg = isNight ? night : day;
     const scale = Math.max(W / bg.width, H / bg.height);
     g.drawImage(bg, (W - bg.width * scale) / 2, (H - bg.height * scale) / 2, bg.width * scale, bg.height * scale);
-    const shade = g.createLinearGradient(0, 0, W, H);
-    shade.addColorStop(0, isNight ? '#07132448' : '#173b3d20');
-    shade.addColorStop(1, '#081425d4');
-    g.fillStyle = shade;
-    g.fillRect(0, 0, W, H);
-
     // 顶栏
     const tb = geom.topBar;
     round(tb.x, tb.y, tb.width, tb.height, 22, warUi.panel, warUi.borderSoft, 1.5);
@@ -786,8 +669,6 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     );
 
     // 圆桌区
-    const tp = geom.tablePanel;
-    round(tp.x, tp.y, tp.width, tp.height, 26, warUi.panelSoft, warUi.borderSoft);
     const tw = geom.tableCenter.tableWidth;
     const th = tw * tableDay.height / tableDay.width;
     g.save();
@@ -800,8 +681,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     drawWarCentral(clip, state);
     script.cast.forEach((c, i) => drawWarSeat(c, i, state, clip));
     drawWarRightPanel(clip, state);
-    drawWarSpeakerPanel(clip, state);
-    text(t(script.sample ? 'AI 配音 · 画面修改样品' : 'AI 配音 · 对局实录'), 1888, geom.footerY, 11, '#c7d7d6', false, 'right');
+    drawTableSpeaker(clip);
   }
 
   return async function draw(clip: TimedClip) {

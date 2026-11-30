@@ -46,7 +46,7 @@ for (const c of timeline.clips) {
   assert.equal(inspectAudio(originalAudio.samples, originalAudio.sampleRate).issues.length, 0, `Audio waveform defects in ${c.id}; run video:audit-audio and video:repair-audio`);
   assert.equal(c.startFrame, cursor); cursor += c.frames;
   assert(c.captions.length && c.audioMeta.text === c.spokenText);
-  assert.equal(captionContent(c.captions.map((cue) => cue.text).join('')), captionContent(c.spokenText), `Caption spelling differs from script: ${c.id}`);
+  assert.equal(captionContent(c.captions.map((cue) => cue.text).join('')), captionContent(c.captionSource === 'script' ? c.text : c.spokenText), `Caption spelling differs from script: ${c.id}`);
   for (const cue of c.captions) assert(cue.start >= 0 && cue.end > cue.start && cue.end <= c.audioDuration + .001);
   const pcm = await readPcm(`${projectDir}/audio-normalized/${c.id}.wav`);
   assert.equal(pcm.sampleRate, SAMPLE_RATE); assert.equal(pcm.samples.length, c.frames * SAMPLE_RATE / FPS);

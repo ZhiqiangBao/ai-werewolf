@@ -14,15 +14,16 @@ import { projectDir, ffmpeg, FPS, type Script, type TimedClip } from './project'
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate } from './encoding';
 import { sceneTransition, sceneFadeFilters, transitionDescription } from './transitions';
 import { assertAuthorizedProject, assertPlayerAudio } from './integrity';
-import { actionTargetLabel, clipSkillEffect, videoEffectVersion, writeSkillFrames } from './video-effect';
+import { clipSkillEffect, videoEffectVersion, writeSkillFrames } from './video-effect';
 import { videoAudioLanguage, videoRole, videoText, videoUiLocale } from './video-locale';
 import assert from 'node:assert/strict';
-import { assertTimelineAlignments } from './audio-alignment';
+import { assertTimelineAlignments, effectiveAudioAlignment } from './audio-alignment';
 import { canvasFontFamily, ensureVideoFonts, fontFallbackReport, fontFingerprint } from './fonts';
 import { replay } from './replay';
 import { shortRoleRule } from './rule-cards';
-import { normalizeVoteResult } from '../../packages/protocol/src/vote-display';
-import { extractSeatMentions } from '../../packages/protocol/src/mentions';
+import { SKILL_EFFECT_DURATION_MS, loadTableRelics } from './skill-effects';
+import { printedCaptionWords } from './printed-caption-words';
+import { seatMentionCues, sourceCaptionWords } from './timeline';
 
 ensureVideoFonts();
 const require = createRequire(import.meta.url);
@@ -72,7 +73,7 @@ async function prepareMentionRings() {
   const primaryPath = join(projectDir, 'overlays', 'mention-primary.png');
   const secondaryPath = join(projectDir, 'overlays', 'mention-secondary.png');
   const drawRing = async (outPath: string, primary: boolean) => {
-    const c = createCanvas(168, 168);
+    const c = createCanvas(172, 172);
     const ctx = c.getContext('2d');
     ctx.save();
     ctx.strokeStyle = primary ? '#7BE7FF' : 'rgba(233, 197, 120, 0.65)';
@@ -84,7 +85,7 @@ async function prepareMentionRings() {
       ctx.setLineDash([8, 6]);
     }
     ctx.beginPath();
-    ctx.roundRect(15, 15, 138, 138, 28);
+    ctx.roundRect(8, 8, 156, 156, 25);
     ctx.stroke();
     ctx.restore();
     if (primary) {
@@ -113,6 +114,8 @@ async function prepareMentionRings() {
 }
 
 const mentionRingPaths = await prepareMentionRings();
+const relics = layout === 'war-report' ? await loadTableRelics() : undefined;
+const effectArt = relics ? await readFile('apps/web/public/art/moon-village/skill-relics-v1.webp') : '';
 
 function wrapCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
   const words = value.trim();
@@ -159,7 +162,7 @@ function mergeRanges(ranges: [number, number][]) {
   const merged: [number, number][] = [sorted[0]];
   for (let i = 1; i < sorted.length; i++) {
     const prev = merged[merged.length - 1];
-    if (sorted[i][0] <= prev[1] + 0.14) prev[1] = Math.max(prev[1], sorted[i][1]);
+    if (sorted[i][0] <= prev[1]) prev[1] = Math.max(prev[1], sorted[i][1]);
     else merged.push([...sorted[i]]);
   }
   return merged;
@@ -173,17 +176,17 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
   // 1) 点名脉冲圈（区分唯一主焦点与静态次要边框）
   const primaryRanges = new Map<number, [number, number][]>();
   const secondaryRanges = new Map<number, [number, number][]>();
-  for (const cue of clip.captions) {
-    const { seats } = extractSeatMentions(cue.text, validSeats);
-    const mentioned = seats.filter((s) => s !== clip.seat);
-    if (!mentioned.length || cue.end <= cue.start) continue;
-    const add = (map: Map<number, [number, number][]>, seat: number) => {
-      const list = map.get(seat) ?? [];
-      list.push([cue.start, cue.end]);
-      map.set(seat, list);
-    };
-    add(primaryRanges, mentioned[0]);
-    for (const s of mentioned.slice(1)) add(secondaryRanges, s);
+  if (clip.type === 'speech' || clip.type === 'wolf.chat') {
+    const { meta } = await effectiveAudioAlignment(clip.audioFile, clip.audioMeta, script.locale ?? 'zh-CN');
+    let primaryUntil = -1;
+    const words = printedCaptionWords(sourceCaptionWords(meta, script.locale), clip.text, script.locale ?? 'zh-CN');
+    for (const cue of seatMentionCues(words, validSeats, clip.seat)) {
+      const ranges = cue.start < primaryUntil ? secondaryRanges : primaryRanges;
+      const windows = ranges.get(cue.seat) ?? [];
+      windows.push([cue.start, cue.end]);
+      ranges.set(cue.seat, windows);
+      if (ranges === primaryRanges) primaryUntil = cue.end;
+    }
   }
   const emitMention = (map: Map<number, [number, number][]>, path: string, kind: string) => {
     for (const [seat, raw] of map.entries()) {
@@ -194,8 +197,8 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
       const expr = merged.map(([s, e]) => `between(t,${s.toFixed(2)},${e.toFixed(2)})`).join('+');
       overlays.push({
         path,
-        x: Math.round(anchor.left - 26),
-        y: Math.round(anchor.top - 26),
+        x: Math.round(anchor.left - 13),
+        y: Math.round(anchor.top - 13),
         enable: expr,
         signature: `${kind}:${seat}:${expr}`,
       });
@@ -212,7 +215,7 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
       const ruleSummary = shortRoleRule(script, role, locale);
       if (ruleSummary) {
         await mkdir(clipDir, { recursive: true });
-        const cardW = 422;
+        const cardW = geom.rightPanel.width - 40;
         const cardH = 104;
         const c = createCanvas(cardW, cardH);
         const ctx = c.getContext('2d');
@@ -226,7 +229,7 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
         ctx.font = `700 15px ${canvasFontFamily('bodyBold', locale)}`;
         ctx.fillStyle = '#E9C578';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${t('角色首现说明')} · ${ruleSummary.title}`, 16, 22, cardW - 32);
+        ctx.fillText(ruleSummary.title, 16, 22, cardW - 32);
         ctx.font = `500 15px ${canvasFontFamily('body', locale)}`;
         ctx.fillStyle = '#F6F1E5';
         const lines = wrapCanvasLines(ctx, ruleSummary.text, cardW - 32, 2);
@@ -235,7 +238,7 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
         await writeFile(join(projectDir, rel), await c.encode('png'));
         const endSec = Math.min(3.6, Math.max(0.8, clip.frames / FPS - 0.1));
         const enable = `between(t,0,${endSec.toFixed(2)})`;
-        overlays.push({ path: rel, x: 1450, y: 768, enable, signature: `rule:${role}:${endSec.toFixed(2)}` });
+        overlays.push({ path: rel, x: geom.rightPanel.x + 20, y: geom.rightPanel.y + geom.rightPanel.height - cardH - 10, enable, signature: `rule:${role}:${endSec.toFixed(2)}` });
       }
     }
 
@@ -263,27 +266,11 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
       await writeFile(join(projectDir, rel), await c.encode('png'));
       const endSec = Math.min(1.0, Math.max(0.5, clip.frames / FPS - 0.1));
       const enable = `between(t,0,${endSec.toFixed(2)})`;
-      overlays.push({ path: rel, x: 44, y: 118, enable, signature: `turn:${banner}` });
+      overlays.push({ path: rel, x: geom.tableCenter.cx - bw / 2, y: 311, enable, signature: `turn:${banner}` });
     }
   }
 
   return overlays;
-}
-
-function warWaveY(clip: TimedClip, state: ReturnType<typeof replay>): number {
-  const cy = geom.tableCenter.cy;
-  if (clip.type === 'vote.result' && state.lastVote?.sourceSeq === clip.sourceSeq) {
-    const normalized = normalizeVoteResult(state.lastVote.data, state.lastVote.text);
-    return voteCardLayout(normalized.rows.length, 'war-report').waveY + 4;
-  }
-  if (clip.phase === 'end') return cy + 88;
-  const actionType = script.events.find((event) => event.sourceSeq === clip.sourceSeq)?.type ?? clip.type;
-  const targetLabel = actionTargetLabel(actionType);
-  const targetSeat = typeof clip.data.target === 'number' ? clip.data.target : clip.type === 'wolf.kill.result' ? clip.data.knife : undefined;
-  if (targetLabel && typeof targetSeat === 'number') return cy + 82;
-  if (clip.data.presentationKey === 'vote-open' || clip.type === 'hosting.judge' || clip.voiceKey === 'commentator') return cy + 76;
-  if (state.quotes.some((q) => q.sourceSeq === clip.sourceSeq) && clip.seat) return cy + 80;
-  return cy - 14;
 }
 
 const only = process.argv.find((s) => s.startsWith('--only='))?.slice(7);
@@ -313,7 +300,7 @@ async function worker() {
     const effect = clipSkillEffect(script, clip, timeline.clips, layout);
     const overlays = await buildWarOverlays(clip, state);
     const index = timeline.clips.findIndex(c => c.id === clip.id), before = timeline.clips[index - 1], after = timeline.clips[index + 1];
-    const transition = sceneTransition(clip, before, after);
+    const transition = sceneTransition(clip, before, after, layout);
     const cacheKey = createHash('sha256')
       .update(image)
       .update(rules ? rules.png : 'no-rule-strip')
@@ -321,12 +308,14 @@ async function worker() {
       .update(clip.audioMeta.cacheKey)
       .update(sceneVersion)
       .update(videoEffectVersion)
+      .update(effectArt)
       .update(layout)
       .update(captionRevision)
       .update(script.uiLocale ?? script.locale ?? 'zh-CN')
       .update(fontFingerprint(script.locale))
       .update(JSON.stringify(effect))
-      .update(JSON.stringify(overlays.map((o) => o.signature)))
+      .update(JSON.stringify(overlays.map((o) => [o.signature, o.x, o.y])))
+      .update(Buffer.concat(await Promise.all(overlays.map(o => readFile(join(projectDir, o.path))))))
       .update(JSON.stringify(encodingIdentity))
       .update(JSON.stringify({ frames: clip.frames, startFrame: clip.startFrame, ruleSpeed: RULE_SCROLL_SPEED, ruleView: RULE_VIEW, transition }))
       .digest('hex');
@@ -338,13 +327,13 @@ async function worker() {
       if (source.perspective === 'player') cached &&= saved.viewHash === viewHash && saved.videoSha256 === createHash('sha256').update(await readFile(output)).digest('hex');
     } catch { /* Render missing or stale segment. */ }
     if (!cached) {
-      if (effect) await writeSkillFrames(`${projectDir}/animations/${clip.id}`, effect, clip.frames);
+      if (effect) await writeSkillFrames(`${projectDir}/animations/${clip.id}`, effect, clip.frames, relics?.skills);
       const wavePalette = layout === 'war-report'
         ? (clip.phase === 'night' ? warReportPalettes.night : warReportPalettes.day)
         : (clip.phase === 'night' ? palettes.night : palettes.day);
       const waveColor = wavePalette.wave.replace('#', '0x');
       const waveY = layout === 'war-report'
-        ? warWaveY(clip, state)
+        ? 0
         : (clip.type === 'vote.result' ? voteCardLayout(clip.data.rows?.length ?? 0).waveY + 4 : 592);
       const waveH = layout === 'war-report' ? 28 : 32;
       const inputs = [
@@ -355,8 +344,8 @@ async function worker() {
       let nextInput = 2;
       const chain: string[] = [
         '[0:v]loop=loop=-1:size=1:start=0[plate]',
-        `[1:a]apad=pad_dur=1,showwaves=s=230x${waveH}:mode=cline:rate=${FPS}:colors=${waveColor}:scale=sqrt:draw=full,format=rgba,colorkey=0x000000:0.01:0.01[wave]`,
       ];
+      if (layout === 'legacy') chain.push(`[1:a]apad=pad_dur=1,showwaves=s=230x${waveH}:mode=cline:rate=${FPS}:colors=${waveColor}:scale=sqrt:draw=full,format=rgba,colorkey=0x000000:0.01:0.01[wave]`);
       let baseLabel = 'plate';
       if (rules) {
         const ruleIdx = nextInput++;
@@ -368,7 +357,8 @@ async function worker() {
       if (effect) {
         const effIdx = nextInput++;
         inputs.push('-framerate', String(FPS), '-i', `animations/${clip.id}/%03d.png`);
-        chain.push(`[${baseLabel}][${effIdx}:v]overlay=${effect.x}:${effect.y}:eof_action=pass[effect]`);
+        chain.push(`[${effIdx}:v]trim=end_frame=${Math.ceil(SKILL_EFFECT_DURATION_MS * FPS / 1000)}[skill]`);
+        chain.push(`[${baseLabel}][skill]overlay=${effect.x}:${effect.y}:eof_action=pass[effect]`);
         baseLabel = 'effect';
       }
       overlays.forEach((ov, ovIdx) => {
@@ -381,7 +371,8 @@ async function worker() {
         baseLabel = outLabel;
       });
       const fades = sceneFadeFilters(transition, clip.frames).map(filter => `,${filter}`).join('');
-      chain.push(`[${baseLabel}][wave]overlay=599:${waveY}:shortest=1,ass=subtitles/${clip.id}.ass${fades}[v]`);
+      const prefix = layout === 'legacy' ? `[${baseLabel}][wave]overlay=599:${waveY}:shortest=1,` : `[${baseLabel}]`;
+      chain.push(`${prefix}ass=subtitles/${clip.id}.ass${fades}[v]`);
       const filter = chain.join(';');
       const videoArgs = videoEncodingArgs(settings);
       // Loop decoded still frames; image2's input loop would decode the same large PNG every frame.
@@ -436,6 +427,6 @@ await writeFile(`${projectDir}/encoding-settings.json`, JSON.stringify(encodingI
 await writeFile(`${projectDir}/output/render-report.json`, JSON.stringify({ ...encodingIdentity, elapsedSeconds: (Date.now() - renderStarted) / 1000,
   bitrate, durationSeconds: timeline.duration, bytes: (await stat(`${projectDir}/output/latest-match.mp4`)).size, compactFromFirstEncode: settings.profile === 'compact', videoReencodedAtMux: false,
   fonts: fontFallbackReport(),
-  transition: transitionDescription,
+  transition: layout === 'war-report' ? 'hard cuts at every scene and chapter boundary' : transitionDescription,
   ...(source.perspective === 'player' ? { viewHash, masterSha256, videoSha256: createHash('sha256').update(await readFile(`${projectDir}/output/latest-match.mp4`)).digest('hex') } : {}) }, null, 2));
 console.log(JSON.stringify({ video: `${projectDir}/output/latest-match.mp4`, duration: timeline.duration, frames: timeline.frames }));

@@ -1,6 +1,6 @@
 import { extractCaptionKeywords } from '../../packages/protocol/src/mentions';
 import { assFontName, measureVideoTextWidth } from './fonts';
-import { landscapeLayout } from './geometry';
+import { landscapeLayout, tableCaptionY } from './geometry';
 import type { VideoLayout } from './production-settings';
 
 export interface CaptionCue {
@@ -8,6 +8,7 @@ export interface CaptionCue {
   start: number;
   end: number;
   phase?: string;
+  speech?: boolean;
 }
 
 export interface TimedWord {
@@ -23,6 +24,8 @@ export interface AssFormatOptions {
   locale?: string;
   validSeats?: readonly number[];
   fontSize?: number;
+  verticalCenterY?: number;
+  speech?: boolean;
 }
 
 const CLOSING_AND_PUNCT_RE = /^[，。！？；、,.!?;:：）」「』》”’)\]】〉〕〗〙〛]+/;
@@ -83,16 +86,9 @@ export function groupCjkCaptionsFromWords(
       continue;
     }
 
-    const part = !text && leading ? w.text.slice(leading.length) : w.text;
-    if (!part) {
-      if (text && leading) {
-        text += leading;
-        end = Math.max(end, w.end_time / 1000);
-      }
-      continue;
-    }
+    if (!w.text) continue;
     if (!text) start = Math.max(0, w.begin_time / 1000 - 0.06);
-    text += !text ? part : w.text;
+    text += w.text;
     end = w.end_time / 1000;
   }
   flush();
@@ -233,9 +229,9 @@ export function formatAssDocument(cues: readonly CaptionCue[], options: AssForma
   const font = assFontName(locale, layout);
   if (format === 'vertical') {
     const fontSize = options.fontSize ?? (layout === 'war-report' ? 64 : 62);
-    // 竖屏安全带位于画高 66%-78% (y=1267..1498)，避开右侧平台操作栏。
+    // Keep the dialogue inside the table composition and clear of platform controls.
     const centerX = layout === 'war-report' ? 490 : 540;
-    const centerY = layout === 'war-report' ? 1382 : 1450;
+    const centerY = layout === 'war-report' ? options.verticalCenterY ?? 1080 : 1450;
     const maxWidth = layout === 'war-report' ? 840 : 900;
     const alignment = layout === 'war-report' ? 5 : 8;
     const wrapStyle = layout === 'war-report' ? 2 : 0;
@@ -258,14 +254,15 @@ export function formatAssDocument(cues: readonly CaptionCue[], options: AssForma
   // Horizontal war-report
   const { caption, fontSize: defaultFontSize } = landscapeLayout('war-report').subtitle;
   const fontSize = options.fontSize ?? defaultFontSize;
-  const maxWidth = caption.width - 56;
+  const maxWidth = caption.width - 20;
   const baseColor = '&HE5F1F6&';
 
   const lines = cues.map((c) => {
     const wrapped = wrapCaptionLines(c.text, maxWidth, fontSize, locale);
     const rendered = wrapped.lines.map((l) => colorizeLineAss(l, validSeats, baseColor)).join('\\N');
     const fsTag = wrapped.fontSize !== fontSize ? `\\fs${wrapped.fontSize}` : '';
-    return `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},${(c.phase ?? phase) === 'night' ? 'Night' : 'Day'},,0,0,0,,{\\an5${fsTag}\\pos(${caption.centerX},${caption.centerY})}${rendered}`;
+    const centerY = tableCaptionY(c.speech ?? options.speech ?? true);
+    return `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},${(c.phase ?? phase) === 'night' ? 'Night' : 'Day'},,0,0,0,,{\\an5${fsTag}\\pos(${caption.centerX},${centerY})}${rendered}`;
   });
 
   return `[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\nStyle: Night,${font},${fontSize},&H00E5F1F6,&H000000FF,&H00141A22,&H88000000,-1,0,0,0,100,100,0,0,1,3,1,5,444,52,0,1\nStyle: Day,${font},${fontSize},&H00E5F1F6,&H000000FF,&H0016241F,&H88000000,-1,0,0,0,100,100,0,0,1,3,1,5,444,52,0,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${lines.join('\n')}\n`;
