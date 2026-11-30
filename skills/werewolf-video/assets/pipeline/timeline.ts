@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import { projectDir, FPS, SAMPLE_RATE, spokenText, type Clip, type TimedClip, type VoiceCatalog } from './project';
 import type { AudioMeta } from './qwen';
 import { readPcm, wavHeader } from './audio';
-import { subtitleLayout } from './geometry';
 import { inspectAudio } from './audio-inspection';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { assertAuthorizedProject } from './integrity';
 import { assertPlayerRawAudio } from './player-audio-provenance';
 import { assertPreviousAlignment, effectiveAudioAlignment, type AlignmentSummary } from './audio-alignment';
+import { printedCaptionWords } from './printed-caption-words';
 import { englishCaptionGroups } from './english-captions';
+import { extractSeatMentions } from './mentions';
+import type { TimedWord } from './captions';
+import { formatAssDocument, formatSrtDocument, groupCjkCaptionsFromWords } from './captions';
+import { resolveVideoLayout, type VideoLayout } from './production-settings';
 
 export const captionContent = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, '');
 const symbolReadings: Record<string, string> = { '+': '加', '≥': '大于等于', '≤': '小于等于', '>': '大于', '<': '小于', '=': '等于' };
@@ -147,8 +151,25 @@ export function sourceCaptionWords(meta: AudioMeta, locale = 'zh-CN') {
   return words;
 }
 
-export function captionsFromWords(meta: AudioMeta, duration: number, locale = 'zh-CN') {
-  const sourceWords = sourceCaptionWords(meta, locale);
+/** Use the actual words covering each seat reference, including numbers split across ASR tokens. */
+export function seatMentionCues(words: readonly TimedWord[], validSeats: readonly number[], speakerSeat?: number) {
+  let offset = 0;
+  const spans = words.map(word => {
+    const start = offset;
+    offset += word.text.length;
+    return { start, end: offset, word };
+  });
+  const { mentions } = extractSeatMentions(words.map(word => word.text).join(''), validSeats);
+  return mentions.flatMap(mention => {
+    if (mention.seat === speakerSeat) return [];
+    const covered = spans.filter(span => span.end > mention.start && span.start < mention.end);
+    if (!covered.length) return [];
+    return [{ seat: mention.seat, start: covered[0].word.begin_time / 1000,
+      end: covered[covered.length - 1].word.end_time / 1000 }];
+  });
+}
+
+function legacyCaptions(sourceWords: TimedWord[], duration: number, locale: string) {
   const words = new Intl.Locale(locale).language === 'en' ? englishCaptionGroups(sourceWords) : sourceWords;
   const captions: { text: string; start: number; end: number }[] = [];
   let text = '', start = 0, end = 0;
@@ -166,29 +187,50 @@ export function captionsFromWords(meta: AudioMeta, duration: number, locale = 'z
     text += part; end = w.end_time / 1000;
   }
   flush();
+  return captions;
+}
+
+export function captionsFromWords(meta: AudioMeta, duration: number, locale = 'zh-CN', printedText?: string) {
+  const aligned = sourceCaptionWords(meta, locale);
+  const sourceWords = printedText === undefined ? aligned : printedCaptionWords(aligned, printedText, locale);
+  const language = new Intl.Locale(locale).language;
+  const captions = printedText === undefined ? legacyCaptions(sourceWords, duration, locale) : language === 'en'
+    ? englishCaptionGroups(sourceWords).map((w) => ({
+      text: w.text,
+      start: Math.max(0, w.begin_time / 1000 - .06),
+      end: Math.min(duration, w.end_time / 1000 + .12),
+    }))
+    : groupCjkCaptionsFromWords(sourceWords, duration);
   for (let i = 0; i < captions.length; i++) {
     const c = captions[i]; if (i + 1 < captions.length) c.end = Math.min(c.end, captions[i + 1].start);
     assert(c.end > c.start && c.end <= duration + .001, 'Invalid timestamped caption');
   }
   return captions;
 }
-function assTime(t: number) {
-  const n = Math.max(0, Math.round(t * 100)), seconds = Math.floor(n / 100);
-  return `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}.${String(n % 100).padStart(2, '0')}`;
-}
-const escapeAss = (s: string) => s.replace(/\\/g, '＼').replace(/[{}]/g, '').replace(/\n/g, '\\N');
-export function assDocument(cues: { text: string; start: number; end: number; phase?: string }[], phase = 'night') {
-  const { caption } = subtitleLayout, right = 1920 - caption.x - caption.width;
-  return `[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\nStyle: Night,Microsoft YaHei,36,&H00FFFFFF,&H000000FF,&H00351E10,&H90000000,-1,0,0,0,100,100,0,0,1,2,1,5,${caption.x},${right},0,1\nStyle: Day,Microsoft YaHei,36,&H00363E26,&H000000FF,&H00E7F5FB,&H00E7F5FB,-1,0,0,0,100,100,0,0,1,1,0,5,${caption.x},${right},0,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n` + cues.map((c) => `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},${(c.phase ?? phase) === 'night' ? 'Night' : 'Day'},,0,0,0,,{\\an5\\pos(${caption.centerX},${caption.centerY})}${escapeAss(c.text)}`).join('\n') + '\n';
+export function assDocument(
+  cues: { text: string; start: number; end: number; phase?: string; speech?: boolean }[],
+  phase = 'night',
+  options?: { layout?: VideoLayout; locale?: string; validSeats?: readonly number[]; speech?: boolean },
+) {
+  return formatAssDocument(cues, {
+    format: 'horizontal',
+    layout: options?.layout ?? resolveVideoLayout(),
+    phase,
+    speech: options?.speech,
+    locale: options?.locale,
+    validSeats: options?.validSeats,
+  });
 }
 export function srtDocument(cues: { text: string; start: number; end: number }[]) {
-  const time = (t: number) => { const ms = Math.round(t * 1000); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
-  return cues.map((c, i) => `${i + 1}\n${time(c.start)} --> ${time(c.end)}\n${c.text}\n`).join('\n');
+  return formatSrtDocument(cues);
 }
 
 export async function buildTimeline() {
+  const layout = resolveVideoLayout();
   const clips = JSON.parse(await readFile(`${projectDir}/clips.json`, 'utf8')) as Clip[];
   const { source } = await assertAuthorizedProject(clips);
+  const validSeats = source.cast.map((c) => c.seat);
+  const assOpts = { layout, locale: source.locale ?? 'zh-CN', validSeats };
   const previous = existsSync(`${projectDir}/timeline.json`) ? JSON.parse(await readFile(`${projectDir}/timeline.json`, 'utf8')) as { clips: TimedClip[] } : undefined;
   const auditFile = `${projectDir}/output/audio-audit.json`;
   const previousAudit = existsSync(auditFile) ? JSON.parse(await readFile(auditFile, 'utf8')) as { clips: { id: string; alignment?: AlignmentSummary }[] } : undefined;
@@ -202,8 +244,8 @@ export async function buildTimeline() {
     const choice = await effectiveAudioAlignment(clip.audioFile, meta, source.locale ?? 'zh-CN');
     assertPreviousAlignment(choice.summary, previous?.clips.find((item) => item.id === clip.id)?.captionAlignment);
     assertPreviousAlignment(choice.summary, previousAudit?.clips.find((item) => item.id === clip.id)?.alignment);
-    const cues = captionsFromWords(choice.meta, pcm.samples.length / pcm.sampleRate, source.locale ?? 'zh-CN');
-    assert.equal(captionContent(cues.map((cue) => cue.text).join('')), captionContent(clip.spokenText), `Caption text changed in ${clip.id}`);
+    const cues = captionsFromWords(choice.meta, pcm.samples.length / pcm.sampleRate, source.locale ?? 'zh-CN', layout === 'war-report' ? clip.text : undefined);
+    assert.equal(captionContent(cues.map((cue) => cue.text).join('')), captionContent(layout === 'war-report' ? clip.text : clip.spokenText), `Caption text changed in ${clip.id}`);
     selected.set(clip.id, choice);
   }
   await mkdir(`${projectDir}/subtitles`, { recursive: true });
@@ -235,27 +277,28 @@ export async function buildTimeline() {
       envelope.push(Math.sqrt(energy / 800));
     }
     const choice = selected.get(clip.id)!;
-    const captions = captionsFromWords(choice.meta, audioDuration, source.locale ?? 'zh-CN');
-    assert.equal(captionContent(captions.map((c) => c.text).join('')), captionContent(clip.spokenText), `Caption text changed in ${clip.id}`);
+    const captions = captionsFromWords(choice.meta, audioDuration, source.locale ?? 'zh-CN', layout === 'war-report' ? clip.text : undefined);
+    assert.equal(captionContent(captions.map((c) => c.text).join('')), captionContent(layout === 'war-report' ? clip.text : clip.spokenText), `Caption text changed in ${clip.id}`);
     const providerLabels = audioMeta.sentences.flatMap((s) => s.words.map((w) => w.text)).join('');
     if (captionContent(providerLabels) !== captionContent(clip.spokenText)) captionAudit.push({ id: clip.id, submitted: clip.spokenText, providerLabels, correctedCaption: captions.map((c) => c.text).join('') });
     const out = { ...clip, startFrame, frames, audioDuration, audioMeta, captions, envelope, ...(choice.summary ? { captionAlignment: choice.summary } : {}),
+      ...(layout === 'war-report' ? { captionSource: 'script' as const } : {}),
       normalizedAudioSha256: createHash('sha256').update(normalized).digest('hex') };
     timed.push(out); startFrame += frames; pcmPaths.push({ bytes, frames });
     quality.push({ id: clip.id, duration: audioDuration, rms, peak, gain, words: audioMeta.sentences.reduce((s, v) => s + v.words.length, 0) });
-    await writeFile(`${projectDir}/subtitles/${clip.id}.ass`, assDocument(captions, clip.phase));
+    await writeFile(`${projectDir}/subtitles/${clip.id}.ass`, assDocument(captions, clip.phase, { ...assOpts, speech: clip.type === 'speech' || clip.type === 'wolf.chat' }));
   }
   const master = await open(`${projectDir}/master.wav`, 'w');
   await master.write(wavHeader(startFrame * SAMPLE_RATE / FPS, SAMPLE_RATE));
   for (const item of pcmPaths) await master.write(item.bytes);
   await master.close();
-  const absoluteCues = timed.flatMap((c) => c.captions.map((cue) => ({ ...cue, phase: c.phase, start: cue.start + c.startFrame / FPS, end: cue.end + c.startFrame / FPS })));
-  await writeFile(`${projectDir}/subtitles/captions.ass`, assDocument(absoluteCues));
+  const absoluteCues = timed.flatMap((c) => c.captions.map((cue) => ({ ...cue, phase: c.phase, speech: c.type === 'speech' || c.type === 'wolf.chat', start: cue.start + c.startFrame / FPS, end: cue.end + c.startFrame / FPS })));
+  await writeFile(`${projectDir}/subtitles/captions.ass`, assDocument(absoluteCues, 'night', assOpts));
   await writeFile(`${projectDir}/subtitles/captions.srt`, srtDocument(absoluteCues));
   await writeFile(`${projectDir}/audio-quality.json`, JSON.stringify(quality, null, 2));
   await writeFile(`${projectDir}/caption-audit.json`, JSON.stringify({ textSource: 'submitted-script', timeSource: 'per-clip provider or independent transcript word times',
     alignments: timed.map((clip) => ({ id: clip.id, ...(clip.captionAlignment ?? { method: 'provider' }) })), labelDifferences: captionAudit }, null, 2));
-  await writeFile(`${projectDir}/timeline.json`, JSON.stringify({ format: 'werewolf-audio-timeline', version: 1, fps: FPS, sampleRate: SAMPLE_RATE, frames: startFrame, duration: startFrame / FPS, clips: timed }, null, 2));
+  await writeFile(`${projectDir}/timeline.json`, JSON.stringify({ format: 'werewolf-audio-timeline', version: 1, layout, fps: FPS, sampleRate: SAMPLE_RATE, frames: startFrame, duration: startFrame / FPS, clips: timed }, null, 2));
   console.log(JSON.stringify({ clips: timed.length, durationSeconds: startFrame / FPS, minutes: Math.round(startFrame / FPS / 60 * 10) / 10, captions: absoluteCues.length, timestampSource: [...new Set(timed.map((c) => c.captionAlignment?.engine ?? c.audioMeta.alignment?.engine ?? c.audioMeta.provider ?? 'Qwen word timestamps'))].join(', '), allAudioMeasured: true }));
   return timed;
 }

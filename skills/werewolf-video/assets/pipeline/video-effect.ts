@@ -1,15 +1,16 @@
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import type { GameEvent, Viewer } from '../../packages/protocol/src/index';
-import { seatPosition } from './geometry';
-import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS } from './skill-effects';
+import { landscapeSeatAnchor } from './geometry';
+import type { VideoLayout } from './production-settings';
+import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS, LEGACY_SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from './skill-effects';
 import { FPS, type Script, type TimedClip } from './project';
 import { hostingChoice } from './hosting';
 import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'skill-overlay-v3';
+export const videoEffectVersion = 'local-impact-motion-v4-full-length-portrait';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -40,7 +41,7 @@ function disclosedCue(script: Script, clip: EffectClip, fact: Script['events'][n
 }
 
 /** Animate a recorded fact or its validated target disclosure, once per included timeline. */
-export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly EffectClip[] = []) {
+export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly EffectClip[] = [], layout: VideoLayout = 'legacy') {
   if (clip.part !== 1) return null;
   const fact = script.events.find((event) => event.sourceSeq === clip.sourceSeq && (clip.data.presentationOnly || event.type === clip.type));
   if (!fact) return null;
@@ -51,21 +52,48 @@ export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly
   const viewer: Viewer = script.perspective === 'player' && script.playerSeat ? { kind: 'seat', seat: script.playerSeat } : { kind: 'god' };
   const event = { seq: fact.sourceSeq, day: fact.day, phase: fact.phase, type: fact.type, audience: fact.audience, text: fact.text, payload: fact.data } as GameEvent;
   const effect = skillEffectForEvent(event, viewer, cue ? fact.sourceSeq : (clip.data.replayThrough ?? clip.sourceSeq));
-  if (!effect) return null;
+  if (!effect || (layout === 'legacy' && ['heal', 'gift', 'badge'].includes(effect.kind))) return null;
   const index = script.cast.findIndex((seat) => seat.seat === effect.target);
   if (index < 0) return null;
-  const { cos, sin } = seatPosition(index, script.cast.length);
-  return { ...effect, x: Math.round(714 + cos * 565 - 75), y: Math.round(520 + sin * 292 + (sin < -.7 ? -12 : 10) - 75) };
+  const { x, y } = landscapeSeatAnchor(index, script.cast.length, layout);
+  const size = layout === 'war-report' ? 146 : 150;
+  return { ...effect, x: Math.round(x - size / 2), y: Math.round(y - size / 2), size };
 }
 
-/** Transparent, time-varying frames; ffmpeg overlays these on the static scene. */
-export async function writeSkillFrames(directory: string, effect: NonNullable<ReturnType<typeof clipSkillEffect>>, clipFrames: number) {
+export function effectFrameBounds(size: number, painted: boolean) {
+  const left = painted ? Math.ceil(.70 * size) : 0, top = painted ? Math.ceil(1.55 * size) : 0;
+  return { left, top, width: left + size + (painted ? Math.ceil(.85 * size) : 0), height: top + size };
+}
+
+export function effectFrameCount(painted: boolean) {
+  return Math.ceil((painted ? SKILL_EFFECT_DURATION_MS : LEGACY_SKILL_EFFECT_DURATION_MS) * FPS / 1000);
+}
+
+/**
+ * Transparent, time-varying frames; ffmpeg overlays these on the static scene.
+ *
+ * The sequence is exactly as long as the clip: animated frames first, then fully
+ * transparent ones. A looped still plate ends the overlay with its shorter input,
+ * and trim/tpad padding does not stay in step with the overlay's frame sync, so the
+ * segment would stop when the effect does (guard 008-1 kept 33 of 87 frames).
+ * The directory is rebuilt so frames from an earlier, longer effect cannot survive.
+ */
+export async function writeSkillFrames(directory: string, effect: { kind: SkillEffectKind; size: number }, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
+  await rm(directory, { recursive: true, force: true });
   await mkdir(directory, { recursive: true });
-  const canvas = createCanvas(150, 150), context = canvas.getContext('2d');
-  const frames = Math.min(clipFrames, Math.ceil(SKILL_EFFECT_DURATION_MS * FPS / 1000));
-  for (let frame = 0; frame < frames; frame++) {
-    context.clearRect(0, 0, 150, 150);
-    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, 0, 0, 150);
-    await writeFile(`${directory}/${String(frame).padStart(3, '0')}.png`, await canvas.encode('png'));
+  const size = effect.size;
+  const bounds = effectFrameBounds(size, !!atlas);
+  const canvas = createCanvas(bounds.width, bounds.height), context = canvas.getContext('2d');
+  const name = (frame: number) => `${directory}/${String(frame).padStart(3, '0')}.png`;
+  const animated = Math.min(clipFrames, effectFrameCount(!!atlas));
+  for (let frame = 0; frame < animated; frame++) {
+    context.clearRect(0, 0, bounds.width, bounds.height);
+    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas);
+    await writeFile(name(frame), await canvas.encode('png'));
+  }
+  if (animated < clipFrames) {
+    context.clearRect(0, 0, bounds.width, bounds.height);
+    const tail = await canvas.encode('png');
+    for (let frame = animated; frame < clipFrames; frame++) await writeFile(name(frame), tail);
   }
 }

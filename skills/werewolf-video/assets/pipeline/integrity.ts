@@ -33,8 +33,12 @@ export async function assertAuthorizedProject(clips: Clip[]) {
 export async function assertPlayerAudio(clips: import('./project').TimedClip[]) {
   if (!process.env.VIDEO_PLAYER_SEAT) return undefined;
   const { assDocument, srtDocument } = await import('./timeline');
+  const { resolveVideoLayout } = await import('./production-settings');
   const { assertPlayerRawAudio } = await import('./player-audio-provenance');
   const source = await loadScript();
+  const timelineMeta = JSON.parse(await readFile(`${projectDir}/timeline.json`, 'utf8').catch(() => '{}')) as { layout?: string };
+  const layout = resolveVideoLayout(timelineMeta.layout);
+  const assOpts = { layout, locale: source.locale ?? 'zh-CN', validSeats: source.cast.map((c) => c.seat) };
   await assertPlayerRawAudio(source, JSON.parse(await readFile(`${projectDir}/voices.json`, 'utf8')) as VoiceCatalog, clips);
   const master = await open(`${projectDir}/master.wav`, 'r');
   const masterHash = createHash('sha256');
@@ -73,12 +77,12 @@ export async function assertPlayerAudio(clips: import('./project').TimedClip[]) 
       assert.equal(bytes.length, expectedHeader.length + expectedSamples * 2, `Invalid normalized WAV size: ${clip.id}`);
       assert.deepEqual(bytes.subarray(0, expectedHeader.length), expectedHeader, `Invalid normalized WAV header: ${clip.id}`);
       assert.deepEqual(await readMaster(expectedSamples * 2), bytes.subarray(expectedHeader.length), `Player master audio differs from authorized clip: ${clip.id}`);
-      assert.equal(clip.captions.map((c) => c.text).join('').replace(/[\s\p{P}\p{S}]/gu, ''), clip.spokenText.replace(/[\s\p{P}\p{S}]/gu, ''), `Changed player subtitles: ${clip.id}`);
-      assert.equal(await readFile(`${projectDir}/subtitles/${clip.id}.ass`, 'utf8'), assDocument(clip.captions, clip.phase), `Changed player subtitle file: ${clip.id}`);
+      assert.equal(clip.captions.map((c) => c.text).join('').replace(/[\s\p{P}\p{S}]/gu, ''), (clip.captionSource === 'script' ? clip.text : clip.spokenText).replace(/[\s\p{P}\p{S}]/gu, ''), `Changed player subtitles: ${clip.id}`);
+      assert.equal(await readFile(`${projectDir}/subtitles/${clip.id}.ass`, 'utf8'), assDocument(clip.captions, clip.phase, { ...assOpts, speech: clip.type === 'speech' || clip.type === 'wolf.chat' }), `Changed player subtitle file: ${clip.id}`);
     }
   } finally { await master.close(); }
-  const cues = clips.flatMap((c) => c.captions.map((cue) => ({ ...cue, phase: c.phase, start: cue.start + c.startFrame / 30, end: cue.end + c.startFrame / 30 })));
-  assert.equal(await readFile(`${projectDir}/subtitles/captions.ass`, 'utf8'), assDocument(cues), 'Changed combined player subtitle file');
+  const cues = clips.flatMap((c) => c.captions.map((cue) => ({ ...cue, phase: c.phase, speech: c.type === 'speech' || c.type === 'wolf.chat', start: cue.start + c.startFrame / 30, end: cue.end + c.startFrame / 30 })));
+  assert.equal(await readFile(`${projectDir}/subtitles/captions.ass`, 'utf8'), assDocument(cues, 'night', assOpts), 'Changed combined player subtitle file');
   assert.equal(await readFile(`${projectDir}/subtitles/captions.srt`, 'utf8'), srtDocument(cues), 'Changed player SRT file');
   return masterHash.digest('hex');
 }

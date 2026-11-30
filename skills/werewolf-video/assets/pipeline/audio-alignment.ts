@@ -146,6 +146,6 @@ export async function assertTimelineAlignments(clips: TimedClip[], locale: strin
     assert.equal(clip.audioDuration, pcm.samples.length / pcm.sampleRate, `Audio duration changed: ${clip.id}`);
     const selected = await effectiveAudioAlignment(clip.audioFile, meta, locale);
     assert.deepEqual(clip.captionAlignment, selected.summary, `Caption alignment selection changed: ${clip.id}`);
-    assert.deepEqual(clip.captions, captionsFromWords(selected.meta, clip.audioDuration, locale), `Caption timing differs from selected alignment: ${clip.id}`);
+    assert.deepEqual(clip.captions, captionsFromWords(selected.meta, clip.audioDuration, locale, clip.captionSource === 'script' ? clip.text : undefined), `Caption timing differs from selected alignment: ${clip.id}`);
   }
 }

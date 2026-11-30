@@ -1,18 +1,21 @@
 {
   "format": "werewolf-video-skill-bundle",
-  "version": 22,
-  "pipelineFiles": 69,
-  "artFiles": 10,
+  "version": 24,
+  "pipelineFiles": 76,
+  "artFiles": 15,
   "artPromptFile": "assets/art/moon-village/prompts.json",
   "source": "scripts/video/",
   "features": [
+    "edition-layout-selection",
+    "layout-aware-resume",
+    "war-report",
+    "shared-timed-captions",
     "portrait-character-voice-design",
     "model-scoped-voice-bindings",
     "flash-default-token-plan-plus-routing",
     "decoded-still-frame-reuse",
     "straight-rgba-vertical-wave-pipe",
-    "scene-boundary-transitions",
-    "hard-day-night-cuts",
+    "hard-cut-scene-transitions",
     "seat-voiced-tool-choices",
     "measured-compact-default",
     "shared-master-audio",
@@ -59,7 +62,10 @@
     "public-seat-model-roster",
     "recorded-rule-card-description",
     "native-compact-export",
-    "strict-gpu-encoding"
+    "strict-gpu-encoding",
+    "full-length-skill-overlay",
+    "authorized-action-card",
+    "hand-drawn-guard-cels"
   ],
-  "generatedAt": "2026-11-20T01:55:22.063Z"
+  "generatedAt": "2026-11-30T08:47:44.483Z"
 }

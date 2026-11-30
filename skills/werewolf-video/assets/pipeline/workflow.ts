@@ -4,13 +4,13 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { startGpuMonitor } from './metrics';
-import { videoLocale } from './video-locale';
+import { videoLocale, videoUiLocale } from './video-locale';
 import { bindTheme } from './avatar-theme';
 import { createHash } from 'node:crypto';
 import { encodingSettings } from './encoding';
 import { hostingRevision } from './hosting';
 import { transitionRevision } from './transitions';
-import { projectRateRequest } from './production-settings';
+import { projectRateRequest, resolveVideoLayout, visualFingerprints } from './production-settings';
 import { asrProviderForLocale, ensureLocalAsrReady, type AsrProvider } from '../../packages/session/src/asr';
 import { environmentForTtsModel } from './tts-config';
 
@@ -22,9 +22,9 @@ if (args.has('--production')) {
   process.exit(0);
 }
 const stages = ['export', 'plan', 'preflight', 'tts', 'audit-audio', 'review-audio', 'timeline', 'render', 'preview', 'verify'] as const;
-const supported = new Set(['--help', '--room', '--player-seat', '--source-only', '--prepare-only', '--check-only', '--through', '--encoder', '--encoding-profile', '--video-quality', '--theme', '--video-locale', '--voices', '--narration', '--data-dir', '--project-dir', '--master-project', '--resume', '--repair-audio', '--tts-provider', '--tts-adapter', '--tts-model', '--video-kbps', '--max-video-kbps', '--max-total-kbps', '--audio-kbps', '--buffer-kbits', '--asr-provider', '--asr-aliases', '--alignment-provider']);
+const supported = new Set(['--help', '--room', '--player-seat', '--source-only', '--prepare-only', '--check-only', '--through', '--encoder', '--encoding-profile', '--video-quality', '--theme', '--video-locale', '--layout', '--voices', '--narration', '--data-dir', '--project-dir', '--master-project', '--resume', '--repair-audio', '--tts-provider', '--tts-adapter', '--tts-model', '--video-kbps', '--max-video-kbps', '--max-total-kbps', '--audio-kbps', '--buffer-kbits', '--asr-provider', '--asr-aliases', '--alignment-provider']);
 for (const key of args.keys()) if (!supported.has(key)) throw Error(`Unknown option ${key}`);
-if (args.has('--help')) { console.log('video:make --production=FILE [--prepare-only | --check-only | --media-only | --record-publication --reviewed-by=NAME | --deliver-only] [--reuse-only]\nvideo:make --room=latest|ID [--player-seat=N] [--master-project=DIR] [--source-only] [--prepare-only | --check-only] [--through=STAGE] [--data-dir=DIR] [--project-dir=DIR] [--encoder=auto|cpu|gpu] [--encoding-profile=upload|compact] [--video-quality=15..40] [--video-kbps=N --max-video-kbps=N --max-total-kbps=N --audio-kbps=N] [--video-locale=zh-CN|en|ja] [--repair-audio] [--tts-model=qwen-audio-3.0-tts-plus|qwen-audio-3.1-tts-flash] [--tts-provider=ID --tts-adapter=FILE] [--asr-provider=auto|local|qwen-token-plan|qwen-dashscope|mimo-token-plan|off] [--asr-aliases=FILE] [--alignment-provider=qwen-token-plan|qwen-dashscope] [--theme=campus|storybook|gufeng|fantasy|urban|future] [--voices=FILE] [--narration=FILE]\nASR is off by default; enable it explicitly or review selected clips when needed. Local model files must already be installed.'); process.exit(0); }
+if (args.has('--help')) { console.log('video:make --production=FILE [--prepare-only | --check-only | --media-only | --record-publication --reviewed-by=NAME | --deliver-only] [--reuse-only]\nvideo:make --room=latest|ID [--player-seat=N] [--master-project=DIR] [--source-only] [--prepare-only | --check-only] [--through=STAGE] [--data-dir=DIR] [--project-dir=DIR] [--encoder=auto|cpu|gpu] [--encoding-profile=upload|compact] [--video-quality=15..40] [--video-kbps=N --max-video-kbps=N --max-total-kbps=N --audio-kbps=N] [--video-locale=zh-CN|en|ja] [--layout=legacy|war-report] [--repair-audio] [--tts-model=qwen-audio-3.0-tts-plus|qwen-audio-3.1-tts-flash] [--tts-provider=ID --tts-adapter=FILE] [--asr-provider=auto|local|qwen-token-plan|qwen-dashscope|mimo-token-plan|off] [--asr-aliases=FILE] [--alignment-provider=qwen-token-plan|qwen-dashscope] [--theme=campus|storybook|gufeng|fantasy|urban|future] [--voices=FILE] [--narration=FILE]\nASR is off by default; enable it explicitly or review selected clips when needed. Local model files must already be installed.'); process.exit(0); }
 if (args.has('--prepare-only') && args.has('--check-only')) throw Error('Choose --prepare-only or --check-only');
 if (args.has('--player-seat') && args.has('--repair-audio')) throw Error('Repair the affected original sentence in its source project, then reuse the corrected audio in the player edition.');
 const requestedAsr = args.get('--asr-provider') || 'off';
@@ -81,9 +81,14 @@ const statusFile = `${dir}/workflow-status.json`;
 const resumeRequested = args.has('--resume');
 const rateEnv = await projectRateRequest(dir, args, resumeRequested && !process.env.VIDEO_PRODUCTION_JOB);
 const encoding = encodingSettings({ ...process.env, ...rateEnv, VIDEO_ENCODER: encoder });
-const visuals = JSON.stringify({ encoding, uiLocale: args.get('--video-locale') ?? process.env.VIDEO_LOCALE ?? null, transitionRevision });
-const narrationPath = resolve(root, args.get('--narration') || join(dir, 'narration.json'));
+const layout = resolveVideoLayout(args.get('--layout'));
 const sourceExport = join(dataRoot, 'exports', room + (playerSeat ? '-player-' + playerSeat : '') + '-video-script.json');
+const exportedUiLocale = existsSync(sourceExport) ? JSON.parse(await readFile(sourceExport, 'utf8')).uiLocale : undefined;
+const uiLocale = videoUiLocale(exportedUiLocale, args.get('--video-locale') ?? process.env.VIDEO_LOCALE);
+const fingerprint = await visualFingerprints(layout, uiLocale);
+const captions = JSON.stringify({ layout, uiLocale, fonts: fingerprint.fonts, timeline: fingerprint.timeline, captionRevision: fingerprint.captionRevision });
+const visuals = JSON.stringify({ encoding, uiLocale, transitionRevision, ...fingerprint });
+const narrationPath = resolve(root, args.get('--narration') || join(dir, 'narration.json'));
 const voicesPath = resolve(root, args.get('--voices') || join(dir, 'voices.json'));
 async function audioInputs() {
   const digest = createHash('sha256').update(String(sourceOnly));
@@ -95,7 +100,7 @@ async function audioInputs() {
 }
 const roomInput = createHash('sha256').update(await readFile(join(roomsDir, room + '.json')))
   .update(playerSeat ? '' : `\0${hostingRevision}`).digest('hex');
-let previousReport: { roomId?: string; roomInput?: string; encoder?: string; theme?: string; completed?: string[]; visuals?: string; audioInputs?: string; asr?: { requestedProvider?: string }; requestedTtsModel?: string | null } | undefined;
+let previousReport: { roomId?: string; roomInput?: string; encoder?: string; theme?: string; completed?: string[]; visuals?: string; captions?: string; audioInputs?: string; asr?: { requestedProvider?: string }; requestedTtsModel?: string | null } | undefined;
 if (resumeRequested && existsSync(statusFile)) {
   const savedReport = JSON.parse(await readFile(statusFile, 'utf8')) as NonNullable<typeof previousReport>;
   previousReport = savedReport;
@@ -118,6 +123,7 @@ if (resumeStartIndex > stages.indexOf('tts') && (!previousReport?.audioInputs ||
   resumeStartIndex = stages.indexOf('preflight');
 }
 if (resumeStartIndex > stages.indexOf('timeline') && ['timeline.json','master.wav','subtitles/captions.srt'].some(file => !existsSync(join(dir,file)))) resumeStartIndex = stages.indexOf('timeline');
+if (resumeStartIndex > stages.indexOf('timeline') && previousReport?.captions !== captions) resumeStartIndex = stages.indexOf('timeline');
 if (resumeStartIndex > stages.indexOf('render') && (previousReport?.visuals !== visuals || !existsSync(join(dir, 'output/latest-match.mp4')))) resumeStartIndex = stages.indexOf('render');
 const lastIndex = stages.indexOf(last as typeof stages[number]);
 if (playerSeat && (args.has('--master-project') || process.env.VIDEO_MASTER_PROJECT) && lastIndex >= stages.indexOf('tts')) {
@@ -130,6 +136,7 @@ const ttsProvider = args.get('--tts-provider') || process.env.VIDEO_TTS_PROVIDER
 const requestedModel = requestedTtsModel || process.env.VIDEO_TTS_MODEL;
 const selectedTtsEnv = ttsProvider === 'qwen-token-plan' && requestedModel ? environmentForTtsModel(requestedModel) : {};
 const env = { ...process.env, WEREWOLF_DATA: dataRoot, VIDEO_DATA_DIR: dataRoot, VIDEO_ROOM: room, VIDEO_PROJECT_DIR: dir, VIDEO_AVATAR_STYLE: theme, VIDEO_ENCODER: encoder,
+  VIDEO_LAYOUT: layout,
   VIDEO_PLAYER_SEAT: playerSeat || '',
   VIDEO_SOURCE_ONLY: sourceOnly ? '1' : '0',
   ...(args.has('--video-locale') ? { VIDEO_LOCALE: args.get('--video-locale')! } : {}),
@@ -142,7 +149,7 @@ const env = { ...process.env, WEREWOLF_DATA: dataRoot, VIDEO_DATA_DIR: dataRoot,
   VIDEO_VOICES_FILE: resolve(root, args.get('--voices') || `${dir}/voices.json`),
   VIDEO_NARRATION_FILE: resolve(root, args.get('--narration') || `${dir}/narration.json`) };
 // Do not put credentials or the raw room document into workflow reports.
-const report: { roomId: string; roomInput: string; encoder: string; theme: string; visuals: string; audioInputs?: string; requestedTtsModel: string | null; completed: string[]; status: string; error?: string; asr: { requestedProvider: string; effectiveProvider?: string; locale?: string; audioSemanticReview: string; report?: string; alignmentProvider?: string; failedClipIds?: string[]; recognitionRequests?: number; alignmentRequests?: number } } = { roomId: room, roomInput, encoder, theme, visuals, audioInputs: previousReport?.audioInputs, requestedTtsModel: requestedTtsModel ?? null, completed: completedBeforeResume, status: 'running', asr: { requestedProvider: requestedAsr, audioSemanticReview: requestedAsr === 'off' ? 'not-checked-explicitly-disabled' : 'pending', ...(alignmentProvider ? { alignmentProvider } : {}) } };
+const report: { roomId: string; roomInput: string; encoder: string; theme: string; visuals: string; captions: string; audioInputs?: string; requestedTtsModel: string | null; completed: string[]; status: string; error?: string; asr: { requestedProvider: string; effectiveProvider?: string; locale?: string; audioSemanticReview: string; report?: string; alignmentProvider?: string; failedClipIds?: string[]; recognitionRequests?: number; alignmentRequests?: number } } = { roomId: room, roomInput, encoder, theme, visuals, captions, audioInputs: previousReport?.audioInputs, requestedTtsModel: requestedTtsModel ?? null, completed: completedBeforeResume, status: 'running', asr: { requestedProvider: requestedAsr, audioSemanticReview: requestedAsr === 'off' ? 'not-checked-explicitly-disabled' : 'pending', ...(alignmentProvider ? { alignmentProvider } : {}) } };
 await writeFile(statusFile, JSON.stringify(report, null, 2));
 const run = (file: string, extra: string[] = []) => new Promise<void>((ok, fail) => {
   const child = spawn(process.execPath, ['--import', 'tsx', file, ...extra], { cwd: root, env, windowsHide: true, stdio: 'inherit' });

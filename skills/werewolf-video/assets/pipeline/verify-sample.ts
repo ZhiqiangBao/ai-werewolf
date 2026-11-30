@@ -41,7 +41,7 @@ for (const c of timeline.clips) {
     if (c.data.presentationKey === 'vote-open') assert.notEqual(replay(script, c.data.replayThrough).lastVote?.sourceSeq, c.sourceSeq);
   }
   assert.equal(c.spokenText, c.audioMeta.text);
-  assert.equal(captionContent(c.captions.map((cue) => cue.text).join('')), captionContent(c.spokenText), `Caption spelling differs from script: ${c.id}`);
+  assert.equal(captionContent(c.captions.map((cue) => cue.text).join('')), captionContent(c.captionSource === 'script' ? c.text : c.spokenText), `Caption spelling differs from script: ${c.id}`);
   assert(c.captions.length > 0);
   for (const cue of c.captions) assert(cue.end > cue.start && cue.start >= 0 && cue.end <= c.audioDuration + .001);
   const pcm = await readPcm(`${projectDir}/audio-normalized/${c.id}.wav`);

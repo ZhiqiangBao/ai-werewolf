@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { encodingSettings } from './encoding';
 import { hostingRevision } from './hosting';
 import { fileDigest } from './integrity';
 import { transitionRevision } from './transitions';
-import { rateEnvironment, stillSceneRevision, type RateRequest } from './production-settings';
+import { rateEnvironment, resolveVideoLayout, stillSceneRevision, visualFingerprints, type RateRequest, type VideoLayout } from './production-settings';
 import { recordPublicationMaterials } from './publication-materials';
 import { publicationMetadata, withPublicationDetails } from './publish-copy';
 import { resolveTtsModelConfig, TOKEN_PLAN_ENDPOINT } from './tts-config';
@@ -21,7 +21,7 @@ import { verticalVideoTitle } from './video-perspective';
 import type { Clip, Script, VoiceCatalog } from './project';
 import { asrProviderForLocale, ensureLocalAsrReady, type AsrProvider } from '../../packages/session/src/asr';
 
-type Edition = { id: string; kind: 'full' | 'edit' | 'sample'; format: 'horizontal' | 'vertical'; playerSeat?: number; cut?: string; selection?: string; materialsDir?: string };
+type Edition = { id: string; kind: 'full' | 'edit' | 'sample'; format: 'horizontal' | 'vertical'; layout?: VideoLayout; playerSeat?: number; cut?: string; selection?: string; materialsDir?: string };
 type Cut = { manuscript: string; reviewFile: string; narrationAsr?: 'qwen-token-plan' };
 type Production = { roomId: string; editions: Edition[]; cuts?: Record<string, Cut>; workDir?: string; dataDir?: string; masterProject?: string; deliveryRoot?: string;
   uiLocale?: string; theme?: string; ttsModel?: string; asrProvider?: string; alignmentProvider?: string; encoder?: 'auto' | 'cpu' | 'gpu'; encoding?: RateRequest };
@@ -47,7 +47,8 @@ function validate(job: Production) {
   assert(!job.encoder || ['auto','cpu','gpu'].includes(job.encoder), 'Invalid encoder');
   const ids = new Set<string>();
   for (const edition of job.editions) {
-    fields(edition, ['id','kind','format','playerSeat','cut','selection','materialsDir'], 'edition');
+    fields(edition, ['id','kind','format','layout','playerSeat','cut','selection','materialsDir'], 'edition');
+    if (edition.layout !== undefined) assert(['legacy', 'war-report'].includes(edition.layout), 'Invalid edition layout');
     assert(component(edition.id) && !ids.has(edition.id.toLowerCase()), 'Invalid or duplicate edition ID'); ids.add(edition.id.toLowerCase());
     assert(['full','edit','sample'].includes(edition.kind) && ['horizontal','vertical'].includes(edition.format), 'Invalid edition kind or format');
     assert(edition.playerSeat === undefined || (Number.isSafeInteger(edition.playerSeat) && edition.playerSeat > 0), 'Invalid player seat');
@@ -116,24 +117,30 @@ export async function produce(requestFile: string, args: string[]) {
     VIDEO_REUSE_ONLY: args.includes('--reuse-only') ? '1' : process.env.VIDEO_REUSE_ONLY || '0',
     ...(job.uiLocale ? { VIDEO_LOCALE: job.uiLocale } : {}), ...(job.theme ? { VIDEO_AVATAR_STYLE: job.theme } : {}) };
   const rate = encodingSettings(env);
-  const scoped = (seat?: number, directory = sourceFor(seat), sourceOnly = !fullFor(seat)): NodeJS.ProcessEnv => ({
+  const scoped = (seat?: number, directory = sourceFor(seat), sourceOnly = !fullFor(seat), layout: VideoLayout = 'legacy'): NodeJS.ProcessEnv => ({
     ...env, VIDEO_PROJECT_DIR: directory, VIDEO_PLAYER_SEAT: seat ? String(seat) : '', VIDEO_SOURCE_ONLY: sourceOnly ? '1' : '0',
+    VIDEO_LAYOUT: layout,
     VIDEO_VOICES_FILE: join(directory, 'voices.json'), VIDEO_NARRATION_FILE: join(directory, 'narration.json'),
     ...(job.ttsModel ? { VIDEO_TTS_MODEL: job.ttsModel } : {}),
     VIDEO_MASTER_PROJECT: usingMaster && resolve(master) !== resolve(directory) && (!hasGodFull || existsSync(join(master,'clips.json'))) ? master : '',
   });
-  const workflow = (seat: number | undefined, stage: string) => run('workflow', ['--room=' + job.roomId, '--data-dir=' + data, '--project-dir=' + sourceFor(seat), '--encoder=' + encoder,
+  const workflow = (seat: number | undefined, stage: string, layout: VideoLayout = 'legacy') => run('workflow', ['--room=' + job.roomId, '--data-dir=' + data, '--project-dir=' + sourceFor(seat), '--encoder=' + encoder, '--layout=' + layout,
     ...(seat ? ['--player-seat=' + seat] : []), ...(!fullFor(seat) ? ['--source-only'] : []), ...(job.theme ? ['--theme=' + job.theme] : []),
     ...(job.uiLocale ? ['--video-locale=' + job.uiLocale] : []), ...(job.ttsModel ? ['--tts-model=' + job.ttsModel] : []),
     ...(job.asrProvider ? ['--asr-provider=' + job.asrProvider] : []), ...(job.alignmentProvider ? ['--alignment-provider=' + job.alignmentProvider] : []),
-    '--resume', stage], scoped(seat));
+    '--resume', stage], scoped(seat, sourceFor(seat), !fullFor(seat), layout));
   const views = [...new Set([...(hasGodFull ? [undefined] : []), ...editions.map(e => e.playerSeat)])];
   const roomFile = join(data, 'rooms', job.roomId + '.json');
   const pendingFile = (e: Edition) => join(work, 'editions', e.id, 'media.json');
   const usesStillScene = (e: Edition) => e.format === 'vertical' || e.kind === 'edit';
-  const editionKey = async (e: Edition, includeStillSceneRevision = true) => {
-    const digest = createHash('sha256').update(JSON.stringify(['perspective-v2', transitionRevision, e.playerSeat ? null : hostingRevision, e, rate, encoder, job.uiLocale, job.theme, job.ttsModel, job.asrProvider, job.alignmentProvider, e.cut && job.cuts![e.cut].narrationAsr, master]));
-    if (includeStillSceneRevision && usesStillScene(e)) digest.update(stillSceneRevision);
+  const editionKey = async (e: Edition, includeStillSceneRevision = true, legacyReceipt = false) => {
+    const digest = createHash('sha256').update(JSON.stringify(['perspective-v2', legacyReceipt ? 'day-night-hard-cut-v1' : transitionRevision, e.playerSeat ? null : legacyReceipt ? 'recorded-seat-choices-v2' : hostingRevision, e, rate, encoder, job.uiLocale, job.theme, job.ttsModel, job.asrProvider, job.alignmentProvider, e.cut && job.cuts![e.cut].narrationAsr, master]));
+    if (includeStillSceneRevision && usesStillScene(e)) digest.update(legacyReceipt ? 'decoded-stills-straight-rgba-v1' : stillSceneRevision);
+    if (!legacyReceipt) {
+      const source = await json<Script>(exportFor(e.playerSeat));
+      const locale = videoUiLocale(source.uiLocale, job.uiLocale);
+      digest.update(JSON.stringify(await visualFingerprints(resolveVideoLayout(e.layout, {}), locale)));
+    }
     const src = sourceFor(e.playerSeat);
     const files = [roomFile, exportFor(e.playerSeat), join(src,'voices.json'), join(src,'narration.json'), join(src,'avatar-theme.json')];
     if (e.cut) files.push(resolve(base, job.cuts![e.cut].manuscript), resolve(base, job.cuts![e.cut].reviewFile));
@@ -200,9 +207,10 @@ export async function produce(requestFile: string, args: string[]) {
       if (!existsSync(pendingFile(e))) return;
       const saved = await json<Media>(pendingFile(e));
       if (!saved.expectedMedia?.video || !saved.expectedMedia.subtitles || !existsSync(saved.video) || !existsSync(saved.subtitles)) return;
+      if (await fileDigest(saved.video) !== saved.expectedMedia.video || await fileDigest(saved.subtitles) !== saved.expectedMedia.subtitles) return;
       if (saved.key === await editionKey(e)) return saved;
       // An existing edition can still go through staging with its original input-bound key.
-      if (mode === '--deliver-only' && usesStillScene(e) && saved.key === await editionKey(e, false)) return saved;
+      if (mode === '--deliver-only' && e.layout === undefined && (saved.key === await editionKey(e, true, true) || (usesStillScene(e) && saved.key === await editionKey(e, false, true)))) return saved;
     };
     for (const e of editions) {
       const previous = await old(e);
@@ -215,7 +223,7 @@ export async function produce(requestFile: string, args: string[]) {
       // Finish the shared god audio before any derivative requests an individual line.
       for (const seat of views.filter(seat => fullFor(seat) && ((!seat && hasGodFull) || missing.some(e => e.playerSeat === seat)))) await workflow(seat,'--through=review-audio');
       for (const e of missing) {
-        const seat = e.playerSeat, src = sourceFor(seat), view = scoped(seat);
+        const seat = e.playerSeat, src = sourceFor(seat), layout = resolveVideoLayout(e.layout, {}), view = scoped(seat, src, !fullFor(seat), layout);
         const child = (file: string, args: string[], local = view) => run(file,args,local);
         const reviewSelected = async (local:NodeJS.ProcessEnv, clips:string[] = []) => {
           if (!job.asrProvider || job.asrProvider === 'off') return;
@@ -230,10 +238,17 @@ export async function produce(requestFile: string, args: string[]) {
         const editionDir = dirname(pendingFile(e));
         let output: Pick<Media,'video'|'subtitles'>;
         if (e.kind === 'full' && e.format === 'horizontal') {
-          await workflow(seat,'--through=verify'); output = horizontal(src);
+          await workflow(seat,'--through=verify',layout);
+          // Other editions of this view share the project; retain this exact result before the next render.
+          const snapshot = join(editionDir, 'render-' + (await editionKey(e)).slice(0, 16), 'output');
+          await mkdir(snapshot, { recursive: true });
+          const original = horizontal(src);
+          output = { video: join(snapshot, 'latest-match.mp4'), subtitles: join(snapshot, 'captions.srt') };
+          await copyFile(original.video, output.video); await copyFile(original.subtitles, output.subtitles);
+          await save(join(dirname(snapshot), 'identity.json'), { edition: e.id, key: await editionKey(e) });
         } else if (e.kind === 'sample' && e.format === 'horizontal') {
           const dir = join(editionDir,'sample-' + sha(await readFile(resolve(base,e.selection!))).slice(0,16));
-          const local = { ...scoped(seat,dir), VIDEO_SOURCE_PROJECT: src, VIDEO_NARRATION_FILE: join(src,'narration.json') };
+          const local = { ...scoped(seat,dir,!fullFor(seat),layout), VIDEO_SOURCE_PROJECT: src, VIDEO_NARRATION_FILE: join(src,'narration.json') };
           await child('sample',['--selection=' + resolve(base,e.selection!)],local);
           await child('synthesize',['--prepared-clips'],local);
           await reviewSelected(local);
@@ -269,14 +284,14 @@ export async function produce(requestFile: string, args: string[]) {
           let selectionFile: string | undefined;
           if (e.kind === 'sample') {
             const sample = join(editionDir,'sample-' + sha(await readFile(resolve(base,e.selection!))).slice(0,16));
-            const local = { ...scoped(seat,sample), VIDEO_SOURCE_PROJECT: src, VIDEO_NARRATION_FILE: join(src,'narration.json') };
+            const local = { ...scoped(seat,sample,!fullFor(seat),layout), VIDEO_SOURCE_PROJECT: src, VIDEO_NARRATION_FILE: join(src,'narration.json') };
             await child('sample',['--selection=' + resolve(base,e.selection!)],local);
             await child('synthesize',['--prepared-clips'],local); await reviewSelected(local); await child('audit-audio',['--fail-on-error'],local);
             // The vertical renderer accepts a prepared sample without turning it into a full edition.
             selectionFile = sample;
           }
           const source = selectionFile || src;
-          await child('vertical-highlight',['--source-project=' + source, selectionFile ? '--sample' : '--full','--encoder=' + encoder,'--output-dir=' + dir], scoped(seat,source));
+          await child('vertical-highlight',['--source-project=' + source, selectionFile ? '--sample' : '--full','--encoder=' + encoder,'--output-dir=' + dir], scoped(seat,source,!fullFor(seat),layout));
           output = {video:join(dir,'output',selectionFile ? 'sample-vertical.mp4' : 'full-' + (seat ? 'player' : 'god') + '-vertical.mp4'),subtitles:join(dir,'output','subtitles.srt')};
         }
         const reportFile = join(dirname(output.video),'verification.json');

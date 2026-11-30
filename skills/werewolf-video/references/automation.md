@@ -2,7 +2,7 @@
 
 程序源码随技能保存在 `assets/pipeline/`，与目标仓库的 `scripts/video/` 同一结构。美术资源在 `assets/art/`。`bootstrap.mjs` 复制缺失文件，并只补齐 package.json 缺失的依赖与命令；已有实现保留。它依赖该游戏仓库的导出模块与 `SecretBox`，不能直接套到不同日志格式。
 
-重新分发前运行 `node scripts/video/package-skill.mjs`。打包器复制月影村全部 WebP，并要求包含生成的身份牌 `role-relics-v1.webp` 、技能道具 `skill-actions-v2.webp` 及技能接触效果 `skill-impacts-v2.webp`；缺少时停止打包。已有项目的 bootstrap 会补齐缺失图片，但保留同名已有文件，升级后应核对版本并按需合并。本仓库音频模块与网页语音共用 `packages/session/src/speech/`；打包器将对应实现放入技能的 `audio.ts`、`audio-cache.ts`、`qwen.ts`、`tts-types.ts` 并适配内部导入，不能把仅含重导出的本地入口直接作为独立模板。这样旧游戏仓库没有 `session/src/speech` 时仍能安装视频程序。
+重新分发前运行 `node scripts/video/package-skill.mjs`。打包器复制月影村全部 WebP，并要求包含生成的身份牌 `role-tokens-v2.webp` 、技能道具 `skill-actions-v2.webp` 及技能接触效果 `skill-impacts-v2.webp`；缺少时停止打包。已有项目的 bootstrap 会补齐缺失图片，但保留同名已有文件，升级后应核对版本并按需合并。本仓库音频模块与网页语音共用 `packages/session/src/speech/`；打包器将对应实现放入技能的 `audio.ts`、`audio-cache.ts`、`qwen.ts`、`tts-types.ts` 并适配内部导入，不能把仅含重导出的本地入口直接作为独立模板。这样旧游戏仓库没有 `session/src/speech` 时仍能安装视频程序。
 
 版式在制作清单逐版选择；旧作业缺省为 `legacy`，低层单局流程可用 `--layout=war-report`。公共规则保存在授权导出的 `ruleCard`。重渲前保留旧回执和成片，字幕或字体变化从时间轴重建，纯画面变化从渲染重建；按旧回执转存仍会核对媒体哈希。运行 `node scripts/video/verify-bundle.mjs` 在隔离目录验证新安装和增量安装，再播放生成的样片检查实际画面。
 

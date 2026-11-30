@@ -11,12 +11,12 @@ export const dataDir = resolve(process.env.VIDEO_DATA_DIR || 'data');
 export const projectDir = resolve(process.env.VIDEO_PROJECT_DIR || resolve(dataDir, 'video', roomId));
 export const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
 export const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
-export interface Cast { seat: number; name: string; role: string; roleName: string; factionName: string; voiceKey: string }
+export interface Cast { seat: number; name: string; role: string; roleName: string; factionName: string; voiceKey: string; controller?: string; modelLabel?: string }
 export interface Fact { sourceSeq: number; day: number; phase: string; type: string; audience: 'public' | number[]; spoken: boolean; text: string; data: Record<string, any> }
 export interface Entry { sourceSeq: number; type: string; speaker: string; voiceKey: string; seat?: number; text: string; visibility: string; data: Record<string, any> }
-export interface Script { englishPossessiveClips?: string[]; speechParts?: Record<string, string[]>; locale?: string; uiLocale?: string; roomId: string; perspective: string; playerSeat?: number; presetName: string; status: string; ruleCard?: string; /** Public role composition; player exports include this without revealing seat assignments. */ publicRoles?: string[]; sample?: boolean; sourceOnly?: boolean; cast: Cast[]; events: Fact[]; chapters: { day: number; phase: string; title: string; entries: Entry[] }[]; result: any }
+export interface Script { version?: number; publicModelLabels?: boolean; englishPossessiveClips?: string[]; speechParts?: Record<string, string[]>; locale?: string; uiLocale?: string; roomId: string; perspective: string; playerSeat?: number; presetName: string; status: string; ruleCard?: string; /** Public role composition; player exports include this without revealing seat assignments. */ publicRoles?: string[]; sample?: boolean; sourceOnly?: boolean; cast: Cast[]; events: Fact[]; chapters: { day: number; phase: string; title: string; entries: Entry[] }[]; result: any }
 export interface Clip extends Entry { id: string; day: number; phase: string; chapter: string; part: number; parts: number; spokenText: string; audioFile: string }
-export interface TimedClip extends Clip { frames: number; startFrame: number; audioDuration: number; audioMeta: AudioMeta; captions: { text: string; start: number; end: number }[]; envelope: number[]; normalizedAudioSha256?: string; captionAlignment?: import('./audio-alignment').AlignmentSummary }
+export interface TimedClip extends Clip { captionSource?: 'script'; frames: number; startFrame: number; audioDuration: number; audioMeta: AudioMeta; captions: { text: string; start: number; end: number }[]; envelope: number[]; normalizedAudioSha256?: string; captionAlignment?: import('./audio-alignment').AlignmentSummary }
 export async function loadScript(context?: { roomId: string; dataDir: string; playerSeat?: number }): Promise<Script> {
   const seat = context ? (context.playerSeat === undefined ? undefined : String(context.playerSeat)) : process.env.VIDEO_PLAYER_SEAT;
   const room = context?.roomId ?? roomId, root = context?.dataDir ?? dataDir;
@@ -31,7 +31,8 @@ export async function loadScript(context?: { roomId: string; dataDir: string; pl
   if (seat) {
     const { buildPlayerVideo } = await import('../../packages/session/src/player-video');
     const record = JSON.parse(await readFile(join(root, 'rooms', `${room}.json`), 'utf8'));
-    if (JSON.stringify(script) !== JSON.stringify(buildPlayerVideo(record, room, Number(seat)))) throw Error('Player export does not match the current authorized projection');
+    if (script.version !== 1 && script.version !== 2) throw Error('Unsupported player export script version');
+    if (JSON.stringify(script) !== JSON.stringify(buildPlayerVideo(record, room, Number(seat), { version: script.version }))) throw Error('Player export does not match the current authorized projection');
   }
   return script;
 }
