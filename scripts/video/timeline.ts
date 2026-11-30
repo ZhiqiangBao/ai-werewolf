@@ -10,6 +10,8 @@ import { assertAuthorizedProject } from './integrity';
 import { assertPlayerRawAudio } from './player-audio-provenance';
 import { assertPreviousAlignment, effectiveAudioAlignment, type AlignmentSummary } from './audio-alignment';
 import { englishCaptionGroups } from './english-captions';
+import { extractSeatMentions } from '../../packages/protocol/src/mentions';
+import type { TimedWord } from './captions';
 import { formatAssDocument, formatSrtDocument, groupCjkCaptionsFromWords } from './captions';
 import { resolveVideoLayout, type VideoLayout } from './production-settings';
 
@@ -146,6 +148,24 @@ export function sourceCaptionWords(meta: AudioMeta, locale = 'zh-CN') {
   words.at(-1)!.text += source.slice(offset).join('');
   assert.equal(words.map((w) => w.text).join(''), meta.text);
   return words;
+}
+
+/** Use the actual words covering each seat reference, including numbers split across ASR tokens. */
+export function seatMentionCues(words: readonly TimedWord[], validSeats: readonly number[], speakerSeat?: number) {
+  let offset = 0;
+  const spans = words.map(word => {
+    const start = offset;
+    offset += word.text.length;
+    return { start, end: offset, word };
+  });
+  const { mentions } = extractSeatMentions(words.map(word => word.text).join(''), validSeats);
+  return mentions.flatMap(mention => {
+    if (mention.seat === speakerSeat) return [];
+    const covered = spans.filter(span => span.end > mention.start && span.start < mention.end);
+    if (!covered.length) return [];
+    return [{ seat: mention.seat, start: covered[0].word.begin_time / 1000,
+      end: covered[covered.length - 1].word.end_time / 1000 }];
+  });
 }
 
 export function captionsFromWords(meta: AudioMeta, duration: number, locale = 'zh-CN') {
