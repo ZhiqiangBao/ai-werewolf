@@ -2,7 +2,7 @@
 
 程序源码随技能保存在 `assets/pipeline/`，与目标仓库的 `scripts/video/` 同一结构。美术资源在 `assets/art/`。`bootstrap.mjs` 复制缺失文件，并只补齐 package.json 缺失的依赖与命令；已有实现保留。它依赖该游戏仓库的导出模块与 `SecretBox`，不能直接套到不同日志格式。
 
-重新分发前运行 `node scripts/video/package-skill.mjs`。本仓库音频模块与网页语音共用 `packages/session/src/speech/`；打包器将对应实现放入技能的 `audio.ts`、`audio-cache.ts`、`qwen.ts`、`tts-types.ts` 并适配内部导入，不能把仅含重导出的本地入口直接作为独立模板。这样旧游戏仓库没有 `session/src/speech` 时仍能安装视频程序。
+重新分发前运行 `node scripts/video/package-skill.mjs`。打包器复制月影村全部 WebP，并要求包含生成的身份牌 `role-relics-v1.webp` 和技能素材 `skill-relics-v1.webp`；缺少时停止打包。已有项目的 bootstrap 会补齐缺失图片，但保留同名已有文件，升级后应核对版本并按需合并。本仓库音频模块与网页语音共用 `packages/session/src/speech/`；打包器将对应实现放入技能的 `audio.ts`、`audio-cache.ts`、`qwen.ts`、`tts-types.ts` 并适配内部导入，不能把仅含重导出的本地入口直接作为独立模板。这样旧游戏仓库没有 `session/src/speech` 时仍能安装视频程序。
 
 版式在制作清单逐版选择；旧作业缺省为 `legacy`，低层单局流程可用 `--layout=war-report`。公共规则保存在授权导出的 `ruleCard`。重渲前保留旧回执和成片，字幕或字体变化从时间轴重建，纯画面变化从渲染重建；按旧回执转存仍会核对媒体哈希。运行 `node scripts/video/verify-bundle.mjs` 在隔离目录验证新安装和增量安装，再播放生成的样片检查实际画面。
 
@@ -37,8 +37,8 @@
 | audio.ts / timeline.ts | 实际 PCM → 规范音轨、字幕、绝对帧时间轴 |
 | replay.ts | 真实事实前缀 → 当前存活、身份、警徽、竞选、胜负 |
 | scene.ts | 纯回放状态+已有素材 → 一段无损 PNG 场景底图 |
-| geometry.ts / speaker.ts | 底栏共享坐标、真实玩家编号／身份／昵称、法官／上帝固定标签与来源标记 |
-| palette.ts / rule-cards.ts / rule-strip.ts | 昼夜主题、全身份技能卡和跨片段连续滚动 |
+| geometry.ts / speaker.ts | 画面共享坐标、获准的座位与身份、法官／上帝标签及来源标记 |
+| palette.ts / rule-cards.ts / rule-strip.ts | 昼夜主题、公共规则与原版滚动规则栏 |
 | production.ts / deliver-edition.ts | 读取本局版本清单，按授权视角选源、复用原音、渲染、核验成片与字幕并转存四件素材 |
 | master-audio.ts / player-audio-provenance.ts | 匹配同事件、同席位的真实原音与词时，记录并复核来源 |
 | publication-materials.ts | 绑定本版看点、定稿标题、实际生图提示词、封面与审阅 |
@@ -97,11 +97,11 @@ type TimedClip = Clip & { startFrame: number; frames: number;
 
 ## 渲染与恢复
 
-用现有背景、透明桌面和 4×3 人物图集构建场景；人物、号码、昵称、身份与状态分层。画面不连接实时房间，不提交游戏行动。发言波形来自实际音轨，不用任意循环冒充声音强弱。
+用现有背景、透明桌面和 4×3 人物图集构建场景。战报版席号与获准身份固定在头像底边；身份牌和技能效果使用生成美术，战报按阶段分组，不遮挡场景，夜景保留原色。水平发言的原话在桌心同步显示一条，取消整幅底栏；`legacy` 保留原规则栏与底栏。画面不连接实时房间，不提交游戏行动。
 
-底栏人物头像复用同一张图集的对应座位；主持与解说徽记由现有 Canvas 路径绘制，不需新增外部图片。字幕在 `subtitleLayout.caption` 的右侧独立文字区垂直居中，`scene.ts` 与 `timeline.ts` 共用该布局。底图以 PNG 保存，避免 JPEG 预压缩破坏字幕边缘、细线和编号细节。画面变化更新 `sceneVersion`；字幕位置变化重跑时间轴以更新逐段 ASS，随后渲染缓存会按新底图与字幕失效，配音缓存仍可复用。改变编码配置或源画面时使用新的导出目录，避免旧编码配置的片段与新成片混用。
+底图以 PNG 保存；画面变化更新相应版本或内容指纹，字幕位置变化重跑时间轴以更新逐段 ASS，随后重渲，配音缓存仍可复用。改变编码配置或源画面时使用新的导出目录，避免旧片段与新成片混用。
 
-一段底图只绘制一次。完整片的 FFmpeg 对静态 PNG 和规则长图只解码一帧，通过 `loop` 滤镜复用解码结果，再叠加滚动裁切、真实声波和精确字幕，避免输入端逐帧重复解码大 PNG。昼夜切换和同一场景内的人物切换使用硬切，其他阶段或章节边界使用四帧淡出和淡入。每段视频固定同一分辨率、帧率与像素格式，最终合并复制视频流并统一编码 AAC，避免逐段音频编码延迟，也不对完整视频进行第二次有损重编码。
+完整片复用解码后的静态底图，再叠加真实声波与字幕。新版人物、昼夜及章节切换均硬切。每段视频保持相同分辨率、帧率与像素格式，最终合并复制视频流并统一编码 AAC，避免逐段音频编码延迟，也不对完整视频进行第二次有损重编码。
 
 竖屏完整片、样片、精选及剪辑版也在滤镜中循环已解码的底图。完整片、样片和竖屏剪辑的玩家发言以直通 Alpha 的 RGBA 传送声波，旧选段精选继续在 `rings/` 生成 PNG 序列。转存时对 staging 中的实际成片和字幕核对 SHA-256，对实际成片逐包测量码率。
 
