@@ -29,6 +29,57 @@ export function skillRelicPose(kind: SkillEffectKind, elapsedMs: number) {
   }
 }
 
+/** A portrait-relative pose shared by the web and offline canvas renderers. */
+export interface SkillSpritePose {
+  x: number; y: number; size: number; rotation: number; scaleX: number; scaleY: number; opacity: number;
+}
+export interface SkillMotionFrame {
+  visible: boolean; phase: 'prepare' | 'approach' | 'contact' | 'recoil' | 'settle' | 'complete';
+  action: SkillSpritePose; impact: SkillSpritePose; contactFlash: boolean;
+}
+type MotionVector = readonly [number, number, number];
+interface SkillMotionProfile {
+  x: number; y: number; size: number; prepare: MotionVector; contact: MotionVector; recoil: MotionVector;
+  compress: readonly [number, number]; tangent: readonly [number, number];
+}
+/** Motions stay at the portrait edge; badge transfers sit on the opposite shoulder. */
+const skillMotionProfiles: Record<SkillEffectKind, SkillMotionProfile> = {
+  guard:   { x: -.22, y: .28, size: .68, prepare: [-.012,.010,-18], contact: [.012,0,8], recoil: [-.010,.006,-9], compress: [.82,1.12], tangent: [-.018,-.055] },
+  inspect: { x: -.22, y: .28, size: .55, prepare: [-.008,-.012,-22], contact: [.010,.003,13], recoil: [-.005,-.004,4], compress: [.94,1.04], tangent: [.015,-.050] },
+  poison:  { x: -.22, y: .28, size: .55, prepare: [.006,-.012,-25], contact: [-.005,.012,19], recoil: [.004,-.006,-7], compress: [1.06,.88], tangent: [-.015,.045] },
+  shot:    { x: -.22, y: .28, size: .55, prepare: [-.014,.005,-10], contact: [.013,0,4], recoil: [-.016,.003,-14], compress: [.87,1.04], tangent: [-.022,-.035] },
+  wolf:    { x: -.22, y: .28, size: .55, prepare: [-.010,-.011,-16], contact: [.012,.009,14], recoil: [-.009,-.006,-6], compress: [.88,1.08], tangent: [-.020,.042] },
+  mimic:   { x: -.22, y: .28, size: .55, prepare: [.009,-.008,-28], contact: [-.004,.003,21], recoil: [.004,-.004,-8], compress: [.78,1.02], tangent: [.016,-.042] },
+  heal:    { x: -.22, y: .28, size: .55, prepare: [.004,.012,14], contact: [-.004,-.010,-8], recoil: [.003,.005,5], compress: [1.04,.91], tangent: [.012,-.052] },
+  gift:    { x: -.22, y: .28, size: .55, prepare: [-.011,.008,-24], contact: [.011,-.006,10], recoil: [-.006,.005,-6], compress: [.90,1.07], tangent: [.017,-.040] },
+  badge:   { x: 1.06, y: .50, size: .30, prepare: [.009,-.009,18], contact: [-.008,.009,-9], recoil: [.006,-.004,5], compress: [.90,1.06], tangent: [.014,-.038] },
+};
+const easeOut = (v: number) => 1 - (1 - v) ** 3;
+const mix = (a: number, b: number, v: number) => a + (b - a) * v;
+const blend = (a: MotionVector, b: MotionVector, v: number): MotionVector => [mix(a[0], b[0], v), mix(a[1], b[1], v), mix(a[2], b[2], v)];
+
+/** 30 fps contact occupies exactly frames 12 and 13; the local impact then travels tangentially. */
+export function skillMotionFrame(kind: SkillEffectKind, elapsedMs: number): SkillMotionFrame {
+  const p = skillMotionProfiles[kind], rest: MotionVector = [0, 0, 0];
+  const valid = Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < SKILL_EFFECT_DURATION_MS;
+  const t = valid ? elapsedMs : SKILL_EFFECT_DURATION_MS;
+  let phase: SkillMotionFrame['phase'], move: MotionVector, compression = 0;
+  if (t < 200) { phase = 'prepare'; move = blend(rest, p.prepare, easeOut(t / 200)); }
+  else if (t < 400) { phase = 'approach'; move = blend(p.prepare, p.contact, easeOut((t - 200) / 200)); }
+  else if (t < 1400 / 3) { phase = 'contact'; move = p.contact; compression = 1; }
+  else if (t < 650) { phase = 'recoil'; const v = easeOut((t - 1400 / 3) / (650 - 1400 / 3)); move = blend(p.contact, p.recoil, v); compression = 1 - v; }
+  else if (valid) { phase = 'settle'; move = blend(p.recoil, rest, easeOut(Math.min(1, (t - 650) / 350))); }
+  else { phase = 'complete'; move = rest; }
+  const contactFlash = valid && t >= 400 && t < 1400 / 3;
+  const trail = Math.max(0, Math.min(1, (t - 1400 / 3) / 300));
+  const impactOpacity = valid && t >= 400 && t < 1400 / 3 + 300 ? (contactFlash ? 1 : (1 - trail) ** 2) : 0;
+  return {
+    visible: valid, phase, contactFlash,
+    action: { x: p.x + move[0], y: p.y + move[1], size: p.size, rotation: move[2], scaleX: mix(1, p.compress[0], compression), scaleY: mix(1, p.compress[1], compression), opacity: valid ? 1 : 0 },
+    impact: { x: p.x + p.tangent[0] * trail, y: p.y + p.tangent[1] * trail, size: p.size * .64, rotation: move[2] * .5 + trail * 20, scaleX: 1 + trail * .12, scaleY: 1 - trail * .12, opacity: impactOpacity },
+  };
+}
+
 /** 仅消费已授权投影中的事件；throughSeq 是当前播放位置，不得传入未来事实。 */
 export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq: number): SkillEffect | null {
   if (!Number.isInteger(throughSeq) || !Number.isInteger(event.seq) || event.seq < 1 || event.seq > throughSeq) return null;

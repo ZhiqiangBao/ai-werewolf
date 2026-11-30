@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { SKILL_EFFECT_DURATION_MS, skillRelicCell, skillRelicPose, type SkillEffectKind } from '../../../../packages/protocol/src/skill-effects';
+import { SKILL_EFFECT_DURATION_MS, skillRelicCell, skillMotionFrame, type SkillEffectKind, type SkillSpritePose } from '../../../../packages/protocol/src/skill-effects';
 import { relicPosition } from '../relic-sprite';
 import './skill-animation.css';
 
@@ -23,11 +23,16 @@ export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; on
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [kind, reduced]);
-  const pose = skillRelicPose(kind, reduced ? SKILL_EFFECT_DURATION_MS / 2 : elapsed);
-  const style: CSSProperties = {
+  const frame = skillMotionFrame(kind, reduced ? 1300 / 3 : elapsed);
+  const style = (pose: SkillSpritePose): CSSProperties => ({
+    width: `${pose.size * 100}%`,
     backgroundPosition: relicPosition(skillRelicCell(kind), 3, 3),
-    transform: reduced ? 'translate(-50%, 0)' : `translate(calc(-50% + ${pose.dx * 100}%), ${pose.dy * 100}%) rotate(${pose.rotation}deg) scale(${pose.scale})`,
-    visibility: reduced || pose.visible ? 'visible' : 'hidden',
-  };
-  return <span className="skill-animation" style={style} aria-hidden="true" />;
+    transform: `translate(${(pose.x / pose.size - .5) * 100}%, ${(pose.y / pose.size - .5) * 100}%) rotate(${pose.rotation}deg) scale(${pose.scaleX}, ${pose.scaleY})`,
+    visibility: frame.visible ? 'visible' : 'hidden',
+    opacity: pose.opacity,
+  });
+  return <span className="skill-animation" aria-hidden="true">
+    <span className="skill-action-layer" style={style(frame.action)} />
+    <span className="skill-impact-layer" style={style(frame.impact)} />
+  </span>;
 }

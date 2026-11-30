@@ -1,14 +1,19 @@
 .skill-animation {
   position: absolute;
-  left: 50%;
-  top: -20%;
-  width: 46%;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.skill-action-layer, .skill-impact-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
   aspect-ratio: 1;
-  background-image: url('/art/moon-village/skill-relics-v1.webp');
   background-size: 300% 300%;
   background-repeat: no-repeat;
   transform-origin: center;
-  pointer-events: none;
-  z-index: 5;
-  will-change: transform;
+  will-change: transform, opacity;
 }
+.skill-action-layer { background-image: url('/art/moon-village/skill-actions-v2.webp'); }
+.skill-impact-layer { background-image: url('/art/moon-village/skill-impacts-v2.webp'); }

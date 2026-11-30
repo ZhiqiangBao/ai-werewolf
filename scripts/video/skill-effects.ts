@@ -1,18 +1,19 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { roleRelicCell, skillRelicCell, skillRelicPose, skillEffectFrame, type SkillEffectKind } from '../../packages/protocol/src/skill-effects';
+import { roleRelicCell, skillRelicCell, skillRelicPose, skillMotionFrame, skillEffectFrame, type SkillEffectKind, type SkillSpritePose } from '../../packages/protocol/src/skill-effects';
 export { skillEffectForEvent, SKILL_EFFECT_DURATION_MS } from '../../packages/protocol/src/skill-effects';
 export type { SkillEffect, SkillEffectKind } from '../../packages/protocol/src/skill-effects';
 
 type Atlas = CanvasImageSource & { width: number; height: number };
-let loaded: Promise<{ roles: Atlas; skills: Atlas }> | undefined;
+export interface SkillAtlases { actions: Atlas; impacts: Atlas }
+let loaded: Promise<{ roles: Atlas; skills: SkillAtlases }> | undefined;
 export function loadTableRelics() {
   if (!loaded) {
     const require = createRequire(import.meta.url);
     const { loadImage } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
     const dir = resolve('apps/web/public/art/moon-village');
-    loaded = Promise.all(['role-relics-v1.webp', 'skill-relics-v1.webp'].map(name => loadImage(resolve(dir, name)) as Promise<Atlas>))
-      .then(([roles, skills]) => ({ roles, skills }));
+    loaded = Promise.all(['role-relics-v1.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp'].map(name => loadImage(resolve(dir, name)) as Promise<Atlas>))
+      .then(([roles, actions, impacts]) => ({ roles, skills: { actions, impacts } }));
   }
   return loaded;
 }
@@ -26,7 +27,25 @@ export function drawRoleRelic(ctx: CanvasRenderingContext2D, atlas: Atlas, visib
 }
 
 /** Canvas 的 Path2D 由调用方注入，兼容浏览器和 @napi-rs/canvas。 */
-export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: Atlas): void {
+export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: Atlas | SkillAtlases): void {
+  if (atlas && 'actions' in atlas) {
+    const frame = skillMotionFrame(kind, elapsedMs);
+    if (!frame.visible) return;
+    const paintLayer = (image: Atlas, pose: SkillSpritePose) => {
+      if (pose.opacity <= 0) return;
+      g.save();
+      g.translate(x + size * pose.x, y + size * pose.y);
+      g.rotate(pose.rotation * Math.PI / 180);
+      g.scale(pose.scaleX, pose.scaleY);
+      g.globalAlpha *= pose.opacity;
+      const side = size * pose.size;
+      paintCell(g, image, skillRelicCell(kind), 3, -side / 2, -side / 2, side);
+      g.restore();
+    };
+    paintLayer(atlas.actions, frame.action);
+    paintLayer(atlas.impacts, frame.impact);
+    return;
+  }
   if (atlas) {
     const pose = skillRelicPose(kind, elapsedMs);
     if (!pose.visible) return;
