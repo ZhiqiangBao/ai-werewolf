@@ -1,8 +1,33 @@
 import type { GameEvent, Viewer } from './index';
 
-export type SkillEffectKind = 'poison' | 'shot' | 'inspect' | 'guard' | 'wolf' | 'mimic';
+export type SkillEffectKind = 'poison' | 'shot' | 'inspect' | 'guard' | 'wolf' | 'mimic' | 'heal' | 'gift' | 'badge';
 export interface SkillEffect { kind: SkillEffectKind; target: number; sourceSeq: number }
-export const SKILL_EFFECT_DURATION_MS = 1800;
+export const SKILL_EFFECT_DURATION_MS = 1100;
+
+const roleCells = ['unknown', 'villager', 'werewolf', 'seer', 'witch', 'guard', 'hunter', 'idiot', 'wolf_king', 'miracle_merchant', 'mirror_maiden', 'awakened_wolf'];
+const skillCells: Record<SkillEffectKind, number> = { guard: 0, inspect: 1, poison: 2, shot: 3, wolf: 4, mimic: 5, heal: 6, gift: 7, badge: 8 };
+export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(visibleRole));
+export const skillRelicCell = (kind: SkillEffectKind) => skillCells[kind];
+
+/** Position the painted effect in fractions of its own size. The portrait itself stays stationary. */
+export function skillRelicPose(kind: SkillEffectKind, elapsedMs: number) {
+  const t = Math.max(0, Math.min(1, elapsedMs / SKILL_EFFECT_DURATION_MS));
+  const approach = 1 - Math.pow(1 - Math.min(t / 0.45, 1), 3);
+  const settle = Math.max(0, (t - 0.48) / 0.52);
+  const lift = Math.sin(Math.PI * t);
+  const visible = elapsedMs >= 0 && elapsedMs < SKILL_EFFECT_DURATION_MS;
+  switch (kind) {
+    case 'guard': return { visible, dx: 0, dy: .05 * (1 - approach), scale: .74 + .28 * approach - .04 * settle, rotation: -8 * (1 - approach) };
+    case 'inspect': return { visible, dx: -.16 + .22 * approach, dy: -.06 * lift, scale: .9 + .1 * lift, rotation: -17 + 26 * approach };
+    case 'heal': return { visible, dx: 0, dy: -.24 + .24 * approach, scale: .73 + .31 * approach - .09 * settle, rotation: 5 * lift };
+    case 'poison': return { visible, dx: .11 * (1 - approach), dy: -.16 * (1 - approach) + .04 * settle, scale: .8 + .23 * approach, rotation: -23 * (1 - approach) + 5 * settle };
+    case 'shot': return { visible, dx: -.34 * (1 - approach), dy: -.06 * (1 - approach), scale: 1.1 - .16 * settle, rotation: -8 * (1 - approach) };
+    case 'wolf': return { visible, dx: .18 * (1 - approach) - .04 * settle, dy: -.13 * (1 - approach), scale: .8 + .23 * approach, rotation: 12 * (1 - approach) };
+    case 'mimic': return { visible, dx: -.08 * lift, dy: -.04 * lift, scale: .78 + .25 * lift, rotation: -13 + 22 * approach };
+    case 'gift': return { visible, dx: -.19 * (1 - approach), dy: -.11 * lift, scale: .77 + .23 * approach, rotation: -32 * (1 - approach) };
+    case 'badge': return { visible, dx: -.27 * (1 - approach), dy: -.15 * lift, scale: .75 + .25 * approach, rotation: -20 * (1 - approach) };
+  }
+}
 
 /** 仅消费已授权投影中的事件；throughSeq 是当前播放位置，不得传入未来事实。 */
 export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq: number): SkillEffect | null {
@@ -13,6 +38,9 @@ export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq
   let kind: SkillEffectKind | undefined;
   let target: unknown = p.target;
   switch (event.type) {
+    case 'witch.save': kind = 'heal'; break;
+    case 'merchant.gift': kind = 'gift'; break;
+    case 'badge.transfer': kind = 'badge'; target = p.to; break;
     case 'lucky.poison': case 'witch.poison': kind = 'poison'; break;
     case 'wolf_king.shot': case 'hunter.shot': kind = 'shot'; break;
     case 'lucky.inspect': case 'seer.result': case 'mirror.result': kind = 'inspect'; break;

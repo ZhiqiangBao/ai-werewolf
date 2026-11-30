@@ -1,9 +1,51 @@
-import { skillEffectFrame, type SkillEffectKind } from '../../packages/protocol/src/skill-effects';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { roleRelicCell, skillRelicCell, skillRelicPose, skillEffectFrame, type SkillEffectKind } from '../../packages/protocol/src/skill-effects';
 export { skillEffectForEvent, SKILL_EFFECT_DURATION_MS } from '../../packages/protocol/src/skill-effects';
 export type { SkillEffect, SkillEffectKind } from '../../packages/protocol/src/skill-effects';
 
+type Atlas = CanvasImageSource & { width: number; height: number };
+let loaded: Promise<{ roles: Atlas; skills: Atlas }> | undefined;
+export function loadTableRelics() {
+  if (!loaded) {
+    const require = createRequire(import.meta.url);
+    const { loadImage } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
+    const dir = resolve('apps/web/public/art/moon-village');
+    loaded = Promise.all(['role-relics-v1.webp', 'skill-relics-v1.webp'].map(name => loadImage(resolve(dir, name)) as Promise<Atlas>))
+      .then(([roles, skills]) => ({ roles, skills }));
+  }
+  return loaded;
+}
+
+function paintCell(ctx: CanvasRenderingContext2D, atlas: Atlas, cell: number, columns: number, x: number, y: number, size: number) {
+  const w = atlas.width / columns, h = atlas.height / 3;
+  ctx.drawImage(atlas, cell % columns * w, Math.floor(cell / columns) * h, w, h, x, y, size, size);
+}
+export function drawRoleRelic(ctx: CanvasRenderingContext2D, atlas: Atlas, visibleRole: string, x: number, y: number, size: number) {
+  paintCell(ctx, atlas, roleRelicCell(visibleRole), 4, x, y, size);
+}
+
 /** Canvas 的 Path2D 由调用方注入，兼容浏览器和 @napi-rs/canvas。 */
-export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number): void {
+export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: Atlas): void {
+  if (atlas) {
+    const pose = skillRelicPose(kind, elapsedMs);
+    if (!pose.visible) return;
+    g.save();
+    g.translate(x, y);
+    g.scale(size, size);
+    // Keep the artwork outside the central face and above the two pinned identity badges.
+    g.beginPath();
+    g.rect(0, 0, 1, .72);
+    g.rect(.27, .31, .46, .41);
+    g.clip('evenodd');
+    g.translate(.5 + pose.dx, .35 + pose.dy);
+    g.rotate(pose.rotation * Math.PI / 180);
+    g.scale(pose.scale, pose.scale);
+    paintCell(g, atlas, skillRelicCell(kind), 3, -.5, -.39, 1);
+    g.restore();
+    return;
+  }
+  if (kind === 'heal' || kind === 'gift' || kind === 'badge') return;
   g.save();
   g.translate(x, y);
   g.scale(size / 100, size / 100);
