@@ -18,6 +18,13 @@ const cjk = fontSet(['msyh.ttc', 'msyhbd.ttc']);
 for (const file of (cjk.length ? cjk : fontSet(['arial.ttf', 'arialbd.ttf']))) GlobalFonts.registerFromPath(file, 'VideoSans');
 export interface StoryCard { headline: string; detail?: string; focusSeats?: number[] }
 
+/** Resolve only a role visible to this view at this point in the replay. */
+export function portraitVisibleRole(player: Pick<Cast, 'seat' | 'role'>, revealed: ReadonlyMap<number, string>): string | undefined {
+  const castRole = typeof player.role === 'string' && player.role.trim() && player.role !== 'unknown' ? player.role : undefined;
+  const role = castRole ?? revealed.get(player.seat);
+  return typeof role === 'string' && role.trim() && role !== 'unknown' ? role : undefined;
+}
+
 /** Only show a safe model label from this edition's authorized cast projection. */
 export function portraitModelLabel(script: Pick<Script, 'perspective' | 'publicModelLabels'>, player: Pick<Cast, 'modelLabel'>) {
   return script.perspective === 'god' || script.publicModelLabels === true ? formatModelShortName(player.modelLabel) : null;
@@ -159,10 +166,12 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
     const state = replay(script, clip.data.replayThrough ?? clip.sourceSeq);
     badge(String(clip.seat), 270, 1008, 72, 46, true);
     g.font = 'bold 36px VideoSans';
-    const visibleRole = player.role === 'unknown' ? state.revealed.get(player.seat) : player.role;
-    const roleName = visibleRole ? videoRole(locale, visibleRole, player.roleName) : t('身份未知');
-    const roleWidth = Math.max(112, Math.min(230, Math.ceil(g.measureText(roleName).width) + 32));
-    badge(roleName, 810 - roleWidth, 1008, roleWidth, 36);
+    const visibleRole = portraitVisibleRole(player, state.revealed);
+    if (visibleRole) {
+      const roleName = videoRole(locale, visibleRole, player.roleName);
+      const roleWidth = Math.max(112, Math.min(230, Math.ceil(g.measureText(roleName).width) + 32));
+      badge(roleName, 810 - roleWidth, 1008, roleWidth, 36);
+    }
     g.font = '30px VideoSans'; g.lineWidth = 5; g.strokeStyle = '#111927'; g.fillStyle = '#e7ebe5';
     g.strokeText(player.name, 540, 1225, 600); g.fillText(player.name, 540, 1225, 600);
     if (state.sheriff === player.seat) {
@@ -190,8 +199,9 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       if (!state.alive.has(player.seat)) { g.fillStyle = 'rgba(15,18,25,.72)'; g.fillRect(x - 66, y - 66, 132, 132); }
       g.restore();
       g.beginPath(); g.arc(x, y, 66, 0, Math.PI * 2); g.lineWidth = 5; g.strokeStyle = state.alive.has(player.seat) ? '#e3d2a3' : '#9c9c9c'; g.stroke();
-      if (story?.focusSeats?.includes(player.seat) || state.revealed.has(player.seat)) {
-        g.save(); const role = player.role === 'unknown' ? state.revealed.get(player.seat) ?? player.role : player.role; const roleName = role === 'unknown' ? t('身份未知') : videoRole(locale, role, player.roleName); g.font = 'bold 42px VideoSans'; const width = Math.max(110, g.measureText(roleName).width + 26);
+      const role = portraitVisibleRole(player, state.revealed);
+      if (role && (story?.focusSeats?.includes(player.seat) || state.revealed.has(player.seat))) {
+        g.save(); const roleName = videoRole(locale, role, player.roleName); g.font = 'bold 42px VideoSans'; const width = Math.max(110, g.measureText(roleName).width + 26);
         g.translate(x - width / 4, y - 102); g.scale(.5, .5); badge(roleName, 0, 0, width, 42); g.restore();
       }
       if (!state.alive.has(player.seat)) at(t('出局'), x, y + 12, 32, 110);
@@ -217,7 +227,7 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       const rows = recordedVote.rows.slice(0, 9), spacing = Math.min(65, 290 / Math.max(rows.length, 1));
       rows.forEach((row: any, i: number) => {
         const player = script.cast.find(c => c.seat === row.target), y = 765 + i * spacing;
-        at(`${row.target} · ${player?.name ?? t('身份未知')}   ${t('{0} 票', row.weight)}`, 540, y, Math.min(31, spacing * .55), 460);
+        at(`${row.target}${player?.name ? ` · ${player.name}` : ''}   ${t('{0} 票', row.weight)}`, 540, y, Math.min(31, spacing * .55), 460);
         at(`${t('投票者')}：${(row.voters ?? []).join(', ') || '—'}`, 540, y + spacing * .38, Math.min(22, spacing * .36), 450);
       });
     } else {
@@ -314,12 +324,14 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
     const drawFocal = (seat: number, x: number, y: number, size: number, label?: string) => {
       const player = script.cast.find(p => p.seat === seat); if (!player) throw Error('Missing focal seat');
       portrait(seat, x, y, size, true);
-      const role = player.role === 'unknown' ? state.revealed.get(seat) : player.role;
+      const role = portraitVisibleRole(player, state.revealed);
       const badgeY = y + size * .8, badgeH = Math.max(44, size * .105), numberW = Math.max(58, size * .14), roleW = Math.max(150, size * .38);
       warBackdrop(g, x + size * .1, badgeY, numberW, badgeH, '#dfc080'); warText(g, String(seat), x + size * .1 + numberW / 2, badgeY + badgeH / 2, 28, numberW - 8, '#33291c');
-      const roleX = x + size * .9 - roleW; warBackdrop(g, roleX, badgeY, roleW, badgeH, '#dfc080');
-      drawRoleRelic(g as unknown as CanvasRenderingContext2D, relics.roles, role ?? 'unknown', roleX + 3, badgeY + 3, badgeH - 6);
-      warText(g, role ? videoRole(locale, role, player.roleName) : t('身份未知'), roleX + (roleW + badgeH) / 2, badgeY + badgeH / 2, 24, roleW - badgeH - 8, '#33291c');
+      if (role) {
+        const roleX = x + size * .9 - roleW; warBackdrop(g, roleX, badgeY, roleW, badgeH, '#dfc080');
+        drawRoleRelic(g as unknown as CanvasRenderingContext2D, relics.roles, role, roleX + 3, badgeY + 3, badgeH - 6);
+        warText(g, videoRole(locale, role, player.roleName), roleX + (roleW + badgeH) / 2, badgeY + badgeH / 2, 24, roleW - badgeH - 8, '#33291c');
+      }
       const model = portraitModelLabel(script, player);
       warText(g, player.name, x + size / 2, y + size + 35, label ? 36 : 52, size * .86);
       if (model) warText(g, model, x + size / 2, y + size + 70, 23, size * .8, '#d8eee4');

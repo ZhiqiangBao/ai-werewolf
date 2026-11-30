@@ -28,7 +28,7 @@ import { sceneTransition, sceneFadeFilters, transitionDescription } from './tran
 const require = createRequire(import.meta.url);
 const { createCanvas, loadImage } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
-const version = 'edited-video-v9-war-report';
+const version = 'edited-video-v10-war-report';
 type Cue = { text: string; start: number; end: number };
 type SourceItem = { kind: 'source'; id: string; sourceClipId: string; wordStart: number; wordEnd: number; quote: string; audioSha256: string; timingSha256?: string; storyCard?: StoryCard };
 type NarrationItem = { kind: 'narration'; id: string; text: string; afterSourceSeq: number; storyCard?: StoryCard };
