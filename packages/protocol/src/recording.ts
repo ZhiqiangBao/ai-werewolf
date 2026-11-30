@@ -160,8 +160,8 @@ export function buildVideoScript(p: GodProjection, room: RoomBrief, options?: { 
     ruleCard: p.ruleCard,
     cast: p.god.roles.map((r) => {
       const seatBrief = room.seats.find((s) => s.seat === r.seat);
-      const modelLabel = version === 2 && seatBrief
-        ? authorizedSeatModelLabel({ controller: seatBrief.controller, adapter: seatBrief.model === null ? 'mock' : undefined, model: seatBrief.model, modelLabel: seatBrief.modelLabel }, true)
+      const modelLabel = version === 2 && seatBrief?.modelLabel
+        ? authorizedSeatModelLabel({ controller: seatBrief.controller, modelLabel: seatBrief.modelLabel }, true)
         : null;
       return {
         seat: r.seat,

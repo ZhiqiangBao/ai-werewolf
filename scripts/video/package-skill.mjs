@@ -13,7 +13,7 @@ await mkdir(new URL('assets/art/moon-village/', skill), { recursive: true });
 files.push('character-voices.ts', 'character-delivery.ts', 'avatar-theme.ts', 'english-captions.ts', 'edited-video.ts', 'compile-edit.ts', 'synthesize-narration.ts', 'transitions.ts', 'tts-config.ts', 'voice-enroll.ts', 'generate-voice-references.ts');
 const speechSources = new Map([['audio.ts', 'audio.ts'], ['audio-cache.ts', 'audio-cache.ts'], ['qwen.ts', 'qwen.ts'], ['tts-types.ts', 'types.ts'], ['project-models.ts', '../project-models.ts']]);
 files.push('video-chapters.ts', 'render-wave.ts', 'video-perspective.ts', 'master-audio.ts', 'production-settings.ts', 'production.ts', 'publication-materials.ts', 'deliver-edition.ts');
-files.push('captions.ts', 'fonts.ts', 'mentions.ts', 'vote-display.ts', 'model-labels.ts');
+files.push('captions.ts', 'fonts.ts', 'mentions.ts', 'vote-display.ts', 'model-labels.ts', 'printed-caption-words.ts');
 for (const name of files) {
   const speech = speechSources.get(name), destination = new URL(`assets/pipeline/${name}`, skill);
   if (name === 'death-glyphs.ts') { await copyFile(new URL('packages/protocol/src/death-glyphs.ts', root), destination); continue; }

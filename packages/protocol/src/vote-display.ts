@@ -1,6 +1,6 @@
 export interface NormalizedVoter {
   seat: number;
-  weight: number;
+  weight: number | null;
   isSheriff: boolean;
   nonDefaultWeight: boolean;
 }
@@ -71,13 +71,13 @@ export function normalizeVoteResult(payload: Record<string, unknown> | undefined
         : [];
       const rowWeight = isFiniteNonNeg(rec.weight) ? rec.weight : voterNums.length;
       const voters: NormalizedVoter[] = voterNums.map((seat) => {
-        const w = ballotWeightByVoter.get(seat) ?? (voterNums.length === 1 && isFiniteNonNeg(rec.weight) ? rec.weight : 1);
+        const w = ballotWeightByVoter.get(seat) ?? (voterNums.length === 1 && isFiniteNonNeg(rec.weight) ? rec.weight : null);
         const isSheriff = sheriff !== null && sheriff === seat;
         return {
           seat,
           weight: w,
           isSheriff,
-          nonDefaultWeight: Math.abs(w - 1) > 1e-6,
+          nonDefaultWeight: w !== null && Math.abs(w - 1) > 1e-6,
         };
       });
       parsedRows.push({ target: rec.target, weight: rowWeight, voters });

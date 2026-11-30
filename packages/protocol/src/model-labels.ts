@@ -18,6 +18,16 @@ export interface ModelRosterSummary {
 }
 
 const ROUTE_PREFIXES = /^(?:openai|anthropic|dashscope|openrouter|deepseek|google|qwen|volcengine|moonshot|minimax|zhipu|bailian|bedrock|azure|vertex)\//i;
+// Only explicitly reviewed identifiers can be published. A provider prefix alone
+// does not establish that an arbitrary deployment alias is a public model name.
+const PUBLIC_MODELS = new Set([
+  'gpt-6', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'claude-opus-4-6',
+  'deepseek-r1', 'deepseek-v4', 'deepseek-v4-flash', 'deepseek-v4-flash-0731', 'deepseek-v4-flash-vision-exp',
+  'deepseek-v4-pro', 'deepseek-v4-pro-0813', 'deepseek-v4.1-flash-1017',
+  'glm-5', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-5.3-flash', 'kimi-k2', 'kimi-k3',
+  'mimo-v2', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'mimo-v2.6-pro-ultraspeed',
+  'qwen3', 'qwen3.7-plus', 'qwen3.8-flash', 'qwen3.8-max', 'qwen3.8-max-preview', 'qwen4', 'qwen4-max-preview',
+]);
 const FORBIDDEN_PATTERNS = [
   /:\/\//i,
   /\s/,
@@ -41,14 +51,8 @@ export function formatModelShortName(rawModel: string | null | undefined): strin
   }
   value = value.replace(ROUTE_PREFIXES, '').trim();
   if (!value || value.includes('/')) return null;
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value)) return null;
-  if (value.length > 20) {
-    value = value.replace(/-(?:20\d{6}|\d{4})$/, '');
-  }
-  if (value.length > 20) {
-    value = `${value.slice(0, 19)}…`;
-  }
-  return value;
+  const canonical = value.toLowerCase();
+  return PUBLIC_MODELS.has(canonical) ? canonical : null;
 }
 
 /**

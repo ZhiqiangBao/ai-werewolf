@@ -12,14 +12,15 @@ const END = '<!-- werewolf-publication-details:end -->';
 const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 
 /** Select public labels explicitly; never copy whole seat configuration objects. */
-export function publicationMetadata(room: PublicationRoom, script: Pick<Script, 'roomId' | 'cast' | 'ruleCard'>) {
+export function publicationMetadata(room: PublicationRoom, script: Pick<Script, 'roomId' | 'cast' | 'ruleCard'> & Partial<Pick<Script, 'perspective' | 'version' | 'publicModelLabels'>>) {
   if (!script.ruleCard?.trim()) throw Error('Missing recorded rule card; export this match before creating publication details');
   let fromRoomConfigOnly = false;
+  const godView = script.perspective === 'god';
   const seats = script.cast.map((c) => {
-    const config = room.seats?.find((s) => s.seat === c.seat);
+    const config = godView ? room.seats?.find((s) => s.seat === c.seat) : undefined;
     const controller = c.controller ?? config?.controller ?? 'unknown';
-    const castLabel = c.modelLabel ? authorizedSeatModelLabel({ controller, modelLabel: c.modelLabel }, true) : null;
-    const configLabel = !castLabel && config
+    const castLabel = (godView || script.publicModelLabels === true) && c.modelLabel ? authorizedSeatModelLabel({ controller, modelLabel: c.modelLabel }, true) : null;
+    const configLabel = godView && !castLabel && config
       ? authorizedSeatModelLabel({ controller, adapter: config.adapter, model: config.model }, true)
       : null;
     if (configLabel) fromRoomConfigOnly = true;
@@ -38,8 +39,8 @@ export function withPublicationDetails(copy: string, metadata: ReturnType<typeof
   const roster = summarizeModelRoster(metadata.seats.map((s) => ({ controller: s.controller, modelLabel: s.model })));
   if (shared && (roster.kind !== 'same-model' || !roster.sharedModel)) throw Error('Shared model publication requires all seats to be AI with the same recorded model');
   const rows = metadata.seats.map((s) => english
-    ? `| ${s.seat} | ${cell(s.name)} | ${s.controller === 'human' ? 'Human' : s.model ? cell(s.model) : 'AI (model unknown)'} |`
-    : `| ${s.seat}号 | ${cell(s.name)} | ${s.controller === 'human' ? '真人' : s.model ? cell(s.model) : 'AI（模型未记录）'} |`);
+    ? `| ${s.seat} | ${cell(s.name)} | ${s.controller === 'human' ? 'Human' : s.model ? cell(s.model) : s.controller === 'ai' ? 'AI (model unknown)' : 'Unknown'} |`
+    : `| ${s.seat}号 | ${cell(s.name)} | ${s.controller === 'human' ? '真人' : s.model ? cell(s.model) : s.controller === 'ai' ? 'AI（模型未记录）' : '未记录'} |`);
   const sourceNoteEn = metadata.fromRoomConfigOnly
     ? 'Model short names reflect the saved room configuration for this match; human seats do not show unused model settings.'
     : 'Model short names reflect the authorized match roster; human seats do not show unused model settings.';
@@ -59,7 +60,7 @@ export function withPublicationDetails(copy: string, metadata: ReturnType<typeof
   return copy.slice(0, copy.indexOf(START)) + details + copy.slice(copy.indexOf(END) + END.length);
 }
 
-export async function syncPublishCopy(directory: string, room: PublicationRoom, script: Pick<Script, 'roomId' | 'cast' | 'ruleCard'>, required = false) {
+export async function syncPublishCopy(directory: string, room: PublicationRoom, script: Pick<Script, 'roomId' | 'cast' | 'ruleCard'> & Partial<Pick<Script, 'perspective' | 'version' | 'publicModelLabels'>>, required = false) {
   const file = join(directory, 'output/publish-copy.md');
   if (!existsSync(file)) { if (required) throw Error('Write the final title and introduction to output/publish-copy.md first'); return false; }
   const metadata = publicationMetadata(room, script), original = await readFile(file, 'utf8');

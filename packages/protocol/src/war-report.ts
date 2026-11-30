@@ -136,6 +136,10 @@ export function deriveWarReportAndResources(
   const quotes: AttributedQuote[] = [];
 
   for (const e of events) {
+    // Defense in depth: caller projections normally filter first, but never
+    // derive visible facts from an event addressed to another seat.
+    if (!isGod && e.audience !== 'public' &&
+        (options.perspective !== 'player' || options.playerSeat === undefined || !Array.isArray(e.audience) || !e.audience.includes(options.playerSeat))) continue;
     const p = e.data ?? {};
     const triggerRole = triggerRoleForEvent(e.type, p);
     if (triggerRole && !firstRoleTriggers.has(triggerRole)) {

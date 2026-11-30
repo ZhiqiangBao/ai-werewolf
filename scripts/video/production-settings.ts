@@ -27,7 +27,7 @@ export async function visualFingerprints(layout: VideoLayout, locale: string) {
     return hash.digest('hex');
   };
   const fonts = [locale, ...['zh-CN', 'en', 'ja'].map(fontFingerprint)].join(':');
-  const timeline = await hashFiles(['./timeline.ts', './captions.ts', './english-captions.ts', './geometry.ts', './fonts.ts', './mentions.ts', '../../packages/protocol/src/mentions.ts']);
+  const timeline = await hashFiles(['./timeline.ts', './captions.ts', './printed-caption-words.ts', './english-captions.ts', './geometry.ts', './fonts.ts', './mentions.ts', '../../packages/protocol/src/mentions.ts']);
   const render = await hashFiles(['./scene.ts', './render.ts', './vertical-scene.ts', './vertical-highlight.ts', './edited-video.ts', './video-effect.ts', './skill-effects.ts', './skill-effects-core.ts', './palette.ts', './transitions.ts', './replay.ts', './rule-strip.ts', './rule-cards.ts', './speaker.ts', './video-locale.ts', './video-perspective.ts', './render-wave.ts', './avatar-theme.ts', './death-glyphs.ts', './video-chapters.ts', './mentions.ts', './vote-display.ts', './model-labels.ts', '../../packages/protocol/src/skill-effects.ts', '../../packages/protocol/src/mentions.ts', '../../packages/protocol/src/vote-display.ts', '../../packages/protocol/src/model-labels.ts', '../../packages/protocol/src/death-glyphs.ts', '../../packages/protocol/src/video-chapters.ts', '../../packages/protocol/src/locale.ts']);
   return { layout, fonts, timeline, render, captionRevision, stillSceneRevision };
 }

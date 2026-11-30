@@ -38,8 +38,8 @@ test('publication language and explicit shared model survive repeated sync', asy
   const dir = await mkdtemp(join(tmpdir(), 'video-copy-'));
   try {
     const cast = [1, 2].map((seat) => ({ seat, name: `Name ${seat}`, role: '', roleName: '', factionName: '', voiceKey: `seat-${seat}` }));
-    const script = { roomId: 'test', cast, ruleCard: '原始规则\nsecond line' };
-    const room = { seats: cast.map(({ seat }) => ({ seat, controller: 'ai', model: 'same-model' })) };
+    const script = { roomId: 'test', perspective: 'god', version: 1, cast, ruleCard: '原始规则\nsecond line' };
+    const room = { seats: cast.map(({ seat }) => ({ seat, controller: 'ai', model: 'gpt-6.2-sol' })) };
     const metadata = publicationMetadata(room, script);
     const english = withPublicationDetails('# Title\nA\n\n# Description\nB', metadata);
     assert.match(english, /\| Seat \| Name \| Model \/ human \|/); assert.match(english, /原始规则/);
@@ -48,8 +48,8 @@ test('publication language and explicit shared model survive repeated sync', asy
     await writeFile(file, '# Title\nA\n\n# Description\nB\n\n<!-- werewolf-publication-models:shared -->\n');
     await syncPublishCopy(dir, room, script); const first = await readFile(file, 'utf8');
     await syncPublishCopy(dir, room, script); assert.equal(await readFile(file, 'utf8'), first);
-    assert.match(first, /All 2 AI seats use same-model with independent conversations/); assert.doesNotMatch(first, /Name 1|\| Seat/);
-    for (const bad of [{ seats: [{ seat: 1, controller: 'human', model: 'same-model' }, room.seats[1]] }, { seats: [room.seats[0], { seat: 2, controller: 'ai', model: 'other' }] }, { seats: [room.seats[0]] }]) {
+    assert.match(first, /All 2 AI seats use gpt-6.2-sol with independent conversations/); assert.doesNotMatch(first, /Name 1|\| Seat/);
+    for (const bad of [{ seats: [{ seat: 1, controller: 'human', model: 'gpt-6.2-sol' }, room.seats[1]] }, { seats: [room.seats[0], { seat: 2, controller: 'ai', model: 'gpt-6.2-astra' }] }, { seats: [room.seats[0]] }]) {
       await assert.rejects(syncPublishCopy(dir, bad, script), /Shared model/);
       assert.equal(await readFile(file, 'utf8'), first);
     }
