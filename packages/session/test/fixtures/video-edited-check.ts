@@ -73,5 +73,16 @@ test('renders both formats from checked source and a different-model narrator, a
     await save({ ...selection, review: { changed: true } }); await assert.rejects(makeEditedVideo(src, selectionFile, manifestFile, output, 'vertical', 'cpu'), /different inputs/);
     await save(selection); const horizontal = join(root, 'horizontal'); await makeEditedVideo(src, selectionFile, manifestFile, horizontal, 'horizontal', 'cpu');
     const horizontalVerify = JSON.parse(await readFile(join(horizontal, 'output', 'verification.json'), 'utf8')); for (const stem of ['000', '001']) assertNoFadeAtStart(join(horizontal, 'segments', `${stem}.png`), join(horizontal, 'segments', `${stem}.mp4`)); assert.equal(horizontalVerify.frames, 50); assert.equal(horizontalVerify.width, 1920); assert.equal(horizontalVerify.height, 1080);
+    const savedLayout = process.env.VIDEO_LAYOUT;
+    try {
+      process.env.VIDEO_LAYOUT = 'war-report';
+      for (const format of ['vertical', 'horizontal'] as const) {
+        const warOutput = join(root, `war-${format}`);
+        await makeEditedVideo(src, selectionFile, manifestFile, warOutput, format, 'cpu');
+        assert.deepEqual(await readFile(join(warOutput, 'master.wav')), master, 'Changing layout must preserve the same PCM');
+        assert.match(await readFile(join(warOutput, 'segments', '000.ass'), 'utf8'), /Hello/);
+        assertNoFadeAtStart(join(warOutput, 'segments', '001.png'), join(warOutput, 'segments', '001.mp4'));
+      }
+    } finally { if (savedLayout === undefined) delete process.env.VIDEO_LAYOUT; else process.env.VIDEO_LAYOUT = savedLayout; }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

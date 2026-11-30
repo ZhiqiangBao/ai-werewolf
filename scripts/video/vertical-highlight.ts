@@ -1,4 +1,4 @@
-import { readProjectEncodingEnvironment, stillSceneRevision } from './production-settings';
+import { readProjectEncodingEnvironment, stillSceneRevision, captionRevision, resolveVideoLayout } from './production-settings';
 import { renderWave, stillSceneArgs } from './render-wave';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -12,11 +12,14 @@ import { assertPlayerSources, fileDigest } from './integrity';
 import { readPcm, wavHeader } from './audio';
 import { inspectAudio } from './audio-inspection';
 import { effectiveAudioAlignment } from './audio-alignment';
-import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument } from './timeline';
-import { isPlayerSpeech, avatarWaveFrame, verticalScene, type StoryCard } from './vertical-scene';
+import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument, seatMentionCues } from './timeline';
+import { isPlayerSpeech, avatarWaveFrame, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingCli } from './encoding';
+import { clipSkillEffect, videoEffectVersion } from './video-effect';
+import { SKILL_EFFECT_DURATION_MS } from '../../packages/protocol/src/skill-effects';
 import { sceneTransition, sceneFadeFilters, transitionDescription } from './transitions';
 import { verticalVideoTitle } from './video-perspective';
+import { formatAssDocument } from './captions';
 import { videoAudioLanguage, videoLocale } from './video-locale';
 
 const hash = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -49,8 +52,9 @@ async function renderBatch(count: number, jobs: number, task: (i: number) => Pro
   for (const result of results) if (result.status === 'rejected') throw result.reason;
 }
 
-export async function makeVertical(sourcePath: string, selectionPath: string | undefined, outputPath: string, encoder: 'cpu' | 'gpu', options?: { fullPlayer?: boolean; full?: boolean; sample?: boolean }) {
+export async function makeVertical(sourcePath: string, selectionPath: string | undefined, outputPath: string, encoder: 'cpu' | 'gpu', options?: { fullPlayer?: boolean; full?: boolean; sample?: boolean; layout?: 'legacy' | 'war-report' }) {
   const started = performance.now();
+  const layout = resolveVideoLayout(options?.layout);
   const sourceDir = resolve(sourcePath), output = resolve(outputPath);
   assert(!within(sourceDir, output) && !within(output, sourceDir), 'Output must be separate from source project');
   assert(encoder === 'cpu' || encoder === 'gpu', 'Expected cpu or gpu encoder');
@@ -92,6 +96,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     for (let i = 0; i < clips.length; i++) { const { audioFile: _a, ...a } = clips[i], { audioFile: _b, ...b } = expected[i]; assert.deepEqual(a, b, 'Clip manifest differs from script'); }
   }
   assert.deepEqual(script.events, source.events, 'Script changes source facts');
+  assert.deepEqual(script.cast, source.cast, 'Script cast differs from authorized source');
   if (full) {
     assert.deepEqual(script.cast, source.cast, 'Full video cast differs from authorized source');
     for (const entry of source.chapters.flatMap(chapter => chapter.entries).filter(entry => entry.seat !== undefined)) {
@@ -119,7 +124,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     assert([...used].every(id => clips.some(clip => clip.id === id)), 'Selection refers to an unknown source clip');
     masterClips = await assertPlayerRawAudio(source, voices, clips.filter(clip => used.has(clip.id)).map(clip => ({ ...clip, audioFile: join(sourceDir, 'audio', `${clip.id}.wav`) })), sourceDir);
   }
-  const chosen: { clip: Clip; pcm: Int16Array; frames: number; captions: {text: string; start: number; end: number}[]; item: Item; alignment: unknown; cut: { wordStart: number; wordEnd: number; firstBeginMs: number; lastEndMs: number; sampleStart: number; sampleEnd: number } | undefined }[] = [];
+  const chosen: { clip: Clip; pcm: Int16Array; frames: number; captions: {text: string; start: number; end: number}[]; item: Item; alignment: unknown; mentions: ReturnType<typeof seatMentionCues>; cut: { wordStart: number; wordEnd: number; firstBeginMs: number; lastEndMs: number; sampleStart: number; sampleEnd: number } | undefined }[] = [];
   let previous = -1, totalFrames = 0;
   for (const item of selection.clips) {
     assert(Object.keys(item).every(key => ['id', 'quote', 'factReview', 'audioReview', 'excerptNote', 'audioSha256', 'wordStart', 'wordEnd', 'story'].includes(key)), 'Only whole clips or word ranges are supported; unknown selection fields are forbidden');
@@ -152,7 +157,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     const mapped = sourceCaptionWords(choice.meta, source.locale ?? 'zh-CN');
     const hasRange = item.wordStart !== undefined || item.wordEnd !== undefined;
     let cut: { wordStart: number; wordEnd: number; firstBeginMs: number; lastEndMs: number; sampleStart: number; sampleEnd: number } | undefined;
-    let selectedPcm = samples, selectedCaptions = captions;
+    let selectedPcm = samples, selectedCaptions = captions, selectedWords = mapped;
     if (hasRange) {
       const { wordStart, wordEnd } = item;
       assert(Number.isInteger(wordStart) && Number.isInteger(wordEnd) && wordStart! >= 0 && wordEnd! > wordStart! && wordEnd! <= mapped.length, 'Invalid word range');
@@ -168,7 +173,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
       cut = { wordStart: wordStart!, wordEnd: wordEnd!, firstBeginMs: first.begin_time, lastEndMs: last.end_time, sampleStart, sampleEnd };
       selectedPcm = samples.slice(sampleStart, sampleEnd);
       const offsetMs = sampleStart / sampleRate * 1000;
-      const selectedWords = mapped.slice(wordStart, wordEnd).map((word, i, all) => ({ ...word,
+      selectedWords = mapped.slice(wordStart, wordEnd).map((word, i, all) => ({ ...word,
         text: (i === 0 ? word.text.trimStart() : word.text).replace(i === all.length - 1 ? /\s+$/u : /$^/u, ''),
         begin_time: Math.max(0, word.begin_time - offsetMs), end_time: Math.min(selectedPcm.length / sampleRate * 1000, word.end_time - offsetMs) }));
       const selectedMeta = { ...choice.meta, text: quoted, sentences: [{ index: 0, text: quoted, words: selectedWords }] };
@@ -176,13 +181,13 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
       assert.equal(captionContent(selectedCaptions.map(c => c.text).join('')), captionContent(quoted), 'Range caption text mismatch');
     } else assert.equal(item.quote, clip.spokenText, 'Quote differs from full clip');
     const frames = Math.ceil((selectedPcm.length / sampleRate + .2) * 30); totalFrames += frames;
-    chosen.push({ clip, pcm: selectedPcm, frames, captions: selectedCaptions, item, alignment: choice.summary ?? { method: 'provider' }, cut });
+    chosen.push({ clip, pcm: selectedPcm, frames, captions: selectedCaptions, item, mentions: layout === 'war-report' ? seatMentionCues(selectedWords, script.cast.map(p => p.seat), clip.seat) : [], alignment: choice.summary ?? { method: 'provider' }, cut });
   }
   if (source.perspective === 'god' && !full && !sample) assert(totalFrames / 30 <= 120, 'Selection exceeds 120 seconds');
   const encoding = encodingSettings({ ...await readProjectEncodingEnvironment(sourceDir), VIDEO_ENCODER: encoder === 'gpu' ? 'h264_nvenc' : 'libx264', VIDEO_REQUIRE_GPU: encoder === 'gpu' ? '1' : '0' });
   const scenes = chosen.map(c => ({ ...c.clip, frames: c.frames }));
   // A bound identity allows only the same inputs and settings to reuse this directory.
-  const identity = hash(JSON.stringify({ version: 'vertical-view-v5', stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
+  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'vertical-view-v5' : 'vertical-view-v9-war-report', ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion } : {}), stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
   if (!full && !sample) { await mkdir(output, { recursive: false }); }
   else {
     await mkdir(output, { recursive: true });
@@ -193,6 +198,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
   await writeFile(join(output, 'encoding-settings.json'), JSON.stringify(encoding, null, 2));
   const starts: number[] = []; let frameCursor = 0;
   for (const c of chosen) { starts.push(frameCursor); frameCursor += c.frames; }
+  const effectClips = scenes.map((scene, i) => ({ ...scene, startFrame: starts[i] }));
   const cueParts: {text: string; start: number; end: number}[][] = Array(chosen.length), map: any[] = Array(chosen.length);
   const codec = videoEncodingArgs(encoding);
   const jobs = Math.max(1, Math.min(4, Math.trunc(Number(process.env.VIDEO_JOBS) || 2)));
@@ -200,27 +206,31 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
   const renderOne = async (i: number) => {
     const c = chosen[i], start = starts[i], stem = String(i).padStart(3, '0');
     const segmentStarted = performance.now();
-    const image = await verticalScene(c.clip, selection.theme, script, c.item.story); await writeFile(join(output, `${stem}.png`), image);
-    const subtitles = ass(c.captions), transition = sceneTransition(scenes[i], scenes[i - 1], scenes[i + 1]);
+    const timed = { ...c.clip, frames: c.frames, startFrame: start, audioDuration: c.pcm.length / 24000, audioMeta: {} as any, captions: c.captions, envelope: [] };
+    const effect = layout === 'war-report' ? clipSkillEffect(script, timed, effectClips) : null;
+    const image = await verticalScene(c.clip, selection.theme, script, c.item.story, layout, effect?.target); await writeFile(join(output, `${stem}.png`), image);
+    const subtitles = layout === 'war-report' ? formatAssDocument(c.captions, { format: 'vertical', layout, locale: source.locale, validSeats: script.cast.map(p => p.seat) }) : ass(c.captions), transition = sceneTransition(scenes[i], scenes[i - 1], scenes[i + 1], layout);
     await writeFile(join(output, `${stem}.ass`), subtitles);
     cueParts[i] = c.captions.map(x => ({ ...x, start: x.start + start / 30, end: x.end + start / 30 }));
     map[i] = { ...c.item, startFrame: start, frames: c.frames, sampleCount: c.pcm.length, alignment: c.alignment, ...(c.cut ? { cut: c.cut } : {}) };
     const segment = join(output, `${stem}.mp4`), marker = `${segment}.json`;
-    const segmentKey = createHash('sha256').update(image).update(subtitles).update(identity).update(JSON.stringify({ frames: c.frames, transition })).digest('hex');
+    const layers: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; ranges?: { start: number; end: number }[] }[] = layout === 'war-report' ? await writeVerticalMentionLayers(c.clip, selection.theme, script, c.item.story, c.mentions, output, stem) : [];
+    if (effect) { await writePortraitSkillFrames(join(output, `effect-${stem}`), effect.kind, c.frames); layers.push({ path: `effect-${stem}/%03d.png`, sequence: true, x: 290, y: 475, size: 500, start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
+    const segmentKey = createHash('sha256').update(image).update(subtitles).update(identity).update(JSON.stringify({ frames: c.frames, transition, ...(layout === 'war-report' ? { mentions: c.mentions } : {}) })).digest('hex');
     let cached = false;
     if (full || sample) try { const saved = JSON.parse(await readFile(marker, 'utf8')); cached = saved.key === segmentKey && saved.sha256 === await fileDigest(segment); } catch { /* Missing or incomplete segment. */ }
     if (!cached) {
       const speaking = isPlayerSpeech(c.clip), pipeWave = speaking && (full || sample);
       if (speaking && !pipeWave) {
         await mkdir(join(output, 'rings', stem), { recursive: true });
-        for (let frame = 0; frame < c.frames; frame++) await writeFile(join(output, 'rings', stem, `${String(frame).padStart(6, '0')}.png`), avatarWaveFrame(c.pcm, frame));
+        for (let frame = 0; frame < c.frames; frame++) await writeFile(join(output, 'rings', stem, `${String(frame).padStart(6, '0')}.png`), avatarWaveFrame(c.pcm, frame, layout));
       }
       const filters = [`ass=${stem}.ass`, ...sceneFadeFilters(transition, c.frames)].join(',');
-      const visual = stillSceneArgs(`${stem}.png`, filters, pipeWave ? 'raw' : speaking ? { pngSequence: `rings/${stem}/%06d.png` } : undefined);
+      const visual = stillSceneArgs(`${stem}.png`, filters, pipeWave ? 'raw' : speaking ? { pngSequence: `rings/${stem}/%06d.png` } : undefined, layers, layout);
       const partial = `${stem}.partial.mp4`;
       const args = ['-hide_banner','-loglevel','error','-y',...visual,'-frames:v',String(c.frames),...codec,'-r','30',partial];
       try {
-        if (pipeWave) await renderWave(args, output, c.pcm, c.frames);
+        if (pipeWave) await renderWave(args, output, c.pcm, c.frames, layout);
         else await run(process.env.FFMPEG_PATH || 'ffmpeg', args, output);
         await rename(join(output, partial), segment);
       } finally { await rm(join(output, partial), { force: true }); }
@@ -261,7 +271,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     bytes: (await stat(join(output, finalVideo))).size, theme: selection.theme,
     excerpts: chosen.map(({ item, cut }) => ({ id: item.id, excerptNote: item.excerptNote, ...(cut ? { cut } : {}) })),
     frames: totalFrames, sampleCount: samples, encoder: encoder === 'gpu' ? 'h264_nvenc' : 'libx264',
-    encoding, subjectiveListening: 'not-checked', transition: transitionDescription,
+    encoding, subjectiveListening: 'not-checked', transition: layout === 'war-report' ? 'hard cuts at every scene and chapter boundary' : transitionDescription,
     speechWaves: 'player speech only; selected PCM RMS and spectral bands drive a locally undulating continuous outer contour; silence suppressed',
     videoDuration: video.duration, audioDuration: audio.duration,
     videoSha256: await fileDigest(join(output, finalVideo)),
@@ -273,10 +283,12 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/vertical-highlight.ts')) {
   const opt = (name: string) => process.argv.find(x => x.startsWith(`--${name}=`))?.slice(name.length + 3);
   applyEncodingCli(process.argv.slice(2));
   const source = opt('source-project'), selection = opt('selection'), output = opt('output-dir'), encoder = opt('encoder');
+  const layout = opt('layout');
+  assert(layout === undefined || layout === 'legacy' || layout === 'war-report', 'Invalid layout');
   const locale = opt('video-locale');
   if (locale) { videoLocale(undefined, locale); process.env.VIDEO_LOCALE = locale; }
   const fullPlayer = process.argv.includes('--full-player'), full = process.argv.includes('--full'), sample = process.argv.includes('--sample');
   assert(Number(full) + Number(fullPlayer) + Number(sample) <= 1, 'Choose one mode');
   assert(source && (fullPlayer || full || sample ? !selection : !!selection) && output && (encoder === 'cpu' || encoder === 'gpu'), 'Required: --source-project=PATH (--selection=PATH | --full | --full-player | --sample) --output-dir=NEW_PATH --encoder=cpu|gpu');
-  await makeVertical(source, selection, output, encoder, { fullPlayer, full, sample });
+  await makeVertical(source, selection, output, encoder, { fullPlayer, full, sample, layout });
 }

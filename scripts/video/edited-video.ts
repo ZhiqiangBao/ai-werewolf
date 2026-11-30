@@ -1,5 +1,5 @@
 import { renderWave, stillSceneArgs } from './render-wave';
-import { readProjectEncodingEnvironment, stillSceneRevision } from './production-settings';
+import { readProjectEncodingEnvironment, stillSceneRevision, captionRevision, resolveVideoLayout } from './production-settings';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -12,20 +12,23 @@ import { assertPlayerSources, fileDigest } from './integrity';
 import { readPcm, wavHeader } from './audio';
 import { inspectAudio } from './audio-inspection';
 import { effectiveAudioAlignment } from './audio-alignment';
-import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument } from './timeline';
+import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument, seatMentionCues } from './timeline';
+import { formatAssDocument } from './captions';
 import { wrapEnglishCaption } from './english-captions';
-import { isPlayerSpeech, verticalScene, type StoryCard } from './vertical-scene';
+import { isPlayerSpeech, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { createSceneRenderer, sceneVersion } from './scene';
 import { readJob } from './compile-edit';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingOptions, applyEncodingCli } from './encoding';
 import { videoPerspectiveLabel, verticalVideoTitle } from './video-perspective';
 import { videoAudioLanguage, videoUiLocale, videoRole } from './video-locale';
+import { clipSkillEffect, videoEffectVersion } from './video-effect';
+import { SKILL_EFFECT_DURATION_MS } from '../../packages/protocol/src/skill-effects';
 import { sceneTransition, sceneFadeFilters, transitionDescription } from './transitions';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, loadImage } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
-const version = 'edited-video-v4-view-label';
+const version = 'edited-video-v8-war-report';
 type Cue = { text: string; start: number; end: number };
 type SourceItem = { kind: 'source'; id: string; sourceClipId: string; wordStart: number; wordEnd: number; quote: string; audioSha256: string; timingSha256?: string; storyCard?: StoryCard };
 type NarrationItem = { kind: 'narration'; id: string; text: string; afterSourceSeq: number; storyCard?: StoryCard };
@@ -33,7 +36,7 @@ type Item = SourceItem | NarrationItem;
 interface Selection { roomId: string; sourceSha256: string; reviewed: boolean; theme: string; items: Item[]; review?: any; reviewBinding?: string }
 interface NarrationClip { id: string; text: string; audioFile: string; audioSha256: string; model: string; voice: string; afterSourceSeq: number }
 interface NarrationManifest { roomId: string; sourceSha256: string; clips: NarrationClip[] }
-interface Prepared { item: Item; clip: Clip; pcm: Int16Array; frames: number; captions: Cue[]; audioSha256: string; audioFile: string; model: string; voice: string; alignment: unknown; cut?: unknown }
+interface Prepared { item: Item; clip: Clip; pcm: Int16Array; frames: number; captions: Cue[]; audioSha256: string; audioFile: string; model: string; voice: string; alignment: unknown; mentions: ReturnType<typeof seatMentionCues>; cut?: unknown }
 const within = (parent: string, child: string) => { const r = relative(parent, child); return !r || (!r.startsWith('..') && !isAbsolute(r)); };
 /** Preserve word times while assigning only adjacent original punctuation to the excerpt. */
 export function excerptSourceWords<T extends { text: string }>(source: string, mapped: T[], startWord: number, endWord: number, quote: string) {
@@ -113,7 +116,8 @@ async function landscape(image: Buffer, story: StoryCard | undefined, script: Sc
   for (const n of story?.focusSeats ?? []) { const c = script.cast.find(p => p.seat === n)!; y = paragraph(`${n} · ${c.name} · ${c.role === 'unknown' ? ({ 'zh-CN': '身份未知', en: 'Unknown', ja: '不明' }[videoUiLocale(script.uiLocale)] ?? 'Unknown') : videoRole(videoUiLocale(script.uiLocale), c.role, c.roleName)}`, 1460, y, 400, 24, '#f4d795') + 12; }
   return canvas.toBuffer('image/png') as Buffer;
 }
-export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean }) {
+export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean; layout?: 'legacy' | 'war-report' }) {
+  const layout = resolveVideoLayout(options?.layout);
   const sourceDir = resolve(sourcePath), output = resolve(outputPath);
   assert(!within(sourceDir, output) && !within(output, sourceDir), 'Output must be separate from source');
   assert(format === 'vertical' || format === 'horizontal'); assert(encoder === 'cpu' || encoder === 'gpu');
@@ -127,6 +131,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   assert(source.roomId === script.roomId && selection.roomId === source.roomId && narration.roomId === source.roomId && selection.sourceSha256 === hash(sourceBytes) && narration.sourceSha256 === hash(sourceBytes), 'Wrong room or source hash');
   assert(selection.reviewed === true && Array.isArray(selection.items) && selection.items.length > 0 && selection.theme === bound.theme, 'Selection or theme not reviewed');
   assert.deepEqual(script.events, source.events, 'Script changes source facts');
+  assert.deepEqual(script.cast, source.cast, 'Script cast differs from authorized source');
   const expected = buildClips(script);
   assertPlayerSources(source, script, clips.map((clip, index) => ({ ...clip, audioFile: expected[index]?.audioFile ?? clip.audioFile })));
   let masterClips = new Set<string>();
@@ -168,7 +173,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
     const { samples, sampleRate } = await readPcm(file); assert.equal(sampleRate, 24000, 'Expected 24 kHz PCM'); assert.equal(inspectAudio(samples, sampleRate).issues.length, 0, 'Audio waveform failed inspection');
     const choice = await effectiveAudioAlignment(file, meta, source.locale ?? 'zh-CN'); const mapped = sourceCaptionWords(choice.meta, source.locale ?? 'zh-CN');
     assert(mapped.length && mapped.every((w, i) => Number.isFinite(w.begin_time) && Number.isFinite(w.end_time) && w.begin_time >= 0 && w.end_time > w.begin_time && w.end_time <= samples.length / 24 + 1 && (!i || w.begin_time >= mapped[i - 1].begin_time && w.end_time >= mapped[i - 1].end_time)), 'Invalid word timing');
-    let pcm = samples, captionMeta = choice.meta, cut: unknown;
+    let pcm = samples, captionMeta = choice.meta, captionWords = mapped, cut: unknown;
     if (item.kind === 'source') {
       if (item.timingSha256 !== undefined) assert.equal(item.timingSha256, hash(JSON.stringify(mapped)), 'Word timing hash mismatch');
       const { wordStart: a, wordEnd: b } = item; assert(Number.isInteger(a) && Number.isInteger(b) && a >= 0 && b > a && b <= mapped.length, 'Invalid word range');
@@ -177,27 +182,44 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       const start = Math.max(0, Math.ceil(Math.max(a ? mapped[a - 1].end_time : 0, first.begin_time - 40) * 24));
       const end = Math.min(samples.length, Math.floor(Math.min(b < mapped.length ? mapped[b].begin_time : samples.length / 24, last.end_time + 40) * 24)); assert(end > start, 'Empty word range');
       pcm = samples.slice(start, end); const words = extracted.words.map(w => ({ ...w, begin_time: w.begin_time - start / 24, end_time: w.end_time - start / 24 }));
+      captionWords = words;
       captionMeta = { ...choice.meta, text: quote, sentences: [{ index: 0, text: quote, words }] }; cut = { wordStart: a, wordEnd: b, firstBeginMs: first.begin_time, lastEndMs: last.end_time, sampleStart: start, sampleEnd: end, charStart: extracted.charStart, charEnd: extracted.charEnd, edgePunctuationFromSource: extracted.edgePunctuationFromSource };
     }
     const captions = captionsFromWords(captionMeta, pcm.length / 24000, source.locale ?? 'zh-CN'); assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(item.kind === 'source' ? item.quote : item.text), 'Caption text mismatch');
-    const frames = Math.ceil(pcm.length / 800 + 5); totalFrames += frames; selected.push({ item, clip, pcm, frames, captions, audioSha256: actualHash, audioFile: file, model, voice, alignment: choice.summary ?? { method: 'provider' }, cut });
+    const frames = Math.ceil(pcm.length / 800 + 5); totalFrames += frames; selected.push({ item, clip, pcm, frames, captions, audioSha256: actualHash, audioFile: file, model, voice, alignment: choice.summary ?? { method: 'provider' }, mentions: layout === 'war-report' ? seatMentionCues(captionWords, script.cast.map(p => p.seat), clip.seat) : [], cut });
   }
   assert(totalFrames / 30 <= 720, 'Selection exceeds 720 seconds');
   const encoding = encodingSettings({ ...await readProjectEncodingEnvironment(sourceDir), VIDEO_ENCODER: encoder === 'gpu' ? 'h264_nvenc' : 'libx264', VIDEO_REQUIRE_GPU: encoder === 'gpu' ? '1' : '0' });
   if (options?.validateOnly) { console.log(JSON.stringify({ validated: selected.length, frames: totalFrames, durationSeconds: totalFrames / 30 })); return; }
   const scenes = selected.map(c => ({ ...c.clip, frames: c.frames }));
-  const identity = hash(JSON.stringify({ version, stillSceneRevision, encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
+  let effectStart = 0; const effectClips = scenes.map(scene => { const result = { ...scene, startFrame: effectStart }; effectStart += scene.frames; return result; });
+  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion } : {}), stillSceneRevision, encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
   await mkdir(output, { recursive: true }); const identityFile = join(output, 'identity.json');
   try { const old = JSON.parse(await readFile(identityFile, 'utf8')); assert.equal(old.identity, identity, 'Output directory belongs to different inputs or settings'); }
   catch (e: any) { if (e.code !== 'ENOENT') throw e; const existing = await import('node:fs/promises').then(fs => fs.readdir(output)); assert(existing.length === 0, 'Output directory is not empty'); await writeFile(identityFile, JSON.stringify({ identity }, null, 2), { flag: 'wx' }); }
   await mkdir(join(output, 'segments'), { recursive: true }); await mkdir(join(output, 'output'), { recursive: true });
   await writeFile(join(output, 'encoding-settings.json'), JSON.stringify(encoding, null, 2));
-  const draw = format === 'horizontal' ? await createSceneRenderer(script, { theme: selection.theme, viewLabel: videoPerspectiveLabel(script), hideAudioPill: true }) : undefined;
+  const draw = format === 'horizontal' && layout === 'legacy' ? await createSceneRenderer(script, { theme: selection.theme, viewLabel: videoPerspectiveLabel(script), hideAudioPill: true, layout }) : undefined;
+  const warDraw = new Map<string, Awaited<ReturnType<typeof createSceneRenderer>>>();
   const parts: Buffer[] = [], allCues: Cue[] = [], mapping: unknown[] = []; let startFrame = 0;
   for (const [i, c] of selected.entries()) {
-    const stem = String(i).padStart(3, '0'), image = format === 'vertical' ? await verticalScene(c.clip, selection.theme, script, c.item.storyCard) : await landscape(await draw!({ ...c.clip, frames: c.frames, startFrame, audioDuration: c.pcm.length / 24000, audioMeta: {} as TimedClip['audioMeta'], captions: c.captions, envelope: [] }), c.item.storyCard, script);
-    const transition = sceneTransition(scenes[i], scenes[i - 1], scenes[i + 1]);
-    const subtitles = ass(c.captions, format, c.clip.phase), key = hash(Buffer.concat([image, Buffer.from(subtitles), Buffer.from(identity), Buffer.from(JSON.stringify({ frames: c.frames, item: c.item, transition }))]));
+    const stem = String(i).padStart(3, '0');
+    const timed = { ...c.clip, frames: c.frames, startFrame, audioDuration: c.pcm.length / 24000, audioMeta: {} as TimedClip['audioMeta'], captions: c.captions, envelope: [] };
+    const effect = format === 'vertical' && layout === 'war-report' ? clipSkillEffect(script, timed, effectClips) : null;
+    let image: Buffer;
+    if (format === 'vertical') image = await verticalScene(c.clip, selection.theme, script, c.item.storyCard, layout, effect?.target);
+    else {
+      let renderer = draw;
+      if (layout === 'war-report') {
+        const key = JSON.stringify(c.item.storyCard ?? null);
+        renderer = warDraw.get(key);
+        if (!renderer) { renderer = await createSceneRenderer(script, { theme: selection.theme, viewLabel: videoPerspectiveLabel(script), hideAudioPill: true, layout, storyCard: c.item.storyCard }); warDraw.set(key, renderer); }
+      }
+      const plate = await renderer!({ ...c.clip, frames: c.frames, startFrame, audioDuration: c.pcm.length / 24000, audioMeta: {} as TimedClip['audioMeta'], captions: c.captions, envelope: [] });
+      image = layout === 'legacy' ? await landscape(plate, c.item.storyCard, script) : plate;
+    }
+    const transition = sceneTransition(scenes[i], scenes[i - 1], scenes[i + 1], layout);
+    const subtitles = layout === 'war-report' ? formatAssDocument(c.captions.map(cue => ({ ...cue, speech: c.clip.type === 'speech' || c.clip.type === 'wolf.chat' })), { format, layout, phase: c.clip.phase, locale: source.locale, validSeats: script.cast.map(p => p.seat) }) : ass(c.captions, format, c.clip.phase), key = hash(Buffer.concat([image, Buffer.from(subtitles), Buffer.from(identity), Buffer.from(JSON.stringify({ frames: c.frames, item: c.item, transition, ...(layout === 'war-report' ? { mentions: c.mentions } : {}) }))]));
     const plate = `segments/${stem}.png`, sub = `segments/${stem}.ass`, segment = `segments/${stem}.mp4`, marker = join(output, segment + '.json');
     await writeFile(join(output, plate), image); await writeFile(join(output, sub), subtitles);
     let cached = false; try { const saved = JSON.parse(await readFile(marker, 'utf8')); cached = saved.key === key && saved.sha256 === await fileDigest(join(output, segment)); } catch { /* missing or stale */ }
@@ -205,9 +227,11 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       const partial = `segments/${stem}.partial.mp4`, fade = [`ass=${sub}`, ...sceneFadeFilters(transition, c.frames)].join(',');
       const codec = videoEncodingArgs(encoding);
       const wave = format === 'vertical' && isPlayerSpeech(c.clip);
-      const visual = stillSceneArgs(plate, fade, wave ? 'raw' : undefined);
+      const layers: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; ranges?: { start: number; end: number }[] }[] = format === 'vertical' && layout === 'war-report' ? await writeVerticalMentionLayers(c.clip, selection.theme, script, c.item.storyCard, c.mentions, output, `segments/${stem}`) : [];
+      if (effect) { await writePortraitSkillFrames(join(output, `segments/${stem}-effect`), effect.kind, c.frames); layers.push({ path: `segments/${stem}-effect/%03d.png`, sequence: true, x: 290, y: 475, size: 500, start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
+      const visual = stillSceneArgs(plate, fade, wave ? 'raw' : undefined, layers, layout);
       const args = ['-hide_banner', '-loglevel', 'error', '-y', ...visual, '-an', '-frames:v', String(c.frames), ...codec, '-r', '30', partial];
-      if (wave) await renderWave(args, output, c.pcm, c.frames); else await run(args, output);
+      if (wave) await renderWave(args, output, c.pcm, c.frames, layout); else await run(args, output);
       await rename(join(output, partial), join(output, segment)); await writeFile(marker, JSON.stringify({ key, sha256: await fileDigest(join(output, segment)) }));
     }
     const audio = Buffer.alloc(c.frames * 1600); for (let j = 0; j < c.pcm.length; j++) audio.writeInt16LE(c.pcm[j], j * 2); parts.push(audio);
@@ -228,22 +252,24 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   assert(video.width === (format === 'vertical' ? 1080 : 1920) && video.height === (format === 'vertical' ? 1920 : 1080) && Number(video.nb_frames) === totalFrames && video.r_frame_rate === '30/1', 'Video frame verification failed');
   assert(audio?.tags?.language === audioLanguage && Math.abs(Number(video.duration) - Number(audio.duration)) <= 1 / 30 + .05, 'Audio/video verification failed');
   await writeFile(join(output, 'output', 'source-map.json'), JSON.stringify({ roomId: source.roomId, sourceSha256: hash(sourceBytes), identity, clips: mapping }, null, 2));
-  await writeFile(join(output, 'output', 'verification.json'), JSON.stringify({ identity, format, encoding, bitrate, frames: totalFrames, sampleCount: pcm.length / 2, width: video.width, height: video.height, fps: 30, encoder, audioLanguage, videoSha256: await fileDigest(join(output, final)), bytes: (await stat(join(output, final))).size, audioGain: 1, transition: transitionDescription + '; 5 frames silence padding', subjectiveListening: 'not-checked' }, null, 2));
+  await writeFile(join(output, 'output', 'verification.json'), JSON.stringify({ identity, format, encoding, bitrate, frames: totalFrames, sampleCount: pcm.length / 2, width: video.width, height: video.height, fps: 30, encoder, audioLanguage, videoSha256: await fileDigest(join(output, final)), bytes: (await stat(join(output, final))).size, audioGain: 1, transition: (layout === 'war-report' ? 'hard cuts at every scene and chapter boundary' : transitionDescription) + '; 5 frames silence padding', subjectiveListening: 'not-checked' }, null, 2));
 }
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('/edited-video.ts')) {
   const opt = (name: string) => process.argv.find(x => x.startsWith(`--${name}=`))?.slice(name.length + 3);
   const jobPath = opt('job');
   if (jobPath) {
     assert(process.argv.slice(2).every(x => x === `--job=${jobPath}` || x === '--validate-only') && process.argv.slice(2).filter(x => x.startsWith('--job=')).length === 1, 'Job cannot be mixed with other flags');
-    const { job, pathAt } = await readJob(jobPath, ['sourceProject', 'selection', 'narrationManifest', 'outputDir', 'format', 'encoder', 'encoding']);
+    const { job, pathAt } = await readJob(jobPath, ['sourceProject', 'selection', 'narrationManifest', 'outputDir', 'format', 'encoder', 'encoding', 'layout']);
     applyEncodingOptions(job.encoding);
     const source = pathAt('sourceProject')!, selection = pathAt('selection')!, narration = pathAt('narrationManifest', false), output = pathAt('outputDir')!;
     assert((job.format === 'vertical' || job.format === 'horizontal') && (job.encoder === 'cpu' || job.encoder === 'gpu'), 'Invalid format or encoder');
-    await makeEditedVideo(source, selection, narration, output, job.format, job.encoder, { validateOnly: process.argv.includes('--validate-only') });
+    assert(job.layout === undefined || job.layout === 'legacy' || job.layout === 'war-report', 'Invalid layout');
+    await makeEditedVideo(source, selection, narration, output, job.format, job.encoder, { validateOnly: process.argv.includes('--validate-only'), layout: job.layout });
   } else {
     applyEncodingCli(process.argv.slice(2));
-    const source = opt('source-project'), selection = opt('selection'), narration = opt('narration-manifest'), output = opt('output-dir'), format = opt('format'), encoder = opt('encoder');
+    const source = opt('source-project'), selection = opt('selection'), narration = opt('narration-manifest'), output = opt('output-dir'), format = opt('format'), encoder = opt('encoder'), layout = opt('layout');
+    assert(layout === undefined || layout === 'legacy' || layout === 'war-report', 'Invalid layout');
     assert(source && selection && narration && output && (format === 'vertical' || format === 'horizontal') && (encoder === 'cpu' || encoder === 'gpu'), 'Required: --source-project --selection --narration-manifest --output-dir --format=vertical|horizontal --encoder=cpu|gpu');
-    await makeEditedVideo(source, selection, narration, output, format, encoder, { validateOnly: process.argv.includes('--validate-only') });
+    await makeEditedVideo(source, selection, narration, output, format, encoder, { validateOnly: process.argv.includes('--validate-only'), layout });
   }
 }
