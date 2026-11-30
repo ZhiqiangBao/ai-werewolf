@@ -1,7 +1,8 @@
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { GameEvent, Viewer } from '../../packages/protocol/src/index';
-import { seatPosition } from './geometry';
+import { landscapeSeatAnchor } from './geometry';
+import type { VideoLayout } from './production-settings';
 import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS } from './skill-effects';
 import { FPS, type Script, type TimedClip } from './project';
 import { hostingChoice } from './hosting';
@@ -9,7 +10,7 @@ import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'skill-overlay-v3';
+export const videoEffectVersion = 'skill-overlay-v4-outer-rim';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -40,7 +41,7 @@ function disclosedCue(script: Script, clip: EffectClip, fact: Script['events'][n
 }
 
 /** Animate a recorded fact or its validated target disclosure, once per included timeline. */
-export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly EffectClip[] = []) {
+export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly EffectClip[] = [], layout: VideoLayout = 'legacy') {
   if (clip.part !== 1) return null;
   const fact = script.events.find((event) => event.sourceSeq === clip.sourceSeq && (clip.data.presentationOnly || event.type === clip.type));
   if (!fact) return null;
@@ -54,8 +55,8 @@ export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly
   if (!effect) return null;
   const index = script.cast.findIndex((seat) => seat.seat === effect.target);
   if (index < 0) return null;
-  const { cos, sin } = seatPosition(index, script.cast.length);
-  return { ...effect, x: Math.round(714 + cos * 565 - 75), y: Math.round(520 + sin * 292 + (sin < -.7 ? -12 : 10) - 75) };
+  const { x, y } = landscapeSeatAnchor(index, script.cast.length, layout);
+  return { ...effect, x: Math.round(x - 75), y: Math.round(y - 75) };
 }
 
 /** Transparent, time-varying frames; ffmpeg overlays these on the static scene. */

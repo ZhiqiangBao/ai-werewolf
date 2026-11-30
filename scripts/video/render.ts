@@ -1,24 +1,40 @@
 import { assertFullNarration } from './editorial';
-import { readProjectEncodingEnvironment } from './production-settings';
+import { captionRevision, readProjectEncodingEnvironment, resolveVideoLayout, type VideoLayout } from './production-settings';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir, stat, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createSceneRenderer, sceneVersion } from './scene';
-import { palettes } from './palette';
+import { palettes, warReportPalettes } from './palette';
 import { createRuleStrip, RULE_SCROLL_SPEED, RULE_VIEW } from './rule-strip';
-import { voteCardLayout } from './geometry';
+import { landscapeLayout, landscapeSeatAnchor, voteCardLayout } from './geometry';
 import { projectDir, ffmpeg, FPS, type Script, type TimedClip } from './project';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate } from './encoding';
 import { sceneTransition, sceneFadeFilters, transitionDescription } from './transitions';
 import { assertAuthorizedProject, assertPlayerAudio } from './integrity';
-import { clipSkillEffect, videoEffectVersion, writeSkillFrames } from './video-effect';
-import { videoAudioLanguage } from './video-locale';
+import { actionTargetLabel, clipSkillEffect, videoEffectVersion, writeSkillFrames } from './video-effect';
+import { videoAudioLanguage, videoRole, videoText, videoUiLocale } from './video-locale';
 import assert from 'node:assert/strict';
 import { assertTimelineAlignments } from './audio-alignment';
+import { canvasFontFamily, ensureVideoFonts, fontFallbackReport, fontFingerprint } from './fonts';
+import { replay } from './replay';
+import { shortRoleRule } from './rule-cards';
+import { normalizeVoteResult } from '../../packages/protocol/src/vote-display';
+import { extractSeatMentions } from '../../packages/protocol/src/mentions';
 
-const timeline = JSON.parse(await readFile(`${projectDir}/timeline.json`, 'utf8')) as { frames: number; duration: number; clips: TimedClip[] };
+ensureVideoFonts();
+const require = createRequire(import.meta.url);
+const { createCanvas } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
+
+const timeline = JSON.parse(await readFile(`${projectDir}/timeline.json`, 'utf8')) as {
+  layout?: string;
+  frames: number;
+  duration: number;
+  clips: TimedClip[];
+};
+const layout: VideoLayout = resolveVideoLayout(timeline.layout);
 const script = JSON.parse(await readFile(`${projectDir}/script.json`, 'utf8')) as Script;
 const { source } = await assertAuthorizedProject(timeline.clips);
 if (script.sourceOnly && !script.sample) throw Error('Source-only preparation cannot be rendered as a complete video');
@@ -26,16 +42,257 @@ if (source.perspective === 'god' && !script.sample) await assertFullNarration(so
 await assertTimelineAlignments(timeline.clips, source.locale ?? 'zh-CN');
 const masterSha256 = await assertPlayerAudio(timeline.clips);
 const viewHash = createHash('sha256').update(JSON.stringify(source)).digest('hex');
-for (const folder of ['plates', 'segments', 'output']) await mkdir(`${projectDir}/${folder}`, { recursive: true });
-const ruleStrips = { day: await createRuleStrip(script, 'day'), night: await createRuleStrip(script, 'night') };
-for (const phase of ['day', 'night'] as const) await writeFile(`${projectDir}/plates/rules-${phase}.png`, ruleStrips[phase].png);
+for (const folder of ['plates', 'segments', 'output', ...(layout === 'war-report' ? ['overlays'] : [])]) {
+  await mkdir(`${projectDir}/${folder}`, { recursive: true });
+}
+const ruleStrips = layout === 'legacy'
+  ? { day: await createRuleStrip(script, 'day'), night: await createRuleStrip(script, 'night') }
+  : null;
+if (ruleStrips) {
+  for (const phase of ['day', 'night'] as const) {
+    await writeFile(`${projectDir}/plates/rules-${phase}.png`, ruleStrips[phase].png);
+  }
+}
+
+interface TimedOverlay {
+  path: string;
+  x: number;
+  y: number;
+  enable: string;
+  signature: string;
+}
+
+const locale = videoUiLocale(script.uiLocale ?? script.locale);
+const t = (key: string, ...values: unknown[]) => videoText(locale, key, ...values);
+const geom = landscapeLayout(layout);
+const validSeats = script.cast.map((c) => c.seat);
+
+async function prepareMentionRings() {
+  if (layout !== 'war-report') return { primaryPath: '', secondaryPath: '' };
+  const primaryPath = join(projectDir, 'overlays', 'mention-primary.png');
+  const secondaryPath = join(projectDir, 'overlays', 'mention-secondary.png');
+  const drawRing = async (outPath: string, primary: boolean) => {
+    const c = createCanvas(168, 168);
+    const ctx = c.getContext('2d');
+    ctx.save();
+    ctx.strokeStyle = primary ? '#7BE7FF' : 'rgba(233, 197, 120, 0.65)';
+    ctx.lineWidth = primary ? 4.5 : 2.5;
+    if (primary) {
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = '#7BE7FF';
+    } else {
+      ctx.setLineDash([8, 6]);
+    }
+    ctx.beginPath();
+    ctx.roundRect(15, 15, 138, 138, 28);
+    ctx.stroke();
+    ctx.restore();
+    if (primary) {
+      ctx.strokeStyle = '#d6f9ff';
+      ctx.lineWidth = 3;
+      const b = 12;
+      const len = 16;
+      const corners: [number, number, number, number][] = [
+        [b, b, 1, 1],
+        [168 - b, b, -1, 1],
+        [b, 168 - b, 1, -1],
+        [168 - b, 168 - b, -1, -1],
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * len);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * len, cy);
+        ctx.stroke();
+      }
+    }
+    await writeFile(outPath, await c.encode('png'));
+  };
+  await Promise.all([drawRing(primaryPath, true), drawRing(secondaryPath, false)]);
+  return { primaryPath: 'overlays/mention-primary.png', secondaryPath: 'overlays/mention-secondary.png' };
+}
+
+const mentionRingPaths = await prepareMentionRings();
+
+function wrapCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
+  const words = value.trim();
+  const lines: string[] = [];
+  let line = '';
+  for (const ch of words) {
+    const next = line + ch;
+    if (ctx.measureText(next).width > maxW && line) {
+      lines.push(line);
+      line = ch;
+      if (lines.length === maxLines) break;
+    } else {
+      line = next;
+    }
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  return lines;
+}
+
+function turningPointText(clip: TimedClip): string | null {
+  if (clip.part !== 1 || clip.data.presentationOnly) return null;
+  if (clip.type === 'dawn') {
+    const deaths = Array.isArray(clip.data.deaths) ? clip.data.deaths : [];
+    if (deaths.length === 0) return t('平安夜');
+    if (deaths.length >= 2) return t('昨晚 {0} 人倒牌', deaths.length);
+    return typeof deaths[0] === 'number' ? t('昨夜 {0}号倒牌', deaths[0]) : null;
+  }
+  if (clip.type === 'exile' && typeof clip.data.seat === 'number') return t('{0}号 被放逐', clip.data.seat);
+  if ((clip.type === 'hunter.shot' || clip.type === 'wolf_king.shot') && typeof clip.data.shooter === 'number' && typeof clip.data.target === 'number') {
+    return t('{0}号 开枪带走 {1}号', clip.data.shooter, clip.data.target);
+  }
+  if ((clip.type === 'explode' || clip.type === 'wolf.explode') && typeof clip.data.seat === 'number') {
+    return t('{0}号 狼人自爆', clip.data.seat);
+  }
+  if (clip.type === 'badge.transfer' && typeof clip.data.to === 'number') return t('警徽移交 {0}号', clip.data.to);
+  if (clip.type === 'badge.tear') return t('警徽撕毁');
+  if (clip.type === 'game.end') return t('对局结束');
+  return null;
+}
+
+function mergeRanges(ranges: [number, number][]) {
+  if (!ranges.length) return [];
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [sorted[0]];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = merged[merged.length - 1];
+    if (sorted[i][0] <= prev[1] + 0.14) prev[1] = Math.max(prev[1], sorted[i][1]);
+    else merged.push([...sorted[i]]);
+  }
+  return merged;
+}
+
+async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay>): Promise<TimedOverlay[]> {
+  if (layout !== 'war-report') return [];
+  const overlays: TimedOverlay[] = [];
+  const clipDir = join(projectDir, 'overlays', clip.id);
+
+  // 1) 点名脉冲圈（区分唯一主焦点与静态次要边框）
+  const primaryRanges = new Map<number, [number, number][]>();
+  const secondaryRanges = new Map<number, [number, number][]>();
+  for (const cue of clip.captions) {
+    const { seats } = extractSeatMentions(cue.text, validSeats);
+    const mentioned = seats.filter((s) => s !== clip.seat);
+    if (!mentioned.length || cue.end <= cue.start) continue;
+    const add = (map: Map<number, [number, number][]>, seat: number) => {
+      const list = map.get(seat) ?? [];
+      list.push([cue.start, cue.end]);
+      map.set(seat, list);
+    };
+    add(primaryRanges, mentioned[0]);
+    for (const s of mentioned.slice(1)) add(secondaryRanges, s);
+  }
+  const emitMention = (map: Map<number, [number, number][]>, path: string, kind: string) => {
+    for (const [seat, raw] of map.entries()) {
+      const index = script.cast.findIndex((c) => c.seat === seat);
+      if (index < 0) continue;
+      const anchor = landscapeSeatAnchor(index, script.cast.length, 'war-report');
+      const merged = mergeRanges(raw);
+      const expr = merged.map(([s, e]) => `between(t,${s.toFixed(2)},${e.toFixed(2)})`).join('+');
+      overlays.push({
+        path,
+        x: Math.round(anchor.left - 26),
+        y: Math.round(anchor.top - 26),
+        enable: expr,
+        signature: `${kind}:${seat}:${expr}`,
+      });
+    }
+  };
+  emitMention(primaryRanges, mentionRingPaths.primaryPath, 'm1');
+  emitMention(secondaryRanges, mentionRingPaths.secondaryPath, 'm2');
+
+  // 2) 首次可见特殊角色规则短卡（3.6s）
+  if (clip.part === 1) {
+    const matched = [...state.resources.firstRoleTriggers.entries()].find(([, seq]) => seq === clip.sourceSeq);
+    if (matched) {
+      const [role] = matched;
+      const ruleSummary = shortRoleRule(script, role, locale);
+      if (ruleSummary) {
+        await mkdir(clipDir, { recursive: true });
+        const cardW = 422;
+        const cardH = 104;
+        const c = createCanvas(cardW, cardH);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#10221df7';
+        ctx.strokeStyle = '#E9C578';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(1, 1, cardW - 2, cardH - 2, 16);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `700 15px ${canvasFontFamily('bodyBold', locale)}`;
+        ctx.fillStyle = '#E9C578';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${t('角色首现说明')} · ${ruleSummary.title}`, 16, 22, cardW - 32);
+        ctx.font = `500 15px ${canvasFontFamily('body', locale)}`;
+        ctx.fillStyle = '#F6F1E5';
+        const lines = wrapCanvasLines(ctx, ruleSummary.text, cardW - 32, 2);
+        lines.forEach((line, i) => ctx.fillText(line, 16, 50 + i * 24, cardW - 32));
+        const rel = `overlays/${clip.id}/role-rule.png`;
+        await writeFile(join(projectDir, rel), await c.encode('png'));
+        const endSec = Math.min(3.6, Math.max(0.8, clip.frames / FPS - 0.1));
+        const enable = `between(t,0,${endSec.toFixed(2)})`;
+        overlays.push({ path: rel, x: 1450, y: 768, enable, signature: `rule:${role}:${endSec.toFixed(2)}` });
+      }
+    }
+
+    // 3) 关键转折短条（1.0s）
+    const banner = turningPointText(clip);
+    if (banner) {
+      await mkdir(clipDir, { recursive: true });
+      const bw = 320;
+      const bh = 48;
+      const c = createCanvas(bw, bh);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#182b24f2';
+      ctx.strokeStyle = '#E9C578';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(1, 1, bw - 2, bh - 2, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = `700 20px ${canvasFontFamily('bodyBold', locale)}`;
+      ctx.fillStyle = '#F6F1E5';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(banner, bw / 2, bh / 2, bw - 24);
+      const rel = `overlays/${clip.id}/turning-point.png`;
+      await writeFile(join(projectDir, rel), await c.encode('png'));
+      const endSec = Math.min(1.0, Math.max(0.5, clip.frames / FPS - 0.1));
+      const enable = `between(t,0,${endSec.toFixed(2)})`;
+      overlays.push({ path: rel, x: 44, y: 118, enable, signature: `turn:${banner}` });
+    }
+  }
+
+  return overlays;
+}
+
+function warWaveY(clip: TimedClip, state: ReturnType<typeof replay>): number {
+  const cy = geom.tableCenter.cy;
+  if (clip.type === 'vote.result' && state.lastVote?.sourceSeq === clip.sourceSeq) {
+    const normalized = normalizeVoteResult(state.lastVote.data, state.lastVote.text);
+    return voteCardLayout(normalized.rows.length, 'war-report').waveY + 4;
+  }
+  if (clip.phase === 'end') return cy + 88;
+  const actionType = script.events.find((event) => event.sourceSeq === clip.sourceSeq)?.type ?? clip.type;
+  const targetLabel = actionTargetLabel(actionType);
+  const targetSeat = typeof clip.data.target === 'number' ? clip.data.target : clip.type === 'wolf.kill.result' ? clip.data.knife : undefined;
+  if (targetLabel && typeof targetSeat === 'number') return cy + 82;
+  if (clip.data.presentationKey === 'vote-open' || clip.type === 'hosting.judge' || clip.voiceKey === 'commentator') return cy + 76;
+  if (state.quotes.some((q) => q.sourceSeq === clip.sourceSeq) && clip.seat) return cy + 80;
+  return cy - 14;
+}
+
 const only = process.argv.find((s) => s.startsWith('--only='))?.slice(7);
 const preview = process.argv.includes('--plates-only');
 const clips = only ? timeline.clips.filter((c) => c.id === only) : timeline.clips;
 if (!clips.length) throw Error('No requested clip');
 const settings = encodingSettings(await readProjectEncodingEnvironment(projectDir)), encoder = settings.encoder;
 const renderStarted = Date.now();
-const encodingIdentity = { ...settings, format: 'native-export-v4' };
+const encodingIdentity = { ...settings, format: 'native-export-v4', layout, captionRevision };
 async function run(args: string[], logFile: string) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'warning', '-y', ...args], { cwd: projectDir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -45,17 +302,34 @@ async function run(args: string[], logFile: string) {
 }
 let cursor = 0, complete = 0;
 async function worker() {
-  const draw = await createSceneRenderer(script);
+  const draw = await createSceneRenderer(script, { layout });
   while (cursor < clips.length) {
     const clip = clips[cursor++], image = await draw(clip), plate = join(projectDir, 'plates', `${clip.id}.png`);
     await writeFile(plate, image);
     if (preview) { console.log(`plate ${clip.id}`); continue; }
     const ass = await readFile(`${projectDir}/subtitles/${clip.id}.ass`, 'utf8');
-    const rules = ruleStrips[clip.phase === 'night' ? 'night' : 'day'];
-    const effect = clipSkillEffect(script, clip, timeline.clips);
+    const state = replay(script, clip.data.replayThrough ?? clip.sourceSeq);
+    const rules = ruleStrips?.[clip.phase === 'night' ? 'night' : 'day'];
+    const effect = clipSkillEffect(script, clip, timeline.clips, layout);
+    const overlays = await buildWarOverlays(clip, state);
     const index = timeline.clips.findIndex(c => c.id === clip.id), before = timeline.clips[index - 1], after = timeline.clips[index + 1];
     const transition = sceneTransition(clip, before, after);
-    const cacheKey = createHash('sha256').update(image).update(rules.png).update(ass).update(clip.audioMeta.cacheKey).update(sceneVersion).update(videoEffectVersion).update(JSON.stringify(effect)).update(JSON.stringify(encodingIdentity)).update(JSON.stringify({ frames: clip.frames, startFrame: clip.startFrame, ruleSpeed: RULE_SCROLL_SPEED, ruleView: RULE_VIEW, transition })).digest('hex');
+    const cacheKey = createHash('sha256')
+      .update(image)
+      .update(rules ? rules.png : 'no-rule-strip')
+      .update(ass)
+      .update(clip.audioMeta.cacheKey)
+      .update(sceneVersion)
+      .update(videoEffectVersion)
+      .update(layout)
+      .update(captionRevision)
+      .update(script.uiLocale ?? script.locale ?? 'zh-CN')
+      .update(fontFingerprint(script.locale))
+      .update(JSON.stringify(effect))
+      .update(JSON.stringify(overlays.map((o) => o.signature)))
+      .update(JSON.stringify(encodingIdentity))
+      .update(JSON.stringify({ frames: clip.frames, startFrame: clip.startFrame, ruleSpeed: RULE_SCROLL_SPEED, ruleView: RULE_VIEW, transition }))
+      .digest('hex');
     const output = `${projectDir}/segments/${clip.id}.mp4`, marker = output + '.json';
     let cached = false;
     try {
@@ -65,15 +339,58 @@ async function worker() {
     } catch { /* Render missing or stale segment. */ }
     if (!cached) {
       if (effect) await writeSkillFrames(`${projectDir}/animations/${clip.id}`, effect, clip.frames);
-      const waveColor = (clip.phase === 'night' ? palettes.night : palettes.day).wave.replace('#', '0x');
-      const waveY = clip.type === 'vote.result' ? voteCardLayout(clip.data.rows?.length ?? 0).waveY + 4 : 592;
-      const effectFilter = effect ? `[board][3:v]overlay=${effect.x}:${effect.y}:eof_action=pass[effect];` : '';
+      const wavePalette = layout === 'war-report'
+        ? (clip.phase === 'night' ? warReportPalettes.night : warReportPalettes.day)
+        : (clip.phase === 'night' ? palettes.night : palettes.day);
+      const waveColor = wavePalette.wave.replace('#', '0x');
+      const waveY = layout === 'war-report'
+        ? warWaveY(clip, state)
+        : (clip.type === 'vote.result' ? voteCardLayout(clip.data.rows?.length ?? 0).waveY + 4 : 592);
+      const waveH = layout === 'war-report' ? 28 : 32;
+      const inputs = [
+        '-threads', '1',
+        '-framerate', String(FPS), '-i', `plates/${clip.id}.png`,
+        '-i', `audio-normalized/${clip.id}.wav`,
+      ];
+      let nextInput = 2;
+      const chain: string[] = [
+        '[0:v]loop=loop=-1:size=1:start=0[plate]',
+        `[1:a]apad=pad_dur=1,showwaves=s=230x${waveH}:mode=cline:rate=${FPS}:colors=${waveColor}:scale=sqrt:draw=full,format=rgba,colorkey=0x000000:0.01:0.01[wave]`,
+      ];
+      let baseLabel = 'plate';
+      if (rules) {
+        const ruleIdx = nextInput++;
+        inputs.push('-framerate', String(FPS), '-i', `plates/rules-${clip.phase === 'night' ? 'night' : 'day'}.png`);
+        chain.push(`[${ruleIdx}:v]loop=loop=-1:size=1:start=0,crop=${RULE_VIEW.width}:${RULE_VIEW.height}:0:'mod((t+${clip.startFrame / FPS})*${RULE_SCROLL_SPEED},${rules.cycleHeight})'[rules]`);
+        chain.push(`[plate][rules]overlay=${RULE_VIEW.x}:${RULE_VIEW.y}:shortest=1[board]`);
+        baseLabel = 'board';
+      }
+      if (effect) {
+        const effIdx = nextInput++;
+        inputs.push('-framerate', String(FPS), '-i', `animations/${clip.id}/%03d.png`);
+        chain.push(`[${baseLabel}][${effIdx}:v]overlay=${effect.x}:${effect.y}:eof_action=pass[effect]`);
+        baseLabel = 'effect';
+      }
+      overlays.forEach((ov, ovIdx) => {
+        const idx = nextInput++;
+        inputs.push('-framerate', String(FPS), '-i', ov.path);
+        const loopLabel = `ovloop${ovIdx}`;
+        const outLabel = `ov${ovIdx}`;
+        chain.push(`[${idx}:v]loop=loop=-1:size=1:start=0[${loopLabel}]`);
+        chain.push(`[${baseLabel}][${loopLabel}]overlay=${ov.x}:${ov.y}:shortest=1:enable='${ov.enable}'[${outLabel}]`);
+        baseLabel = outLabel;
+      });
       const fades = sceneFadeFilters(transition, clip.frames).map(filter => `,${filter}`).join('');
-      const filter = `[0:v]loop=loop=-1:size=1:start=0[plate];[1:a]apad=pad_dur=1,showwaves=s=230x32:mode=cline:rate=${FPS}:colors=${waveColor}:scale=sqrt:draw=full,format=rgba,colorkey=0x000000:0.01:0.01[wave];[2:v]loop=loop=-1:size=1:start=0,crop=${RULE_VIEW.width}:${RULE_VIEW.height}:0:'mod((t+${clip.startFrame / FPS})*${RULE_SCROLL_SPEED},${rules.cycleHeight})'[rules];[plate][rules]overlay=${RULE_VIEW.x}:${RULE_VIEW.y}:shortest=1[board];${effectFilter}[${effect ? 'effect' : 'board'}][wave]overlay=599:${waveY}:shortest=1,ass=subtitles/${clip.id}.ass${fades}[v]`;
+      chain.push(`[${baseLabel}][wave]overlay=599:${waveY}:shortest=1,ass=subtitles/${clip.id}.ass${fades}[v]`);
+      const filter = chain.join(';');
       const videoArgs = videoEncodingArgs(settings);
       // Loop decoded still frames; image2's input loop would decode the same large PNG every frame.
-      const encode = (options: string[]) => run(['-threads', '1', '-framerate', String(FPS), '-i', `plates/${clip.id}.png`, '-i', `audio-normalized/${clip.id}.wav`, '-framerate', String(FPS), '-i', `plates/rules-${clip.phase === 'night' ? 'night' : 'day'}.png`, ...(effect ? ['-framerate', String(FPS), '-i', `animations/${clip.id}/%03d.png`] : []), '-filter_complex_threads', '1', '-filter_complex', filter,
-        '-map', '[v]', '-an', '-frames:v', String(clip.frames), '-r', String(FPS), ...options, `segments/${clip.id}.partial.mp4`], output + '.log');
+      const encode = (options: string[]) => run([
+        ...inputs,
+        '-filter_complex_threads', '1',
+        '-filter_complex', filter,
+        '-map', '[v]', '-an', '-frames:v', String(clip.frames), '-r', String(FPS), ...options, `segments/${clip.id}.partial.mp4`,
+      ], output + '.log');
       let actualEncoder = encoder;
       const started = Date.now();
       try { await encode(videoArgs); }
@@ -118,6 +435,7 @@ await rename(`${projectDir}/output/latest-match.partial.mp4`, `${projectDir}/out
 await writeFile(`${projectDir}/encoding-settings.json`, JSON.stringify(encodingIdentity, null, 2));
 await writeFile(`${projectDir}/output/render-report.json`, JSON.stringify({ ...encodingIdentity, elapsedSeconds: (Date.now() - renderStarted) / 1000,
   bitrate, durationSeconds: timeline.duration, bytes: (await stat(`${projectDir}/output/latest-match.mp4`)).size, compactFromFirstEncode: settings.profile === 'compact', videoReencodedAtMux: false,
+  fonts: fontFallbackReport(),
   transition: transitionDescription,
   ...(source.perspective === 'player' ? { viewHash, masterSha256, videoSha256: createHash('sha256').update(await readFile(`${projectDir}/output/latest-match.mp4`)).digest('hex') } : {}) }, null, 2));
 console.log(JSON.stringify({ video: `${projectDir}/output/latest-match.mp4`, duration: timeline.duration, frames: timeline.frames }));

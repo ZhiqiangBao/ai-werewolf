@@ -48,3 +48,16 @@ export function allRoleRules(script: Script, locale = videoUiLocale(script.uiLoc
   if (badge) cards.push({ title: videoText(locale, '警徽与警长'), text: badge, role: 'sheriff' });
   return cards;
 }
+
+/** 剥离“默认身份简介”等内部前缀，返回适合战报面板显示的本局规则短释。 */
+export function shortRoleRule(script: Script, roleId: string, locale = videoUiLocale(script.uiLocale)): { title: string; text: string } | null {
+  const card = allRoleRules(script, locale).find((c) => c.role === roleId);
+  if (!card) return null;
+  const clean = card.text
+    .replace(/^默认身份简介（[^）]+）：\s*/, '')
+    .replace(/^Default role summary \([^)]+\):\s*/i, '')
+    .replace(/^既定の役職説明（[^）]+）：\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { title: card.title, text: clean };
+}

@@ -4,6 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { encodingSettings } from './encoding';
 
 export const stillSceneRevision = 'decoded-stills-straight-rgba-v1';
+export const captionRevision = 'shared-captions-v2-word-wrap';
+
+export type VideoLayout = 'legacy' | 'war-report';
+
+export function resolveVideoLayout(explicit?: string | null, env: NodeJS.ProcessEnv = process.env): VideoLayout {
+  const value = (explicit ?? env.VIDEO_LAYOUT ?? '').trim();
+  return value === 'war-report' ? 'war-report' : 'legacy';
+}
 
 const options = {
   profile: ['--encoding-profile', 'VIDEO_ENCODING_PROFILE'],
