@@ -1,0 +1,211 @@
+import { extractSeatMentions } from './mentions';
+
+export interface WarReportFactInput {
+  sourceSeq: number;
+  day: number;
+  phase: string;
+  type: string;
+  audience: 'public' | number[];
+  spoken?: boolean;
+  text: string;
+  data: Record<string, unknown>;
+}
+
+export interface WarReportItem {
+  sourceSeq: number;
+  day: number;
+  phase: string;
+  type: string;
+  provenance: 'judge' | 'private' | 'system';
+  summary: string;
+  triggerRole?: string;
+}
+
+export interface AttributedQuote {
+  sourceSeq: number;
+  speakerSeat: number;
+  text: string;
+  mentionedSeats: number[];
+}
+
+export interface DerivedResources {
+  witch: {
+    known: boolean;
+    hasAntidote?: boolean;
+    hasPoison?: boolean;
+  };
+  guard: {
+    known: boolean;
+    lastProtected: number | null;
+  };
+  merchant: {
+    known: boolean;
+    gifted: { target: number; skill: string } | null;
+    waitedNights: number;
+  };
+  inspections: {
+    sourceSeq: number;
+    day: number;
+    actor: number;
+    target: number;
+    result: string;
+  }[];
+  firstRoleTriggers: Map<string, number>;
+}
+
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|狼王|奇迹商人|checked|seer|witch|guard|hunter|wolf|占い|魔女|騎士|猟師/i;
+
+function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
+  switch (type) {
+    case 'guard.protect':
+    case 'guard.skip':
+      return 'guard';
+    case 'seer.result':
+    case 'seer.skip':
+      return 'seer';
+    case 'witch.save':
+    case 'witch.poison':
+    case 'witch.no_save':
+    case 'witch.no_poison':
+      return 'witch';
+    case 'merchant.gift':
+    case 'merchant.wait':
+    case 'merchant.gift.received':
+      return 'miracle_merchant';
+    case 'mirror.result':
+    case 'mirror.skip':
+      return 'mirror_maiden';
+    case 'hunter.shot':
+    case 'hunter.decline':
+      return 'hunter';
+    case 'wolf_king.shot':
+    case 'wolf_king.decline':
+      return 'wolf_king';
+    case 'idiot.flip':
+      return 'idiot';
+    case 'awakened.inherit':
+    case 'awakened.activated':
+    case 'awakened.mimic':
+    case 'awakened.skill':
+      return 'awakened_wolf';
+    default:
+      if (type === 'explode' && typeof data.role === 'string') return data.role;
+      return undefined;
+  }
+}
+
+/**
+ * 仅从当前视角已获准的事件序列派生战报、署名引语和可用资源，绝不推测未授权隐蔽信息。
+ */
+export function deriveWarReportAndResources(
+  events: readonly WarReportFactInput[],
+  options: {
+    perspective: 'god' | 'player' | 'spectator';
+    playerSeat?: number;
+    castRoles?: readonly { seat: number; role: string }[];
+    publicRoles?: readonly string[];
+    validSeats?: readonly number[];
+  },
+): {
+  warReport: WarReportItem[];
+  resources: DerivedResources;
+  quotes: AttributedQuote[];
+} {
+  const validSeats = options.validSeats ?? (options.castRoles?.map((c) => c.seat) ?? []);
+  const roleSet = new Set<string>([
+    ...(options.publicRoles ?? []),
+    ...(options.castRoles?.map((c) => c.role).filter((r) => r !== 'unknown') ?? []),
+  ]);
+  const playerRole = options.playerSeat !== undefined
+    ? options.castRoles?.find((c) => c.seat === options.playerSeat)?.role
+    : undefined;
+
+  const isGod = options.perspective === 'god';
+  const witchAuthorized = roleSet.has('witch') && (isGod || playerRole === 'witch');
+  const guardAuthorized = roleSet.has('guard') && (isGod || playerRole === 'guard');
+  const merchantAuthorized = roleSet.has('miracle_merchant') && (isGod || playerRole === 'miracle_merchant');
+
+  let hasAntidote = true;
+  let hasPoison = true;
+  let lastProtected: number | null = null;
+  let gifted: { target: number; skill: string } | null = null;
+  let waitedNights = 0;
+  const inspections: DerivedResources['inspections'] = [];
+  const firstRoleTriggers = new Map<string, number>();
+  const warReport: WarReportItem[] = [];
+  const quotes: AttributedQuote[] = [];
+
+  for (const e of events) {
+    const p = e.data ?? {};
+    const triggerRole = triggerRoleForEvent(e.type, p);
+    if (triggerRole && !firstRoleTriggers.has(triggerRole)) {
+      firstRoleTriggers.set(triggerRole, e.sourceSeq);
+    }
+
+    if (e.type === 'speech') {
+      const seat = typeof p.seat === 'number' ? p.seat : undefined;
+      const content = typeof p.content === 'string' ? p.content : '';
+      if (seat !== undefined && content && CLAIM_RE.test(content)) {
+        const mentionedSeats = extractSeatMentions(content, validSeats).seats;
+        quotes.push({ sourceSeq: e.sourceSeq, speakerSeat: seat, text: content, mentionedSeats });
+      }
+      continue;
+    }
+
+    if (e.type === 'witch.save') hasAntidote = false;
+    if (e.type === 'witch.poison') hasPoison = false;
+    if (e.type === 'guard.protect' && typeof p.target === 'number') lastProtected = p.target;
+    if (e.type === 'guard.skip') lastProtected = null;
+    if (e.type === 'merchant.gift' && typeof p.target === 'number' && typeof p.skill === 'string') {
+      gifted = { target: p.target, skill: p.skill };
+    }
+    if (e.type === 'merchant.wait') waitedNights++;
+
+    if ((e.type === 'seer.result' || e.type === 'lucky.inspect') && typeof p.target === 'number' && typeof p.result === 'string') {
+      const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
+      inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.result });
+    }
+    if (e.type === 'mirror.result' && typeof p.target === 'number' && typeof p.roleName === 'string') {
+      const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
+      inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.roleName });
+    }
+
+    // Skip non-fact or merged-announcement duplicates so each outcome is recorded once.
+    if (e.spoken === false && ['exile', 'idiot.flip', 'badge.lost'].includes(e.type)) continue;
+    if (['game.start', 'phase', 'sheriff.start', 'sheriff.order', 'sheriff.withdraw.window', 'speech.order', 'wolf.chat', 'night.resolution', 'review', 'game.decided', 'witch.knife', 'witch.targets', 'witch.no_save', 'witch.no_poison', 'witch.idle', 'guard.skip', 'seer.skip', 'mirror.skip', 'lucky.skip', 'awakened.skip', 'awakened.wait'].includes(e.type)) {
+      continue;
+    }
+
+    const fallbackSeats = Array.isArray(p.fallbackSeats) ? p.fallbackSeats : [];
+    const provenance: WarReportItem['provenance'] = fallbackSeats.length > 0
+      ? 'system'
+      : e.audience === 'public'
+        ? 'judge'
+        : 'private';
+
+    const summary = e.text.replace(/\s+/g, ' ').trim();
+    if (!summary) continue;
+
+    warReport.push({
+      sourceSeq: e.sourceSeq,
+      day: e.day,
+      phase: e.phase,
+      type: e.type,
+      provenance,
+      summary,
+      ...(triggerRole ? { triggerRole } : {}),
+    });
+  }
+
+  return {
+    warReport,
+    resources: {
+      witch: witchAuthorized ? { known: true, hasAntidote, hasPoison } : { known: false },
+      guard: guardAuthorized ? { known: true, lastProtected } : { known: false, lastProtected: null },
+      merchant: merchantAuthorized ? { known: true, gifted, waitedNights } : { known: false, gifted: null, waitedNights: 0 },
+      inspections,
+      firstRoleTriggers,
+    },
+    quotes,
+  };
+}

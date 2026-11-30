@@ -367,5 +367,30 @@ export const presentationMessages: readonly (readonly [string, string, string])[
     "网页还没有构建，请先运行 pnpm build，或用 pnpm dev 启动开发模式",
     "The web app is not built. Run pnpm build, or start development mode with pnpm dev.",
     "Web アプリが未ビルドです。pnpm build を実行するか、pnpm dev で開発モードを起動してください。"
+  ],
+  [
+    "模拟玩家",
+    "Simulated",
+    "擬似プレイヤー"
+  ],
+  [
+    "外部接入",
+    "External client",
+    "外部クライアント"
+  ],
+  [
+    "AI",
+    "AI",
+    "AI"
+  ],
+  [
+    "未知",
+    "Unknown",
+    "不明"
+  ],
+  [
+    "公开模型简称必须是布尔值",
+    "Public model labels setting must be a boolean",
+    "モデル略称の公開設定は真偽値にしてください"
   ]
 ];

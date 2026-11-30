@@ -12,6 +12,7 @@ export const roomFieldOwners = {
   locale: 'lobby',
   uiLocale: 'lobby',
   avatarStyle: 'lobby',
+  publicModelLabels: 'lobby',
   hostToken: 'lobby',
   spectatorToken: 'lobby',
   seatTokens: 'lobby',

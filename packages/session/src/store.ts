@@ -25,6 +25,8 @@ export interface RoomRecord {
   uiLocale?: string;
   id: string;
   avatarStyle?: AvatarStyleId;
+  /** 是否在非房主视角和单玩家导出中公开席位模型简称；默认关闭。 */
+  publicModelLabels?: boolean;
   createdAt: number;
   hostToken: string;
   spectatorToken: string;

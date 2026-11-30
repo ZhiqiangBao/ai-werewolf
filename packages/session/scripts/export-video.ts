@@ -1,6 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildVideoScript, type RoomBrief } from '@werewolf/protocol';
+import { authorizedSeatModelLabel, buildVideoScript, type RoomBrief } from '@werewolf/protocol';
 import { projectGod } from '@werewolf/engine';
 import type { RoomRecord } from '../src/store';
 import { buildPlayerVideo } from '../src/player-video';
@@ -15,7 +15,24 @@ const seatArg = process.argv.find((s) => s.startsWith('--player-seat='))?.slice(
 if (seatArg !== undefined && !/^[1-9][0-9]*$/.test(seatArg)) throw new Error('无效的玩家座位');
 const script = seatArg === undefined ? (() => {
   const projection = projectGod(record.state!, record.events);
-  const room: RoomBrief = { roomId, viewer: 'host', status: record.status, paused: record.paused, presetName: projection.presetName, seats: record.seats.map((s) => ({ seat: s.seat, name: s.name, controller: s.controller })) };
+  const room: RoomBrief = {
+    roomId,
+    viewer: 'host',
+    status: record.status,
+    paused: record.paused,
+    publicModelLabels: record.publicModelLabels === true,
+    presetName: projection.presetName,
+    seats: record.seats.map((s) => {
+      const modelLabel = authorizedSeatModelLabel({ controller: s.controller, adapter: s.adapter, model: s.model }, true);
+      return {
+        seat: s.seat,
+        name: s.name,
+        controller: s.controller,
+        ...(s.controller === 'ai' ? { model: s.adapter === 'mock' ? null : s.model } : {}),
+        ...(modelLabel ? { modelLabel } : {}),
+      };
+    }),
+  };
   const script = buildVideoScript(projection, room);
   return record.uiLocale ? { ...script, uiLocale: record.uiLocale } : script;
 })() : buildPlayerVideo(record, roomId, Number(seatArg));

@@ -14,6 +14,14 @@ import type { ApiProtocol, TokenUsage } from './api';
 export { eventPurpose, gameRecordEvents, buildVideoScript, recordedBadgeOutcome, projectNightRound, nightRoundSummary } from './recording';
 export { videoChaptersFromEvents } from './video-chapters';
 export type { VideoScriptEntry } from './recording';
+export { formatModelShortName, authorizedSeatModelLabel, seatControlLabel, summarizeModelRoster } from './model-labels';
+export type { SeatModelSource, ModelRosterKind, ModelRosterSummary } from './model-labels';
+export { normalizeVoteResult } from './vote-display';
+export type { NormalizedVoter, NormalizedVoteRow, NormalizedVoteResult } from './vote-display';
+export { extractSeatMentions, extractCaptionKeywords } from './mentions';
+export type { SeatMention, MentionAnalysis, CaptionKeywordKind, CaptionKeywordSpan } from './mentions';
+export { deriveWarReportAndResources } from './war-report';
+export type { WarReportFactInput, WarReportItem, AttributedQuote, DerivedResources } from './war-report';
 export { THINKING_MODES, thinkingOptions, thinkingParameters, defaultThinkingMode } from './thinking';
 export type { ThinkingMode, ThinkingOption } from './thinking';
 import type { ThinkingMode } from './thinking';
@@ -442,6 +450,8 @@ export interface RoomSetupView {
   locale?: string;
   roomId: string;
   avatarStyle?: AvatarStyleId;
+  /** 是否在非房主视角和单玩家导出中公开席位模型简称；默认关闭。 */
+  publicModelLabels?: boolean;
   status: 'setup' | 'running' | 'ended';
   paused: boolean;
   presetId: string;
@@ -463,6 +473,7 @@ export interface RoomSetupInput {
   /** 对局语言；旧存档缺省为 zh-CN。 */
   locale?: string;
   avatarStyle?: AvatarStyleId;
+  publicModelLabels?: boolean;
   presetId?: string;
   ruleValues?: Record<string, RuleValue>;
   humanTimeoutSec?: number;
@@ -488,6 +499,8 @@ export interface RoomBrief {
   locale?: string;
   roomId: string;
   avatarStyle?: AvatarStyleId;
+  /** 是否在非房主视角公开席位模型简称；默认关闭。 */
+  publicModelLabels?: boolean;
   status: 'setup' | 'running' | 'ended';
   paused: boolean;
   viewer: ViewerRole;
@@ -499,6 +512,8 @@ export interface RoomBrief {
     controller: Controller;
     /** 仅房主可见的 AI 座位模型名；null 表示模拟玩家。 */
     model?: string | null;
+    /** 经授权裁剪后的公开展示模型简称（仅房主或已开启 publicModelLabels 时返回）。 */
+    modelLabel?: string | null;
   }[];
   participants?: HumanParticipant[];
   /** 候场时也能阅读本局规则，不包含发牌与私密配置。 */

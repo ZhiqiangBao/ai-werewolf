@@ -9,7 +9,20 @@ import { buildHostedVideoScript } from '../../../apps/web/src/video';
 import { projectGod } from '../../engine/src';
 import { TestGame } from '../../engine/test/harness';
 import type { GameEvent, RoomBrief } from '@werewolf/protocol';
-import { buildVideoScript, videoChaptersFromEvents } from '@werewolf/protocol';
+import {
+  authorizedSeatModelLabel,
+  buildVideoScript,
+  extractSeatMentions,
+  formatModelShortName,
+  normalizeVoteResult,
+  summarizeModelRoster,
+  videoChaptersFromEvents,
+} from '@werewolf/protocol';
+import { publicationMetadata, withPublicationDetails } from '../../../scripts/video/publish-copy';
+import { loadScript } from '../../../scripts/video/project';
+import { buildPlayerVideo } from '../src/player-video';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 it('对局视频按事件顺序复盘并生成对应规则卡和主持词', () => {
   const vote: Fact = { sourceSeq: 9, type: 'vote.result', data: { kind: 'exile', rows: [{ target: 4, weight: 3 }], outcome: 'exile', seat: 4, conclusion: '4号被投票放逐。' }, phase: 'day', day: 1, audience: 'public', spoken: true, text: '' };
@@ -131,4 +144,78 @@ it('上帝配音稿按真实选择分配席位声线，每轮女巫不用药只�
   })) };
   expect(completeHosting(altered, altered).chapters.flatMap((chapter) => chapter.entries)
     .find((entry) => entry.sourceSeq === 5 && entry.type === 'hosting.choice')?.text).toBe('我把守护送给11号。');
+});
+
+it('授权模型简称、票型归一化、席号提及与回放状态兼容新旧导出', async () => {
+  expect(formatModelShortName('openai/gpt-6.2-sol')).toBe('gpt-6.2-sol');
+  expect(formatModelShortName('https://api.example.com/v1')).toBeNull();
+  expect(formatModelShortName('sk-testsecret123456')).toBeNull();
+  expect(formatModelShortName('qwen-audio-3.1-tts-flash')).toBeNull();
+  expect(authorizedSeatModelLabel({ controller: 'ai', adapter: 'mock', model: 'gpt-6.2-sol' }, true)).toBeNull();
+  expect(authorizedSeatModelLabel({ controller: 'ai', adapter: 'openai_compatible', model: 'gpt-6.2-sol' }, false)).toBeNull();
+  expect(summarizeModelRoster([
+    { controller: 'ai', adapter: 'openai_compatible', model: 'qwen4-max-preview' },
+    { controller: 'ai', adapter: 'openai_compatible', model: 'qwen4-max-preview' },
+  ]).kind).toBe('same-model');
+
+  const vote = normalizeVoteResult({
+    kind: 'exile',
+    round: 2,
+    sheriff: 12,
+    rows: [
+      { target: 8, weight: 3, voters: [12, 2] },
+      { target: 3, weight: 3, voters: [3, 4, 5] },
+      { target: 4, weight: 1, voters: [6] },
+      { target: 5, weight: 1, voters: [7] },
+      { target: 9, weight: 1, voters: [8] },
+    ],
+    ballots: [{ voter: 12, target: 8, weight: 2 }, { voter: 2, target: 8, weight: 1 }],
+    abstain: [10],
+    outcome: 'pk',
+    conclusion: '8号与3号平票进入PK。',
+  });
+  expect(vote).toMatchObject({ isRunoff: true, isTie: true, compact: true, abstain: [10] });
+  expect(vote.rows.map((r) => r.target)).toEqual([3, 8, 4, 5, 9]);
+  expect(vote.rows[1].voters.find((v) => v.seat === 12)).toMatchObject({ isSheriff: true, weight: 2, nonDefaultWeight: true });
+  expect(normalizeVoteResult({ conclusion: '旧记录结论。' }).hasDetails).toBe(false);
+
+  expect(extractSeatMentions('第2天1.5票，十二号归8，7号称4号和15号是查杀，Seat 11 和 6番', [1, 2, 4, 6, 7, 8, 11, 12]).seats)
+    .toEqual([12, 7, 4, 11, 6]);
+
+  const game = new TestGame({ preset: 'classic9', deal: ['werewolf', 'werewolf', 'werewolf', 'seer', 'witch', 'hunter', 'villager', 'villager', 'villager'] });
+  const events: GameEvent[] = [
+    { seq: 1, day: 1, phase: 'night', type: 'witch.save', audience: [5], text: '女巫救人。', payload: { target: 2 } },
+    { seq: 2, day: 1, phase: 'day', type: 'sheriff.elected', audience: 'public', text: '3号当选警长。', payload: { seat: 3 } },
+    { seq: 3, day: 1, phase: 'day', type: 'speech', audience: 'public', text: '', payload: { seat: 7, content: '8号是查杀' } },
+    { seq: 4, day: 1, phase: 'day', type: 'vote.result', audience: 'public', text: '4号翻牌白痴。', payload: { kind: 'exile', round: 1, sheriff: 3, rows: [], ballots: [], abstain: [], outcome: 'revealed', seat: 4, conclusion: '4号翻牌存活。' } },
+    { seq: 5, day: 1, phase: 'day', type: 'idiot.flip', audience: 'public', text: '4号翻牌。', payload: { seat: 4, role: 'idiot', announced: true } },
+    { seq: 6, day: 1, phase: 'day', type: 'hunter.shot', audience: 'public', text: '6号开枪带走2号。', payload: { shooter: 6, target: 2, role: 'hunter' } },
+  ];
+  const pScript = buildVideoScript(projectGod(game.state, events), { roomId: 'r1', status: 'ended', paused: false, viewer: 'host', presetName: '九人', seats: game.state.players.map((p) => ({ seat: p.seat, name: p.name, controller: 'ai', model: 'gpt-6.2-sol' })), publicModelLabels: false });
+  const playerState = replay({ ...pScript, perspective: 'player', playerSeat: 7, cast: pScript.cast.map((c) => c.seat === 7 ? c : { ...c, role: 'unknown' }), publicRoles: game.state.rules.roles, events: pScript.events.filter((e) => e.audience === 'public') } as any, 6);
+  expect(playerState.sheriff).toBe(3);
+  expect(playerState.revealed.get(4)).toBe('idiot');
+  expect(playerState.revealed.get(6)).toBe('hunter');
+  expect(playerState.revealed.has(8)).toBe(false);
+  expect(playerState.resources.witch.known).toBe(false);
+  expect(playerState.warReport.filter((w) => w.type === 'idiot.flip')).toHaveLength(0);
+
+  const meta = publicationMetadata({ seats: [{ seat: 1, controller: 'ai', adapter: 'mock', model: 'ignored' }] }, { roomId: 'r1', ruleCard: '规则', cast: [{ seat: 1, name: '1号', role: 'villager', roleName: '平民', factionName: '好人', voiceKey: 'seat-1' }] });
+  expect(meta.seats[0].model).toBeNull();
+  expect(withPublicationDetails('# 标题\nx\n# 简介\ny', meta)).toContain('AI（模型未记录）');
+
+  const tmp = mkdtempSync(join(process.cwd(), 'data', 'test-tmp-'));
+  try {
+    mkdirSync(join(tmp, 'rooms'), { recursive: true });
+    mkdirSync(join(tmp, 'exports'), { recursive: true });
+    const rec = { id: 'v1room', status: 'ended', paused: false, avatarStyle: 'storybook', createdAt: 1, hostToken: 'h', spectatorToken: 's', seatTokens: [], presetId: 'classic9', ruleValues: {}, humanTimeoutSec: 90, aiPacingMs: 1200, seats: game.state.players.map((p) => ({ seat: p.seat, name: p.name, controller: 'ai', adapter: 'mock', baseUrl: '', model: '', apiKeyEnc: null, apiKeyMask: null, temperature: 0.7, style: 'calm', persona: '', toolMode: 'tools', timeoutSec: 90 })), seed: null, rules: game.state.rules, state: { ...game.state, result: { winner: 'good', winnerName: '好人', reason: 'ok' } }, events, actions: [], deadlines: {} } as any;
+    writeFileSync(join(tmp, 'rooms', 'v1room.json'), JSON.stringify(rec));
+    const v1 = buildPlayerVideo(rec, 'v1room', 7, { version: 1 });
+    writeFileSync(join(tmp, 'exports', 'v1room-player-7-video-script.json'), JSON.stringify(v1));
+    await expect(loadScript({ roomId: 'v1room', dataDir: tmp, playerSeat: 7 })).resolves.toMatchObject({ version: 1, playerSeat: 7 });
+    writeFileSync(join(tmp, 'exports', 'v1room-player-7-video-script.json'), JSON.stringify({ ...v1, cast: v1.cast.map((c) => ({ ...c, role: 'seer' })) }));
+    await expect(loadScript({ roomId: 'v1room', dataDir: tmp, playerSeat: 7 })).rejects.toThrow();
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

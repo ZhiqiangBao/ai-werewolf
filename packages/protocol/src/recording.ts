@@ -1,4 +1,5 @@
 import { gameText } from './locale';
+import { authorizedSeatModelLabel } from './model-labels';
 import { videoChaptersFromEvents } from './video-chapters';
 export type { VideoScriptEntry } from './video-chapters';
 import type { GameEvent, GodProjection, NightActionKind, NightActionRound, NightRoundKind, RoomBrief, Seat, Thought } from './index';
@@ -126,8 +127,9 @@ export function gameRecordEvents(events: GameEvent[], locale: string | undefined
 }
 
 /** 未配音的剪辑稿，不把模型网络等待时间冒充成片时间。 */
-export function buildVideoScript(p: GodProjection, room: RoomBrief) {
+export function buildVideoScript(p: GodProjection, room: RoomBrief, options?: { version?: 1 | 2 }) {
   if (p.viewer.kind !== 'god' || room.viewer !== 'host') throw new Error(gameText(p.locale, "只有上帝视角可以导出完整剪辑稿"));
+  const version: 1 | 2 = options?.version === 1 ? 1 : 2;
   const narrated = gameRecordEvents(p.events, p.locale).filter((event) => !PRIVATE_STATUS.has(event.type));
   const narratedBySeq = new Map(narrated.map((e) => [e.seq, e]));
   const roleOf = new Map(p.god.roles.map((role) => [role.seat, role.role]));
@@ -152,10 +154,26 @@ export function buildVideoScript(p: GodProjection, room: RoomBrief) {
     return [{ sourceSeq: e.seq, day: e.day, phase: e.phase, type: e.type, audience: e.audience, spoken: narratedBySeq.has(e.seq), text: narratedBySeq.get(e.seq)?.text ?? e.text, data }];
   });
   return {
-    format: 'werewolf-video-script', version: 1, perspective: 'god', timing: 'untimed',
+    format: 'werewolf-video-script', version, perspective: 'god', timing: 'untimed',
     locale: p.locale ?? 'zh-CN', roomId: room.roomId, presetName: p.presetName, status: p.status,
+    ...(version === 2 ? { publicModelLabels: room.publicModelLabels === true } : {}),
     ruleCard: p.ruleCard,
-    cast: p.god.roles.map((r) => ({ seat: r.seat, name: p.seats.find((s) => s.seat === r.seat)?.name ?? gameText(p.locale, "{0}号", r.seat), role: r.role, roleName: r.roleName, factionName: r.factionName, voiceKey: `seat-${r.seat}` })),
+    cast: p.god.roles.map((r) => {
+      const seatBrief = room.seats.find((s) => s.seat === r.seat);
+      const modelLabel = version === 2 && seatBrief
+        ? authorizedSeatModelLabel({ controller: seatBrief.controller, adapter: seatBrief.model === null ? 'mock' : undefined, model: seatBrief.model, modelLabel: seatBrief.modelLabel }, true)
+        : null;
+      return {
+        seat: r.seat,
+        name: p.seats.find((s) => s.seat === r.seat)?.name ?? gameText(p.locale, "{0}号", r.seat),
+        role: r.role,
+        roleName: r.roleName,
+        factionName: r.factionName,
+        voiceKey: `seat-${r.seat}`,
+        ...(version === 2 && seatBrief ? { controller: seatBrief.controller } : {}),
+        ...(modelLabel ? { modelLabel } : {}),
+      };
+    }),
     events, chapters: videoChaptersFromEvents(events, p.locale, fallbackSeqs), result: p.result ?? null,
   };
 }

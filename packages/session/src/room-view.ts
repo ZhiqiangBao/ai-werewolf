@@ -1,4 +1,4 @@
-import { DEFAULT_GAME_LOCALE, deathCauses, gameText } from '@werewolf/protocol';
+import { DEFAULT_GAME_LOCALE, authorizedSeatModelLabel, deathCauses, gameText } from '@werewolf/protocol';
 import type { GodProjection, HumanParticipant, Projection, RoomBrief, RoomSetupView, Seat, SeatConfigView, ViewResponse } from '@werewolf/protocol';
 import { buildRuleCard, buildRules, getPreset, projectGod, projectSeat, projectSpectator } from '@werewolf/engine';
 import { ApiFailure } from './room-failure';
@@ -30,6 +30,7 @@ export class RoomViewService {
       roomId: rec.id,
       locale: rec.rules?.locale ?? rec.locale ?? DEFAULT_GAME_LOCALE,
       avatarStyle: rec.avatarStyle,
+      publicModelLabels: rec.publicModelLabels === true,
       status: rec.status,
       paused: rec.paused,
       presetId: rec.presetId,
@@ -108,19 +109,27 @@ export class RoomViewService {
   }
 
   brief(rec: RoomReadRecord, viewer: Viewer): RoomBrief {
+    const showModelLabels = viewer.role === 'host' || rec.publicModelLabels === true;
     return {
       roomId: rec.id,
       locale: rec.rules?.locale ?? rec.locale ?? DEFAULT_GAME_LOCALE,
       avatarStyle: rec.avatarStyle,
+      publicModelLabels: rec.publicModelLabels === true,
       status: rec.status,
       paused: rec.paused,
       viewer: viewer.role,
       ...(viewer.role === 'seat' ? { seat: viewer.seat } : {}),
       presetName: rec.rules?.presetName ?? gameText(rec.locale, getPreset(rec.presetId).name),
-      seats: rec.seats.map((s) => ({
-        seat: s.seat, name: s.name, controller: s.controller,
-        ...(viewer.role === 'host' && s.controller === 'ai' ? { model: s.adapter === 'mock' ? null : s.model } : {}),
-      })),
+      seats: rec.seats.map((s) => {
+        const modelLabel = showModelLabels
+          ? authorizedSeatModelLabel({ controller: s.controller, adapter: s.adapter, model: s.model }, true)
+          : null;
+        return {
+          seat: s.seat, name: s.name, controller: s.controller,
+          ...(viewer.role === 'host' && s.controller === 'ai' ? { model: s.adapter === 'mock' ? null : s.model } : {}),
+          ...(modelLabel ? { modelLabel } : {}),
+        };
+      }),
       participants: this.participants(rec),
       ...(rec.status === 'setup' ? { ruleCard: buildRuleCard(buildRules(rec.presetId, rec.ruleValues, { locale: rec.locale })) } : {}),
     };
@@ -159,7 +168,19 @@ export class RoomViewService {
   }
 
   private signature(rec: RoomReadRecord, viewer: Viewer): string {
-    const room = [rec.status, rec.paused, rec.avatarStyle, rec.seats.map((s) => [s.seat, s.name, s.controller]), this.participants(rec)];
+    const showLabels = rec.publicModelLabels === true;
+    const room = [
+      rec.status,
+      rec.paused,
+      rec.avatarStyle,
+      showLabels,
+      rec.seats.map((s) => viewer.role === 'host'
+        ? [s.seat, s.name, s.controller, s.adapter, s.model]
+        : showLabels
+          ? [s.seat, s.name, s.controller, authorizedSeatModelLabel({ controller: s.controller, adapter: s.adapter, model: s.model }, true)]
+          : [s.seat, s.name, s.controller]),
+      this.participants(rec),
+    ];
     if (!rec.state) return JSON.stringify([room, rec.presetId, rec.ruleValues]);
     const p = this.project(rec, viewer);
     return JSON.stringify([

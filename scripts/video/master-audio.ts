@@ -40,7 +40,8 @@ export async function masterProject(source: Script) {
       presetName: projection.presetName, seats: room.seats.map((seat: any) => ({ seat: seat.seat, name: seat.name, controller: seat.controller })) }) as unknown as Script;
   }
   const eventIdentity = (event: Script['events'][number]) => [event.sourceSeq,event.day,event.phase,event.type,event.audience];
-  const sameFacts = isDeepStrictEqual(master.events.map(eventIdentity), canonical.events.map(eventIdentity)) && isDeepStrictEqual(master.cast, canonical.cast) &&
+  const castIdentity = (cast: Script['cast']) => cast.map((c) => [c.seat, c.name, c.role, c.roleName, c.factionName, c.voiceKey]);
+  const sameFacts = isDeepStrictEqual(master.events.map(eventIdentity), canonical.events.map(eventIdentity)) && isDeepStrictEqual(castIdentity(master.cast), castIdentity(canonical.cast)) &&
     isDeepStrictEqual(master.result, canonical.result) && (master.locale ?? 'zh-CN') === (canonical.locale ?? 'zh-CN');
   if (!sameFacts) { if (explicit) throw Error(`VIDEO_MASTER_PROJECT does not match the authorized game facts: ${directory}`); return undefined; }
   // New host-attribution fields can change one event in an otherwise identical historic match.
