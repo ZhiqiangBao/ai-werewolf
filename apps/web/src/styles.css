@@ -410,3 +410,48 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
   .god-table th, .god-table td { padding: 7px 3px; }
   .vote-row { grid-template-columns: minmax(4.2em, max-content) minmax(0, 1fr); }
 }
+
+/* Lobby settings and the public speech surface share the existing palette. */
+.home-settings { width: min(1000px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); }
+.home-settings::backdrop { background: #08101dcc; }
+.home-settings > .panel, .speech-settings-inline { margin-top: 16px; }
+.speech-settings-inline { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.home-presets { margin: 32px 0; }
+.home-preset-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.home-preset-list .btn { display: inline-flex; gap: 12px; }
+.table-center:has(.table-caption), .table-center:has(.table-action) { width: min(48%, 460px); pointer-events: auto; }
+.table-caption, .table-action { color: #fff8e8; background: #10232be8; border: 1px solid #d9c18a99; border-radius: 10px; padding: 10px 14px; text-shadow: none; overflow-wrap: anywhere; }
+.table-caption-meta { display: flex; justify-content: center; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.table-caption-meta span { font-size: 11px; color: #e5dbc1; }
+.table-caption details summary { white-space: pre-wrap; cursor: pointer; text-align: left; max-height: 12em; overflow: auto; }
+.table-caption details:not([open]) summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.table-action { font-size: clamp(15px, 1.5vw, 22px); font-weight: 700; }
+.council-seat.caption-speaker { outline: 3px solid #fbe09b; outline-offset: 2px; }
+.council-seat.mentioned { border: 3px dashed #ffdf84; }
+.seat-control { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px; }
+.theater-mode { max-width: none; }
+.theater-mode .theater-secondary { display: none; }
+@media (min-width: 1251px) { .game { grid-template-columns: minmax(0, 1fr) 400px; } }
+@media (max-width: 760px) { .home-nav .btn { display: inline-flex; } .home-nav { flex-wrap: wrap; padding-block: 10px; } .home-settings { padding: 16px; } }
+@media (max-width: 580px) { .seat-control { display: none; } .game-left:has(#player-action) { display: flex; flex-direction: column; } .game-left:has(#player-action) #player-action { order: -1; } }
+
+/* Give the table more of the available frame while keeping the action panel in normal flow. */
+.game-wrap { padding: 12px; }
+.scene-caption { padding: 10px 16px 2px; }
+.scene-caption h2 { font-size: 18px; margin: 0; }
+.scene-caption .eyebrow { display: none; }
+.council-board { margin-top: 0; }
+@media (min-width: 1051px) { .game { gap: 12px; } .theater-mode .game { grid-template-columns: minmax(0, 1fr) 380px; } .theater-mode .council-board { height: max(600px, min(calc(43cqw + 250px), 820px)); } }
+@media (max-width: 580px) { .game-wrap { padding-inline: 6px; } .scene-caption { padding: 7px 10px 0; } .scene-caption h2 { font-size: 16px; } .table-center:has(.table-caption), .table-center:has(.table-action) { width: 48%; } .table-caption, .table-action { padding: 6px 7px; font-size: 11px; } .table-caption-meta span { font-size: 9px; } }
+
+.connection-status { position: sticky; top: 0; z-index: 40; }
+@media (min-width: 761px) { .home-hero { height: 430px; } .hero-copy { padding-top: 35px; } .hero-copy h1 { margin: 12px 0; font-size: clamp(36px, 3.5vw, 52px); } .hero-copy p { margin-bottom: 16px; } .hero-tableau { top: 16px; } }
+@media (max-width: 760px) { .home-hero { height: 360px; } .hero-copy { padding-top: 28px; } .hero-copy h1 { margin: 10px 0; font-size: 38px; } .hero-copy p { margin-bottom: 14px; } .hero-tableau, .hero-bottom { display: none; } }
+
+/* Seat number and authorized identity remain anchored to the portrait above effects and state marks. */
+.seat-number, .role-corner { z-index: 10; }
+.role-corner { max-width: calc(100% - 14px); white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+.sheriff-badge, .self-badge, .seat-election { z-index: 7; }
+.dead-badge { top: 32%; z-index: 6; padding: 2px 4px; }
+
+.council-scene.night::before { background: radial-gradient(ellipse at 50% 58%, #edca7920, transparent 45%), linear-gradient(#20365a44, transparent 25%, #28436730 72%, #1b315a77); }

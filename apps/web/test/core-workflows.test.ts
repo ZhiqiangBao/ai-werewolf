@@ -8,7 +8,12 @@ import { MemoryStore, RoomManager, SecretBox } from '../../../packages/session/s
 import { seatIdentity } from '../src/game-ui';
 import { ToolForm } from '../src/components/TaskPanel';
 import { I18nProvider } from '../src/i18n';
-import type { GodProjection, RoomBrief } from '@werewolf/protocol';
+import type { GameEvent, GodProjection, RoomBrief } from '@werewolf/protocol';
+import { publicCaption } from '../src/components/TableWithCaption';
+import { VoteChart } from '../src/components/VoteChart';
+import { lobbyPhase } from '../src/lobby-phase';
+import { SpeechPlaybackController } from '../src/speech-playback';
+import type { SpeechOutputEvents } from '../src/speech-output';
 import { GodPanel } from '../src/components/GodPanel';
 import { skillEffectForEvent } from '../../../packages/protocol/src/skill-effects';
 import { replay as replayVideo } from '../../../scripts/video/replay';
@@ -106,4 +111,53 @@ it.each(['shoot', 'hold', 'hold-revealed', 'explode'])('狼王 %s 的亮牌及�
     const shot = game.events.find((event) => event.type === 'wolf_king.shot')!;
     expect(skillEffectForEvent(shot, { kind: 'spectator' }, shot.seq)).toMatchObject({ target: 5, kind: 'shot' });
   }
+});
+
+
+it('圆桌字幕只显示已提交公开原话，播放旧句时跟随播放项', () => {
+  const event = (seq: number, audience: GameEvent['audience'], text: string): GameEvent => ({ seq, day: 1, phase: 'day', type: 'speech', audience, text, payload: { seat: seq, content: text } });
+  const events = [event(1, 'public', '我说：2号，等一等。'), event(2, [1], '私密内容'), event(3, 'public', '第三席原话！')];
+  const old = { seq: 1, seat: 1, text: '我说：2号，等一等。' };
+  expect(publicCaption(events, old, true)).toEqual(old);
+  expect(publicCaption(events, null, false)).toMatchObject({ seat: 3, text: '第三席原话！' });
+  expect(publicCaption(events, { seq: 2, seat: 2, text: '私密内容' }, true)).toBeNull();
+  expect(publicCaption(events, { ...old, text: '伪造' }, true)).toBeNull();
+  expect(publicCaption(events, null, true)).toBeNull();
+});
+
+it('票型展示使用当轮票重，旧记录缺明细时保留结论', () => {
+  const event = { seq: 1, day: 1, phase: 'day', type: 'vote.result', audience: 'public', text: '旧记录结论', payload: {} } as GameEvent;
+  expect(renderToStaticMarkup(createElement(VoteChart, { event }))).toContain('旧记录结论');
+  const vote = { ...event, payload: { kind: 'exile', round: 2, sheriff: 2, rows: [{ target: 3, weight: 3, voters: [1, 2] }], ballots: [{ voter: 1, weight: 1 }, { voter: 2, weight: 2 }], abstain: [4] } };
+  const html = renderToStaticMarkup(createElement(VoteChart, { event: vote }));
+  expect(html).toContain('放逐 PK 投票');
+  expect(html).toContain('×2');
+  expect(html).toContain('弃票：4号');
+});
+
+
+it('大厅与筹备默认白天，保留明确选择的夜景', () => {
+  try {
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    expect(lobbyPhase()).toBe('day');
+    vi.stubGlobal('localStorage', { getItem: () => 'night' });
+    expect(lobbyPhase()).toBe('night');
+    vi.stubGlobal('localStorage', { getItem: () => { throw Error('unavailable'); } });
+    expect(lobbyPhase()).toBe('day');
+  } finally { vi.unstubAllGlobals(); }
+});
+
+
+it('跳过播放项后沿队列继续，旧音频的延迟回调不会跳过下一条', () => {
+  const callbacks: SpeechOutputEvents[] = [];
+  const played: number[] = [];
+  const player = new SpeechPlaybackController(() => {});
+  player.setSource(() => ({ play: async (item, _rate, events) => { played.push(item.seq); callbacks.push(events); }, stop: () => {}, pause: () => {}, resume: async () => {}, setRate: () => {} }));
+  const first = { seq: 1, seat: 1, text: '第一条' }, second = { seq: 2, seat: 2, text: '第二条' };
+  player.sync([first]); player.start([first]); player.sync([first, second]);
+  player.skip();
+  expect(played).toEqual([1, 2]);
+  callbacks[0].ended();
+  expect(player.snapshot().current?.seq).toBe(2);
+  player.dispose();
 });

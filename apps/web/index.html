@@ -8,7 +8,8 @@
     <title>AI 狼人杀</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%235b49e0'/><path d='M22.4 19.4A7.7 7.7 0 0 1 12.6 9.6a7.7 7.7 0 1 0 9.8 9.8Z' fill='%23fff3c9'/><path d='M7 26.5l3-6 2 3 2-5 2 5 2-3 3 6z' fill='%23ff8f9a'/></svg>" />
   </head>
-  <body>
+  <body data-phase="day">
+    <script>try { if (localStorage.getItem('werewolf.lobby-phase') === 'night') document.body.dataset.phase = 'night'; } catch { /* Daylight is the default. */ }</script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

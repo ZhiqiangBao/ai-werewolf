@@ -31,9 +31,10 @@ export function useCatalog(): Catalog | null {
 }
 
 /** 订阅本凭证的更新：收到推送就重新拉取自己的视图。 */
-export function useStream(roomId: string, token: string, onUpdate: () => void): void {
+export function useStream(roomId: string, token: string, onUpdate: () => void, onConnection?: (connected: boolean) => void): void {
   const ref = useRef(onUpdate);
   ref.current = onUpdate;
+  const connectionRef = useRef(onConnection); connectionRef.current = onConnection;
   const scope = useMemo(() => ({}), [roomId, token]);
   const currentScope = useRef(scope); currentScope.current = scope;
   useEffect(() => {
@@ -41,7 +42,8 @@ export function useStream(roomId: string, token: string, onUpdate: () => void): 
     const es = new EventSource(streamUrl(roomId, token));
     const update = scopedCallback(() => active && currentScope.current === scope, () => ref.current());
     es.addEventListener('update', update);
-    es.onopen = update;
+    es.onopen = () => { if (active && currentScope.current === scope) connectionRef.current?.(true); update(); };
+    es.onerror = () => { if (active && currentScope.current === scope) connectionRef.current?.(false); };
     const timer = setInterval(update, 20_000);
     const onFocus = update;
     window.addEventListener('focus', onFocus);
@@ -73,8 +75,9 @@ export function useView(roomId: string, token: string) {
     void refresh();
     return () => loader.deactivate();
   }, [loader, refresh]);
-  useStream(roomId, token, () => void refresh());
-  return { data: snapshot?.loader === loader ? snapshot.data : null, error: snapshot?.loader === loader ? snapshot.error : null, refresh };
+  const [connection, setConnection] = useState<{ loader: ViewLoader<ViewResponse>; connected: boolean } | null>(null);
+  useStream(roomId, token, () => void refresh(), (connected) => setConnection({ loader, connected }));
+  return { disconnected: connection?.loader === loader && !connection.connected, data: snapshot?.loader === loader ? snapshot.data : null, error: snapshot?.loader === loader ? snapshot.error : null, refresh };
 }
 
 export function useNow(intervalMs = 500): number {

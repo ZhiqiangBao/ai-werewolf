@@ -73,7 +73,7 @@ export function useSpeechPlayback(roomId: string, token: string, projection: Pro
   const read = (event: GameEvent) => { const item = audibleSpeech([event], projection?.locale)[0]; if (item) player.read(item); };
   const changeSource = (value: string) => { if (!value) player.setSource(null); setSource(value); localStorage.setItem('werewolf-speech-source', value); };
   return { audio, ...state, rate, setRate, read, start: () => player.start(items), stop: () => player.stop(),
-    retry: () => player.retry(), togglePause: () => player.togglePause(), source, providers, providerError, native, voices, voice, changeVoice: setVoice, changeSource };
+    retry: () => player.retry(), skip: () => player.skip(), togglePause: () => player.togglePause(), source, providers, providerError, native, voices, voice, changeVoice: setVoice, changeSource };
 }
 
 export type SpeechPlayback = ReturnType<typeof useSpeechPlayback>;
@@ -118,6 +118,7 @@ function SpeechControls({ player }: { player: SpeechPlayback }) {
       <button className="btn sm primary" disabled={!player.source && !player.enabled} onClick={player.enabled ? player.stop : player.start}>{t(player.enabled ? '关闭自动朗读并清空队列' : '开启自动朗读')}</button>
       <button className="btn sm" disabled={(!player.current && !player.queued && !player.paused) || player.failed || player.yielding} onClick={() => void player.togglePause()}>{t(player.paused ? '继续播放' : '暂停')}</button>
       {player.failed && <button className="btn sm primary" disabled={!player.source || player.yielding} onClick={player.retry}>{t('重试当前发言')}</button>}
+      <button className="btn sm" disabled={!player.current && !player.queued} onClick={player.skip}>{t('跳到下一条')}</button>
       <button className="btn sm" disabled={!player.current && !player.queued} onClick={player.stop}>{t('停止并清空队列')}</button>
       <label className="row small">{t('语速')} <select aria-label={t('朗读语速')} value={player.rate} onChange={(e) => player.setRate(Number(e.target.value))}>
         {[.8, 1, 1.25, 1.5, 2].map((value) => <option key={value} value={value}>{value}×</option>)}

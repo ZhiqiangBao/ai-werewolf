@@ -1,7 +1,7 @@
 import { deathLabel, gameText, type SeatDeathView } from '@werewolf/protocol';
 import { useI18n } from '../i18n';
 import { DeathMark } from './DeathMark';
-import { useLayoutEffect, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Catalog, GodSeatInfo, Projection, RoomBrief } from '@werewolf/protocol';
 import { publicActivity, publicElection, seatIdentity, seatPosition } from '../game-ui';
 import { phaseLabel, roleTone, seatStyle } from '../util';
@@ -17,11 +17,14 @@ interface Props {
   roles?: GodSeatInfo[];
   deaths?: SeatDeathView[];
   effectScope: string;
+  caption?: ReactNode;
+  captionSpeaker?: number;
+  mentionedSeats?: number[];
 }
 
 const art = '/art/moon-village/';
 
-export function SeatRing({ projection: p, room, catalog, roles, deaths = [], effectScope }: Props) {
+export function SeatRing({ projection: p, room, catalog, roles, deaths = [], effectScope, caption, captionSpeaker, mentionedSeats = [] }: Props) {
   const { t } = useI18n();
   const locale = p.locale ?? room.locale;
   const gt = (source: string, ...args: unknown[]) => gameText(locale, source, ...args);
@@ -39,6 +42,8 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
     return info ? seatIdentity(p, info, roles, p.locale ?? room.locale) : {};
   };
   const selectedRole = selected ? roleFor(selected.seat) : null;
+  const actionLabels = { guard: ['守护', 'Protect', '護衛'], inspect: ['查验', 'Inspect', '占い'], poison: ['用毒', 'Poison', '毒'], shot: ['开枪', 'Shoot', '発砲'], wolf: ['袭击', 'Attack', '襲撃'], mimic: ['模仿', 'Mimic', '模倣'] } as const;
+  const actionLabel = effect ? actionLabels[effect.kind][locale === 'en' ? 1 : locale === 'ja' ? 2 : 0] : '';
   const deathFor = (seat: number) => deaths.find((d) => d.seat === seat)?.causes ?? ['other' as const];
 
   return (
@@ -51,13 +56,13 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
         <div className="table-fallback" aria-hidden="true" />
         <img className="council-table" src={art + 'table-' + (p.phase === 'day' ? 'day' : 'night') + '-v1.webp'} alt="" draggable={false} />
         <div className="table-center">
-          <span className="table-ornament" aria-hidden="true">✦</span>
-          <PhaseIcon phase={p.status === 'ended' ? 'end' : p.phase} size={30} />
-          <div className="day-label">{dayLabel}</div>
-          <div className="table-rule" />
-          <div className="table-stage" aria-live="polite">{p.stage}</div>
-          {room.paused && p.status !== 'ended' && <span className="table-paused"><Icon name="pause" size={12} />{gt('对局已暂停')}</span>}
-          <span className="table-ornament bottom" aria-hidden="true">◆</span>
+          {effect ? <div className="table-action" role="status">{actionLabel} → {gt('{0}号', effect.target)}</div> : caption || <>
+            <PhaseIcon phase={p.status === 'ended' ? 'end' : p.phase} size={30} />
+            <div className="day-label">{dayLabel}</div>
+            <div className="table-rule" />
+            <div className="table-stage" aria-live="polite">{p.stage}</div>
+            {room.paused && p.status !== 'ended' && <span className="table-paused"><Icon name="pause" size={12} />{gt('对局已暂停')}</span>}
+          </>}
         </div>
         {p.seats.map((s, i) => {
           const position = seatPosition(i, n);
@@ -66,8 +71,10 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
           const activity = publicActivity({ ...p, locale }, s);
           const candidate = election.phase === 'running' && election.candidates.has(s.seat) && !election.withdrawn.has(s.seat);
           const withdrawn = election.phase === 'running' && election.withdrawn.has(s.seat);
-          const states = [s.alive ? gt('存活') : deathLabel(deathFor(s.seat), locale), s.sheriff ? gt('警长') : '', candidate ? gt('已上警') : '', withdrawn ? gt('已退水') : '', activity === 'speech' ? gt('正在发言') : activity === 'action' ? p.stage : '', roleName ?? '', s.seat === me ? t('我') : ''].filter(Boolean);
-          const cls = ['council-seat', position.cos > .8 ? 'seat-side-right' : position.cos < -.8 ? 'seat-side-left' : '', !s.alive ? 'dead' : '', s.seat === me ? 'me' : '', activity === 'speech' ? 'speaking' : activity === 'action' ? 'acting' : '', s.sheriff ? 'is-sheriff' : '', picked === s.seat ? 'selected' : ''].filter(Boolean).join(' ');
+          const brief = room.seats.find((seat) => seat.seat === s.seat);
+          const control = brief?.modelLabel || (brief?.controller === 'human' ? t('真人') : brief?.controller === 'ai' ? brief.model === null ? t('模拟玩家') : 'AI' : t('未知'));
+          const states = [captionSpeaker === s.seat ? t('字幕发言人') : '', mentionedSeats.includes(s.seat) ? t('发言中提及') : '', control,s.alive ? gt('存活') : deathLabel(deathFor(s.seat), locale), s.sheriff ? gt('警长') : '', candidate ? gt('已上警') : '', withdrawn ? gt('已退水') : '', activity === 'speech' ? gt('正在发言') : activity === 'action' ? p.stage : '', roleName ?? '', s.seat === me ? t('我') : ''].filter(Boolean);
+          const cls = ['council-seat', position.cos > .8 ? 'seat-side-right' : position.cos < -.8 ? 'seat-side-left' : '', !s.alive ? 'dead' : '', s.seat === me ? 'me' : '', activity === 'speech' ? 'speaking' : activity === 'action' ? 'acting' : '', s.sheriff ? 'is-sheriff' : '', picked === s.seat ? 'selected' : '', captionSpeaker === s.seat ? 'caption-speaker' : '', mentionedSeats.includes(s.seat) ? 'mentioned' : ''].filter(Boolean).join(' ');
           return (
             <button key={s.seat} className={cls} style={{ '--cos': position.cos, '--sin': position.sin, '--speech-side-offset': '0px', '--seat-outset-y': position.sin < -.7 ? '-10px' : '14px', '--mobile-outset-y': position.sin < -.7 ? '-6px' : '0px', '--mx': position.mobileX + '%', '--my': position.mobileY + '%', ...seatStyle(s.seat) } as CSSProperties}
               aria-label={t('{0} {1}，{2}', gt('{0}号', s.seat), s.name, states.join('，'))} aria-pressed={picked === s.seat} onClick={() => setPicked(picked === s.seat ? null : s.seat)}>
@@ -80,13 +87,13 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
                 {candidate ? <span className="candidate-mark seat-election" title={gt('已上警')}><Icon name="flag" size={11} />{gt('上警')}</span> : withdrawn ? <span className="withdrawn-mark seat-election" title={gt('已退水')}><Icon name="withdraw" size={11} />{gt('退水')}</span> : null}
                 {!s.alive && <span className="dead-badge"><DeathMark causes={deathFor(s.seat)} locale={locale} /></span>}
               </span>
-              <span className="seat-name" title={s.name === s.seat + '号' || s.name === gt('{0}号', s.seat) ? t('可在开局前设置昵称') : s.name}>{s.name === s.seat + '号' || s.name === gt('{0}号', s.seat) ? t('未命名') : s.name}</span>
+              <span className="seat-control" title={control}>{control}</span><span className="seat-name" title={s.name === s.seat + '号' || s.name === gt('{0}号', s.seat) ? t('可在开局前设置昵称') : s.name}>{s.name === s.seat + '号' || s.name === gt('{0}号', s.seat) ? t('未命名') : s.name}</span>
             </button>
           );
         })}
       </div>
       {selected && <div className="seat-inspector" aria-label={t('{0}座位详情', gt('{0}号', selected.seat))}>
-        <RoleIcon role={selectedRole?.role} size={24} /><div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathFor(selected.seat), locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''} · {selectedRole?.name ?? gt('身份隐藏')} · {room.seats.find((s) => s.seat === selected.seat)?.controller === 'human' ? t('真人操作') : t('AI 控制')}</span></div>
+        <RoleIcon role={selectedRole?.role} size={24} /><div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathFor(selected.seat), locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''} · {selectedRole?.name ?? gt('身份隐藏')} · {room.seats.find((s) => s.seat === selected.seat)?.modelLabel || (room.seats.find((s) => s.seat === selected.seat)?.controller === 'human' ? t('真人操作') : t('AI 控制'))}</span></div>
         <button className="icon-button" aria-label={t('关闭座位详情')} onClick={() => setPicked(null)}><Icon name="close" size={17} /></button>
       </div>}
       <footer className="scene-footer"><span><i className="live-dot" />{gt('存活')} <b>{alive}</b><span className="dim"> / {n}</span></span><span className="scene-legend"><Icon name="mic" size={12} />{gt('普通发言')}<Icon name="flag" size={12} />{gt('上警')}<Icon name="sheriff" size={14} />{gt('警长')}</span><span className="scene-hint">{t('点按座位查看详情')}</span></footer>

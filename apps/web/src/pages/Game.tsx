@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lobbyPhase } from '../lobby-phase';
 import type { GodProjection, Projection, RoomBrief, RoomSetupView, ToolCall, ViewResponse } from '@werewolf/protocol';
 import { gameText } from '@werewolf/protocol';
 import { UiLanguagePicker, useI18n } from '../i18n';
@@ -10,7 +11,7 @@ import { EventLog } from '../components/EventLog';
 import { GodPanel } from '../components/GodPanel';
 import { Logo, PhaseIcon } from '../components/Icons';
 import { AVATAR_STYLES, applyAvatarStyle, initializeAvatarStyle } from '../avatar-style';
-import { SeatRing } from '../components/SeatRing';
+import { TableWithCaption } from '../components/TableWithCaption';
 import { TaskPanel } from '../components/TaskPanel';
 import { ThoughtFeed } from '../components/ThoughtFeed';
 import { HumanLobby, HumanStatus } from '../components/HumanPlayers';
@@ -28,8 +29,8 @@ function TopBar({ room, projection, who, children }: { room: RoomBrief; projecti
     return initializeAvatarStyle;
   }, [room.avatarStyle]);
   // 场景与公共控件随昼夜切换。
-  useEffect(() => {
-    document.body.dataset.phase = phase;
+  useLayoutEffect(() => {
+    document.body.dataset.phase = phase === 'setup' ? lobbyPhase() : phase;
     return () => {
       delete document.body.dataset.phase;
     };
@@ -79,9 +80,9 @@ function Loading({ error }: { error: string | null }) {
   );
 }
 
-function StaleView({ error }: { error: string | null }) {
+function StaleView({ error, disconnected = false }: { error: string | null; disconnected?: boolean }) {
   const { t } = useI18n();
-  return error ? <div className="error-box" role="alert">{t('连接中断，画面未更新：{0}', error)}</div> : null;
+  return error || disconnected ? <div className="error-box connection-status" role="alert">{error ? t('连接中断，画面未更新：{0}', error) : t('实时连接已断开，正在重连。')}</div> : null;
 }
 
 /** 不显示凭证；仅作为动画游标的内存隔离范围。 */
@@ -95,19 +96,19 @@ function animationScope(roomId: string, token: string, p: Projection): string {
 
 export function HostPage({ roomId, token }: { roomId: string; token: string }) {
   const { t } = useI18n();
-  const { data, error, refresh } = useView(roomId, token);
+  const { data, error, refresh, disconnected } = useView(roomId, token);
   if (!data) return <Loading error={error} />;
   if (data.room.viewer !== 'host') return <Loading error={t('这个链接不是房主链接。')} />;
   if (data.room.status === 'setup' || !data.projection) {
     return (
       <>
         <TopBar room={data.room} projection={null} who={t('房主')} />
-        <StaleView error={error} />
+        <StaleView error={error} disconnected={disconnected} />
         <Setup roomId={roomId} token={token} onStarted={() => void refresh()} />
       </>
     );
   }
-  return <><StaleView error={error} /><HostGame roomId={roomId} token={token} room={data.room} projection={data.projection as GodProjection} presentation={data.presentation} refresh={refresh} /></>;
+  return <><StaleView error={error} disconnected={disconnected} /><HostGame roomId={roomId} token={token} room={data.room} projection={data.projection as GodProjection} presentation={data.presentation} refresh={refresh} /></>;
 }
 
 function HostGame({ roomId, token, room, projection: p, presentation, refresh }: { roomId: string; token: string; room: RoomBrief; projection: GodProjection; presentation?: ViewResponse['presentation']; refresh: () => Promise<void> }) {
@@ -192,7 +193,7 @@ function HostGame({ roomId, token, room, projection: p, presentation, refresh }:
             {p.result && <ResultBanner result={p.result} locale={p.locale ?? room.locale} />}
             <HumanStatus participants={room.participants ?? []} seats={room.seats} />
             <div className="panel">
-              <SeatRing projection={p} room={room} catalog={catalog} roles={p.god.roles} deaths={presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
+              <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} roles={p.god.roles} deaths={presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>
             <div className="panel">
               <div className="tabs">
@@ -244,7 +245,7 @@ function HostGame({ roomId, token, room, projection: p, presentation, refresh }:
 
 export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
   const { t } = useI18n();
-  const { data, error, refresh } = useView(roomId, token);
+  const { data, error, refresh, disconnected } = useView(roomId, token);
   const catalog = useCatalog();
   const speech = useSpeechPlayback(roomId, token, data?.projection ?? null, data?.room, data?.presentation);
   if (!data) return <Loading error={error} />;
@@ -258,7 +259,7 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
     return (
       <>
         <TopBar room={room} projection={null} who={who} />
-        <StaleView error={error} />
+        <StaleView error={error} disconnected={disconnected} />
         {human ? <HumanLobby room={room} token={token} refresh={refresh} /> : <div className="center-screen">
           <div>
             <h2>{t('你是 {0}', gameText(room.locale, '{0}号', room.seat))}</h2>
@@ -292,12 +293,12 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
         )}
       </TopBar>
       <div className="wrap game-wrap">
-        <StaleView error={error} />
+        <StaleView error={error} disconnected={disconnected} />
         <div className="game">
           <div className="game-left">
             {p.result && <ResultBanner result={p.result} locale={p.locale ?? room.locale} />}
             <div className="panel">
-              <SeatRing projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
+              <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>
             <TaskPanel projection={p} locale={p.locale ?? room.locale} human={human} paused={room.paused} availableAt={data.presentation?.actionAvailableAt} onAct={act} />
             {p.me && <IdentityCard me={p.me} catalog={catalog} locale={p.locale ?? room.locale} />}
@@ -319,22 +320,34 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
 
 export function WatchPage({ roomId, token }: { roomId: string; token: string }) {
   const { t } = useI18n();
-  const { data, error } = useView(roomId, token);
+  const { data, error, disconnected } = useView(roomId, token);
   if (!data) return <Loading error={error} />;
   if (data.room.viewer !== 'spectator') return <Loading error={t('这个链接不是观战链接。')} />;
-  return <WatchView roomId={roomId} token={token} data={data} error={error} />;
+  return <WatchView roomId={roomId} token={token} data={data} error={error} disconnected={disconnected} />;
 }
 
-function WatchView({ roomId, token, data, error }: { roomId: string; token: string; data: ViewResponse; error: string | null }) {
+function WatchView({ roomId, token, data, error, disconnected }: { roomId: string; token: string; data: ViewResponse; error: string | null; disconnected: boolean }) {
   const { t } = useI18n();
   const catalog = useCatalog();
   const speech = useSpeechPlayback(roomId, token, data.projection, data.room, data.presentation);
+  const [theater, setTheater] = useState(false);
+  const theaterTrigger = useRef<HTMLButtonElement>(null);
+  const scrollBefore = useRef(0);
+  const toggleTheater = () => {
+    if (!theater) { scrollBefore.current = window.scrollY; setTheater(true); }
+    else { setTheater(false); requestAnimationFrame(() => { window.scrollTo(0, scrollBefore.current); theaterTrigger.current?.focus({ preventScroll: true }); }); }
+  };
+  useEffect(() => {
+    if (!theater) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('dialog[open], :popover-open')) { event.preventDefault(); setTheater(false); requestAnimationFrame(() => { window.scrollTo(0, scrollBefore.current); theaterTrigger.current?.focus({ preventScroll: true }); }); } };
+    window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);
+  }, [theater]);
   const { room } = data;
   if (!data.projection) {
     return (
       <>
         <TopBar room={room} projection={null} who={t('观战')} />
-        <StaleView error={error} />
+        <StaleView error={error} disconnected={disconnected} />
         <div className="center-screen muted">{t('等待房主开局，开局后自动刷新。')}</div>
       </>
     );
@@ -343,22 +356,23 @@ function WatchView({ roomId, token, data, error }: { roomId: string; token: stri
   return (
     <>
       <TopBar room={room} projection={p} who={t('观战')}>
+        <button ref={theaterTrigger} className="btn sm" aria-pressed={theater} onClick={toggleTheater}>{t(theater ? '退出剧场' : '进入剧场')}</button>
         {p.status === 'ended' && (
           <a className="btn sm" href={exportUrl(roomId, token, 'public')}>
             {t('导出对局记录')}
           </a>
         )}
       </TopBar>
-      <div className="wrap game-wrap">
-        <StaleView error={error} />
+      <div className={`wrap game-wrap ${theater ? 'theater-mode' : ''}`}>
+        <StaleView error={error} disconnected={disconnected} />
         <div className="game">
           <div className="game-left">
             {p.result && <ResultBanner result={p.result} locale={p.locale ?? room.locale} />}
             <div className="panel">
-              <SeatRing projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
+              <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>
-            <div className="note-box small">{t('观战只能看到公开信息：发言、投票、公布的出局和翻开的身份。')}</div>
-            <RuleCard text={p.ruleCard} locale={p.locale ?? room.locale} />
+            <div className="note-box small theater-secondary">{t('观战只能看到公开信息：发言、投票、公布的出局和翻开的身份。')}</div>
+            <div className="theater-secondary"><RuleCard text={p.ruleCard} locale={p.locale ?? room.locale} /></div>
           </div>
           <div className="game-right">
             <EventLog events={p.events} seats={p.seats} mode="spectator" locale={p.locale ?? room.locale} onRead={speech.read} controls={<SpeechPlaybackSettings player={speech} />} />

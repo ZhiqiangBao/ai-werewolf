@@ -4,9 +4,9 @@ import { SPEECH_CONNECTION_TEMPLATES, type SpeechConnectionDraft, type SpeechCon
 import { api, savedRooms } from '../api';
 
 const empty = (): SpeechConnectionDraft => ({ kind: 'speech-compatible', name: '', url: '', apiKey: '', model: '', voice: '' });
-export function SpeechSettings() {
+export function SpeechSettings({ embedded = false }: { embedded?: boolean }) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false), [data, setData] = useState<SpeechSettingsView | null>(null);
+  const [open, setOpen] = useState(embedded), [data, setData] = useState<SpeechSettingsView | null>(null);
   const [draft, setDraft] = useState(empty), [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [sample, setSample] = useState('');
   const [legacy, setLegacy] = useState<{ roomId: string; token: string; connections: SpeechConnectionView[] }[]>([]);
@@ -14,11 +14,11 @@ export function SpeechSettings() {
   useEffect(() => {
     if (!open) return;
     let active = true;
-    dialog.current?.showModal();
+    if (!embedded) dialog.current?.showModal();
     void api.sharedSpeechSettings().then((value) => { if (active) { setData(value); setError(value.error ?? ''); } }, (e: Error) => { if (active) setError(e.message); });
     void loadLegacy().then((value) => { if (active) setLegacy(value); });
     return () => { active = false; controller.current?.abort(); };
-  }, [open]);
+  }, [open, embedded]);
   useEffect(() => () => { if (sample) URL.revokeObjectURL(sample); }, [sample]);
   const patch = (value: Partial<SpeechConnectionDraft>) => setDraft((current) => ({ ...current, ...value }));
   const reset = () => { setEditing(undefined); setDraft(empty()); };
@@ -66,10 +66,8 @@ export function SpeechSettings() {
     finally { setBusy(false); }
   };
   const custom = draft.kind === 'http-audio' || draft.kind === 'http-json-audio';
-  return <>
-    <button className="btn sm" onClick={() => setOpen(true)}>{t('TTS 设置')}</button>
-    <dialog ref={dialog} className="speech-settings" aria-labelledby="speech-settings-title" onCancel={(event) => { event.preventDefault(); close(); }}>
-      <div className="row"><div><h2 id="speech-settings-title">{t('语音服务库')}</h2><p className="small muted">{t('添加一次，所有房间均可选用。试听会向所填服务发送一条固定测试句。')}</p></div><button className="btn sm" onClick={close} aria-label={t('关闭 TTS 设置')}>{t('关闭')}</button></div>
+  const content = <>
+      <div className="row"><div><h2 id="speech-settings-title">{t('语音服务库')}</h2><p className="small muted">{t('添加一次，所有房间均可选用。试听会向所填服务发送一条固定测试句。')}</p></div>{!embedded && <button className="btn sm" onClick={close} aria-label={t('关闭 TTS 设置')}>{t('关闭')}</button>}</div>
       {data?.builtins.length ? <p className="small muted">{t('已有来源：{0}', data.builtins.map((item) => item.label).join('、'))}</p> : null}
       <form autoComplete="off" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <fieldset disabled={busy || !!data?.error}>
@@ -109,8 +107,9 @@ export function SpeechSettings() {
       </article>)}</div>
       {legacy.length > 0 && <details><summary>{t('导入已有房间的语音配置')}</summary><p className="tiny muted">{t('导入后加入共享库，其他房间也能使用同一来源；密钥无需重新填写。')}</p>{legacy.flatMap((room) => room.connections.map((item) => <div className="row" key={item.id}><span className="small">{t('房间 {0}', room.roomId)} · {item.name}</span><button className="btn sm" disabled={busy || !!data?.error} onClick={() => void share(room.roomId, room.token, item.id)}>{t('导入共享库')}</button></div>))}</details>}
       <p className="tiny muted">{t('密钥加密保存在服务端。房间的朗读选单只显示来源名称，其他已打开的页面刷新即可看到更新。')}</p>
-    </dialog>
   </>;
+  if (embedded) return <section className="speech-settings-inline">{content}</section>;
+  return <><button className="btn sm" onClick={() => setOpen(true)}>{t('TTS 设置')}</button><dialog ref={dialog} className="speech-settings" aria-labelledby="speech-settings-title" onCancel={(event) => { event.preventDefault(); close(); }}>{content}</dialog></>;
 }
 
 async function loadLegacy() {

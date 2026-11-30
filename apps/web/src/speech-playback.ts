@@ -98,6 +98,21 @@ export class SpeechPlaybackController {
     if (this.yielding()) this.override = true;
     this.pump(); this.emit();
   }
+  skip() {
+    if (!this.current) { this.queue.shift(); this.pump(); this.emit(); return; }
+    this.finishCurrent();
+  }
+  private finishCurrent() {
+    const manual = this.current?.manual, completedSeq = this.current?.item.seq;
+    this.stopDriver();
+    if (manual && this.suspended?.item.seq === completedSeq) this.suspended = null;
+    if (manual) this.queue = this.queue.filter((item) => item.seq !== completedSeq);
+    if (manual) this.override = false;
+    this.current = manual ? this.suspended : null; this.suspended = null;
+    if (manual) { this.paused = this.suspendedPaused; this.suspendedPaused = false; }
+    this.error = this.current?.failed ? this.current.error : '';
+    this.pump(); this.emit();
+  }
   retry() {
     if (!this.current?.failed || !this.factory) return;
     this.current.failed = false; this.current.error = ''; this.error = '';
@@ -131,14 +146,7 @@ export class SpeechPlaybackController {
       ready: () => { if (own === this.generation) { this.loading = false; this.emit(); } },
       ended: () => {
         if (own !== this.generation) return;
-        const manual = this.current?.manual, completedSeq = this.current?.item.seq; this.stopDriver();
-        if (manual && this.suspended?.item.seq === completedSeq) this.suspended = null;
-        if (manual) this.queue = this.queue.filter((item) => item.seq !== completedSeq);
-        if (manual) this.override = false;
-        this.current = manual ? this.suspended : null; this.suspended = null;
-        if (manual) { this.paused = this.suspendedPaused; this.suspendedPaused = false; }
-        this.error = this.current?.failed ? this.current.error : '';
-        this.pump(); this.emit();
+        this.finishCurrent();
       },
       blocked: (message) => { if (own === this.generation) { this.paused = true; this.loading = false; this.error = message; this.emit(); } },
       failed: fail,
