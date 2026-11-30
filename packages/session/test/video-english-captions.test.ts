@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { escapeAssText, formatAssDocument } from '../../../scripts/video/captions';
 import { captionsFromWords, sourceCaptionWords } from '../../../scripts/video/timeline';
 import { wrapEnglishCaption } from '../../../scripts/video/english-captions';
 import { printedCaptionWords } from '../../../scripts/video/printed-caption-words';
@@ -111,4 +116,61 @@ describe('printed captions aligned to real speech boundaries', () => {
     expect(() => printedCaptionWords([], '1号', 'zh-CN')).toThrow();
     expect(() => printedCaptionWords([{ text: '十', begin_time: 100, end_time: 200 }, { text: '二号', begin_time: 50, end_time: 150 }], '12号', 'zh-CN')).toThrow();
   });
+});
+
+
+describe('ASS literal text', () => {
+  it('keeps both legacy formats byte-compatible and confines literal escaping to the new layout', () => {
+    const text = 'A{\\fs10}B \\N C\\\\D {x}';
+    const cue = { text, start: 0, end: 1 };
+    for (const format of ['horizontal', 'vertical'] as const) {
+      const options = { format, layout: 'legacy' as const, locale: 'en' };
+      expect(formatAssDocument([cue], options)).toBe(formatAssDocument([{ ...cue, text: escapeAssText(text) }], options));
+    }
+    for (const format of ['horizontal', 'vertical'] as const) {
+      const ass = formatAssDocument([cue], { format, layout: 'war-report', locale: 'en' });
+      expect(ass).toContain('A\\{{}\\\u2060fs10}B \\\u2060N C\\\u2060\\\u2060D \\{{}x}');
+      expect(ass).not.toContain('＼');
+    }
+  });
+
+  it('renders literals, rejects injected tags, and preserves wrapping and highlights in real libass frames', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'werewolf-ass-literals-'));
+    const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+    const renderFrames = (name: string, ass: string, dimensions = '1920x1080') => {
+      writeFileSync(join(dir, name + '.ass'), ass, 'utf8');
+      const output = execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${dimensions}:r=30:d=0.2`, '-vf', `subtitles=${name}.ass`, '-f', 'framemd5', '-'], { cwd: dir, encoding: 'utf8', timeout: 30000, windowsHide: true });
+      const hashes = output.split(/\r?\n/).filter((line) => line && !line.startsWith('#')).map((line) => line.split(',').at(-1)!.trim());
+      expect(hashes).toHaveLength(6);
+      return hashes;
+    };
+    try {
+      const text = 'A{\\fs10}B \\N C\\\\D {x}';
+      const cue = { text, start: 0, end: 1 }, options = { layout: 'war-report' as const, locale: 'en', validSeats: [] };
+      const actual = formatAssDocument([cue], options);
+      const template = formatAssDocument([{ ...cue, text: 'PLACEHOLDER' }], options);
+      // Manually encoded reference uses libass's brace escapes, independently of the formatter.
+      const reference = template.replace('PLACEHOLDER', 'A\\{\\\u2060fs10\\}B \\\u2060N C\\\u2060\\\u2060D \\{x\\}');
+      const injected = template.replace('PLACEHOLDER', text);
+      const actualFrames = renderFrames('actual', actual);
+      expect(new Set(actualFrames).size).toBe(1);
+      expect(actualFrames).toEqual(renderFrames('reference', reference));
+      expect(actualFrames).not.toEqual(renderFrames('unsafe', injected));
+      const verticalOptions = { ...options, format: 'vertical' as const };
+      const vertical = formatAssDocument([cue], verticalOptions);
+      const verticalTemplate = formatAssDocument([{ ...cue, text: 'PLACEHOLDER' }], verticalOptions);
+      const verticalReference = verticalTemplate.replace('PLACEHOLDER', 'A\\{\\\u2060fs10\\}B \\\u2060N C\\\u2060\\\u2060D \\{x\\}');
+      expect(renderFrames('vertical', vertical, '1080x1920')).toEqual(renderFrames('vertical-reference', verticalReference, '1080x1920'));
+
+      const long = { text: 'Player 4 says the Seer and Witch should explain the evidence before we vote on the next speaker.', start: 0, end: 1 };
+      const highlighted = formatAssDocument([long], { ...options, validSeats: [4], fontSize: 64 });
+      const plain = formatAssDocument([long], { ...options, validSeats: [], fontSize: 64 });
+      expect(highlighted).toContain('\\N');
+      expect(highlighted).toContain('{\\c&H78C5E9&}');
+      expect(highlighted).toContain('{\\c&HFFE89A&}');
+      const highlightFrames = renderFrames('highlight', highlighted);
+      expect(highlightFrames).not.toEqual(renderFrames('plain', plain));
+      expect(highlightFrames).not.toEqual(renderFrames('unwrapped', highlighted.replace('\\N', ' ')));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30000);
 });

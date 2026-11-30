@@ -191,24 +191,30 @@ export function escapeAssText(s: string): string {
   return s.replace(/\\/g, '＼').replace(/[{}]/g, '').replace(/\n/g, '\\N');
 }
 
+/** Literal text for libass. U+2060 prevents source backslashes from becoming
+ * ASS escapes; escaped opening braces cannot introduce override blocks. */
+function escapeAssLiteral(s: string): string {
+  return s.replace(/\\/g, '\\\u2060').replace(/{/g, '\\{{}').replace(/\n/g, '\\N');
+}
+
 function colorizeLineAss(
   line: string,
   validSeats: readonly number[],
   baseColorTag: string,
 ): string {
-  if (!validSeats.length) return escapeAssText(line);
+  if (!validSeats.length) return escapeAssLiteral(line);
   const spans = extractCaptionKeywords(line, validSeats);
-  if (!spans.length) return escapeAssText(line);
+  if (!spans.length) return escapeAssLiteral(line);
 
   let out = '';
   let cursor = 0;
   for (const span of spans) {
-    if (span.start > cursor) out += escapeAssText(line.slice(cursor, span.start));
+    if (span.start > cursor) out += escapeAssLiteral(line.slice(cursor, span.start));
     const color = span.kind === 'seat' ? '&H78C5E9&' : '&HFFE89A&';
-    out += `{\\c${color}}${escapeAssText(line.slice(span.start, span.end))}{\\c${baseColorTag}}`;
+    out += `{\\c${color}}${escapeAssLiteral(line.slice(span.start, span.end))}{\\c${baseColorTag}}`;
     cursor = span.end;
   }
-  if (cursor < line.length) out += escapeAssText(line.slice(cursor));
+  if (cursor < line.length) out += escapeAssLiteral(line.slice(cursor));
   return out;
 }
 
