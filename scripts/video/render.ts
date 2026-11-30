@@ -14,14 +14,14 @@ import { projectDir, ffmpeg, FPS, type Script, type TimedClip } from './project'
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate } from './encoding';
 import { sceneTransition, sceneFadeFilters, transitionDescription } from './transitions';
 import { assertAuthorizedProject, assertPlayerAudio } from './integrity';
-import { clipSkillEffect, videoEffectVersion, writeSkillFrames } from './video-effect';
+import { clipSkillEffect, effectFrameBounds, effectFrameCount, videoEffectVersion, writeSkillFrames } from './video-effect';
 import { videoAudioLanguage, videoRole, videoText, videoUiLocale } from './video-locale';
 import assert from 'node:assert/strict';
 import { assertTimelineAlignments, effectiveAudioAlignment } from './audio-alignment';
 import { canvasFontFamily, ensureVideoFonts, fontFallbackReport, fontFingerprint } from './fonts';
 import { replay } from './replay';
 import { shortRoleRule } from './rule-cards';
-import { SKILL_EFFECT_DURATION_MS, loadTableRelics } from './skill-effects';
+import { loadTableRelics } from './skill-effects';
 import { printedCaptionWords } from './printed-caption-words';
 import { seatMentionCues, sourceCaptionWords } from './timeline';
 
@@ -115,7 +115,7 @@ async function prepareMentionRings() {
 
 const mentionRingPaths = await prepareMentionRings();
 const relics = layout === 'war-report' ? await loadTableRelics() : undefined;
-const effectArt = relics ? await readFile('apps/web/public/art/moon-village/skill-relics-v1.webp') : '';
+const effectArt = relics ? Buffer.concat(await Promise.all(['skill-actions-v2.webp', 'skill-impacts-v2.webp'].map(name => readFile(join('apps/web/public/art/moon-village', name))))) : '';
 
 function wrapCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
   const words = value.trim();
@@ -357,8 +357,9 @@ async function worker() {
       if (effect) {
         const effIdx = nextInput++;
         inputs.push('-framerate', String(FPS), '-i', `animations/${clip.id}/%03d.png`);
-        chain.push(`[${effIdx}:v]trim=end_frame=${Math.ceil(SKILL_EFFECT_DURATION_MS * FPS / 1000)}[skill]`);
-        chain.push(`[${baseLabel}][skill]overlay=${effect.x}:${effect.y}:eof_action=pass[effect]`);
+        chain.push(`[${effIdx}:v]trim=end_frame=${effectFrameCount(!!relics)}[skill]`);
+        const bounds = effectFrameBounds(effect.size, !!relics);
+        chain.push(`[${baseLabel}][skill]overlay=${effect.x - bounds.left}:${effect.y - bounds.top}:eof_action=pass[effect]`);
         baseLabel = 'effect';
       }
       overlays.forEach((ov, ovIdx) => {

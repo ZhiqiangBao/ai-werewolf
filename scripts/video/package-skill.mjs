@@ -2,7 +2,7 @@ import { mkdir, copyFile, readdir, readFile, writeFile } from 'node:fs/promises'
 const root = new URL('../../', import.meta.url), skill = new URL('skills/werewolf-video/', root);
 const art = new URL('apps/web/public/art/moon-village/', root);
 const artFiles = (await readdir(art)).filter(name => name.endsWith('.webp')).sort();
-for (const name of ['role-relics-v1.webp', 'skill-relics-v1.webp']) {
+for (const name of ['role-relics-v1.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp']) {
   if (!artFiles.includes(name)) throw Error(`Missing required video artwork: ${name}`);
 }
 const files = ['vertical-highlight.ts', 'vertical-scene.ts', 'video-locale.ts', 'death-glyphs.ts', 'skill-effects-core.ts', 'skill-effects.ts', 'video-effect.ts', 'player-audio-provenance.ts', 'audio.ts', 'audio-cache.ts', 'audio-inspection.ts', 'audio-content-review.ts', 'audio-alignment.ts', 'asr-comparison.ts', 'review-audio.ts', 'import-audio-alignment.ts', 'audit-audio.ts', 'compress.ts', 'editorial.ts', 'encoding.ts', 'geometry.ts', 'hosting.ts', 'integrity.ts', 'materials.ts', 'metrics.ts', 'narration.ts', 'palette.ts', 'preflight.ts', 'prepare.ts', 'preview.ts', 'project.ts', 'project-models.ts', 'publish-copy.ts', 'qwen.ts', 'render.ts', 'repair-audio.ts', 'replay.ts', 'rule-cards.ts', 'rule-strip.ts', 'sample.ts', 'scene.ts', 'speaker.ts', 'synthesize.ts', 'timeline.ts', 'tts.ts', 'tts-types.ts', 'verify-sample.ts', 'verify.ts', 'voices.json', 'workflow.ts'];

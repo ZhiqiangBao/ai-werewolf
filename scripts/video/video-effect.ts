@@ -3,14 +3,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import type { GameEvent, Viewer } from '../../packages/protocol/src/index';
 import { landscapeSeatAnchor } from './geometry';
 import type { VideoLayout } from './production-settings';
-import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS } from './skill-effects';
+import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS, LEGACY_SKILL_EFFECT_DURATION_MS } from './skill-effects';
 import { FPS, type Script, type TimedClip } from './project';
 import { hostingChoice } from './hosting';
 import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'painted-relic-motion-v5';
+export const videoEffectVersion = 'local-impact-motion-v2';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -56,19 +56,29 @@ export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly
   const index = script.cast.findIndex((seat) => seat.seat === effect.target);
   if (index < 0) return null;
   const { x, y } = landscapeSeatAnchor(index, script.cast.length, layout);
-  const size = layout === 'war-report' ? 184 : 150;
+  const size = layout === 'war-report' ? 146 : 150;
   return { ...effect, x: Math.round(x - size / 2), y: Math.round(y - size / 2), size };
+}
+
+export function effectFrameBounds(size: number, painted: boolean) {
+  const left = painted ? Math.ceil(.70 * size) : 0, top = painted ? Math.ceil(.18 * size) : 0;
+  return { left, top, width: left + size + (painted ? Math.ceil(.30 * size) : 0), height: top + size };
+}
+
+export function effectFrameCount(painted: boolean) {
+  return Math.ceil((painted ? SKILL_EFFECT_DURATION_MS : LEGACY_SKILL_EFFECT_DURATION_MS) * FPS / 1000);
 }
 
 /** Transparent, time-varying frames; ffmpeg overlays these on the static scene. */
 export async function writeSkillFrames(directory: string, effect: NonNullable<ReturnType<typeof clipSkillEffect>>, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
   await mkdir(directory, { recursive: true });
   const size = effect.size;
-  const canvas = createCanvas(size, size), context = canvas.getContext('2d');
-  const frames = Math.min(clipFrames, Math.ceil(SKILL_EFFECT_DURATION_MS * FPS / 1000));
+  const bounds = effectFrameBounds(size, !!atlas);
+  const canvas = createCanvas(bounds.width, bounds.height), context = canvas.getContext('2d');
+  const frames = Math.min(clipFrames, effectFrameCount(!!atlas));
   for (let frame = 0; frame < frames; frame++) {
-    context.clearRect(0, 0, size, size);
-    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, 0, 0, size, atlas);
+    context.clearRect(0, 0, bounds.width, bounds.height);
+    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas);
     await writeFile(`${directory}/${String(frame).padStart(3, '0')}.png`, await canvas.encode('png'));
   }
 }

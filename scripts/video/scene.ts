@@ -1,5 +1,6 @@
 import { allRoles } from '../../packages/engine/src/index';
 import { DEATH_GLYPHS } from '../../packages/protocol/src/death-glyphs';
+import { formatModelShortName } from '../../packages/protocol/src/model-labels';
 import { normalizeVoteResult } from '../../packages/protocol/src/vote-display';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -457,9 +458,10 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     if (relics) drawRoleRelic(g, relics.roles, c.role, left + 42, badgeY + 1, 32);
     text(roleLabel, left + (size + 73) / 2, badgeY + 17, 21, tint, true, 'center', size - 75);
     const nameY = top + size + 6;
-    round(left - 4, nameY, size + 8, c.modelLabel ? 56 : 33, 9, '#152822ed');
+    const modelLabel = formatModelShortName(c.modelLabel);
+    round(left - 4, nameY, size + 8, modelLabel ? 56 : 33, 9, '#152822ed');
     text(c.name, x, nameY + 17, 23, alive ? '#fff4d8' : '#c2c8cc', true, 'center', size - 4);
-    if (c.modelLabel) text(c.modelLabel, x, nameY + 42, 18, '#dfd2ac', 'mono', 'center', size - 6);
+    if (modelLabel) text(modelLabel, x, nameY + 42, 18, '#dfd2ac', 'mono', 'center', size - 6);
   }
 
   function drawWarCentral(clip: TimedClip, state: ReplayState) {
@@ -504,7 +506,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
           const fillW = Math.max(8, Math.round(barW * (row.weight / maxW)));
           round(rx, ry + 21, fillW, 5, 4, row.isTop ? warUi.accent : '#6ea895');
           const voterStr = row.voters
-            .map((v) => `${v.seat}${v.isSheriff || v.nonDefaultWeight ? `(${v.weight})` : ''}`)
+            .map(v => `${v.isSheriff ? '★' : ''}${v.seat}${v.nonDefaultWeight && v.weight !== null ? `(×${v.weight})` : ''}`)
             .join(' · ');
           text(voterStr, rx, ry + 33, vl.compact ? 15 : 18, warUi.muted, 'mono', 'left', barW);
         });
@@ -624,7 +626,19 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       return;
     }
     const lineSize = 30, lineStep = 39;
-    const entries = items.map(item => ({ item, lines: wrapLines(item.summary, innerW - 6, lineSize, 'body', 2) }));
+    const entries = items.map(item => {
+      const fact = script.events.find(event => event.sourceSeq === item.sourceSeq);
+      let summary = item.summary;
+      if (fact?.type === 'vote.result') summary = normalizeVoteResult(fact.data, fact.text).conclusion || summary;
+      if (fact?.type === 'sheriff.signup' && Array.isArray(fact.data.candidates)) {
+        const candidates = fact.data.candidates.filter((seat: unknown) => Number.isInteger(seat));
+        if (candidates.length) summary = t('上警') + ' · ' + candidates.map((seat: number) => t('{0}号', seat)).join('、');
+      }
+      if (fact?.type === 'merchant.wait' && Number.isInteger(fact.data.round?.actorSeatId)) {
+        summary = t('奇迹商人{0}号选择等待。', fact.data.round.actorSeatId);
+      }
+      return { item, lines: wrapLines(summary, innerW - 6, lineSize, 'body', 2) };
+    });
     const group = (item: typeof items[number]) => videoChapter(locale, item.day, item.phase, '');
     const requiredHeight = () => entries.reduce((sum, e, i) => sum + e.lines.length * lineStep + 13
       + (i === 0 || group(entries[i-1].item) !== group(e.item) ? 39 : 0), 0);

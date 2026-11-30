@@ -21,7 +21,7 @@ const ROUTE_PREFIXES = /^(?:openai|anthropic|dashscope|openrouter|deepseek|googl
 // Only explicitly reviewed identifiers can be published. A provider prefix alone
 // does not establish that an arbitrary deployment alias is a public model name.
 const PUBLIC_MODELS = new Set([
-  'gpt-6', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'claude-opus-4-6',
+  'gpt-6', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'claude-opus-4-6',
   'deepseek-r1', 'deepseek-v4', 'deepseek-v4-flash', 'deepseek-v4-flash-0731', 'deepseek-v4-flash-vision-exp',
   'deepseek-v4-pro', 'deepseek-v4-pro-0813', 'deepseek-v4.1-flash-1017',
   'glm-5', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-5.3-flash', 'kimi-k2', 'kimi-k3',
