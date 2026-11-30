@@ -28,7 +28,7 @@ import { sceneTransition, sceneFadeFilters, transitionDescription } from './tran
 const require = createRequire(import.meta.url);
 const { createCanvas, loadImage } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
-const version = 'edited-video-v8-war-report';
+const version = 'edited-video-v9-war-report';
 type Cue = { text: string; start: number; end: number };
 type SourceItem = { kind: 'source'; id: string; sourceClipId: string; wordStart: number; wordEnd: number; quote: string; audioSha256: string; timingSha256?: string; storyCard?: StoryCard };
 type NarrationItem = { kind: 'narration'; id: string; text: string; afterSourceSeq: number; storyCard?: StoryCard };
@@ -133,7 +133,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   assert.deepEqual(script.events, source.events, 'Script changes source facts');
   assert.deepEqual(script.cast, source.cast, 'Script cast differs from authorized source');
   const expected = buildClips(script);
-  assertPlayerSources(source, script, clips.map((clip, index) => ({ ...clip, audioFile: expected[index]?.audioFile ?? clip.audioFile })));
+  assertPlayerSources(source, script, clips.map(clip => ({ ...clip, audioFile: expected.find(item => item.id === clip.id)?.audioFile ?? clip.audioFile })));
   let masterClips = new Set<string>();
   if (source.perspective === 'player') {
     assert(source.playerSeat && Number.isInteger(source.playerSeat), 'Missing player seat');
@@ -193,7 +193,8 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   if (options?.validateOnly) { console.log(JSON.stringify({ validated: selected.length, frames: totalFrames, durationSeconds: totalFrames / 30 })); return; }
   const scenes = selected.map(c => ({ ...c.clip, frames: c.frames }));
   let effectStart = 0; const effectClips = scenes.map(scene => { const result = { ...scene, startFrame: effectStart }; effectStart += scene.frames; return result; });
-  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion } : {}), stillSceneRevision, encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
+  const relicHashes = layout === 'war-report' ? await Promise.all(['role-relics-v1.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
+  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
   await mkdir(output, { recursive: true }); const identityFile = join(output, 'identity.json');
   try { const old = JSON.parse(await readFile(identityFile, 'utf8')); assert.equal(old.identity, identity, 'Output directory belongs to different inputs or settings'); }
   catch (e: any) { if (e.code !== 'ENOENT') throw e; const existing = await import('node:fs/promises').then(fs => fs.readdir(output)); assert(existing.length === 0, 'Output directory is not empty'); await writeFile(identityFile, JSON.stringify({ identity }, null, 2), { flag: 'wx' }); }
@@ -205,7 +206,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   for (const [i, c] of selected.entries()) {
     const stem = String(i).padStart(3, '0');
     const timed = { ...c.clip, frames: c.frames, startFrame, audioDuration: c.pcm.length / 24000, audioMeta: {} as TimedClip['audioMeta'], captions: c.captions, envelope: [] };
-    const effect = format === 'vertical' && layout === 'war-report' ? clipSkillEffect(script, timed, effectClips) : null;
+    const effect = format === 'vertical' && layout === 'war-report' ? clipSkillEffect(script, timed, effectClips, layout) : null;
     let image: Buffer;
     if (format === 'vertical') image = await verticalScene(c.clip, selection.theme, script, c.item.storyCard, layout, effect?.target);
     else {
@@ -219,7 +220,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       image = layout === 'legacy' ? await landscape(plate, c.item.storyCard, script) : plate;
     }
     const transition = sceneTransition(scenes[i], scenes[i - 1], scenes[i + 1], layout);
-    const subtitles = layout === 'war-report' ? formatAssDocument(c.captions.map(cue => ({ ...cue, speech: c.clip.type === 'speech' || c.clip.type === 'wolf.chat' })), { format, layout, phase: c.clip.phase, locale: source.locale, validSeats: script.cast.map(p => p.seat) }) : ass(c.captions, format, c.clip.phase), key = hash(Buffer.concat([image, Buffer.from(subtitles), Buffer.from(identity), Buffer.from(JSON.stringify({ frames: c.frames, item: c.item, transition, ...(layout === 'war-report' ? { mentions: c.mentions } : {}) }))]));
+    const subtitles = layout === 'war-report' ? formatAssDocument(c.captions.map(cue => ({ ...cue, speech: c.clip.type === 'speech' || c.clip.type === 'wolf.chat' })), { format, layout, ...(format === 'vertical' ? { verticalCenterY: 1085, fontSize: 76 } : {}), phase: c.clip.phase, locale: source.locale, validSeats: script.cast.map(p => p.seat) }) : ass(c.captions, format, c.clip.phase), key = hash(Buffer.concat([image, Buffer.from(subtitles), Buffer.from(identity), Buffer.from(JSON.stringify({ frames: c.frames, item: c.item, transition, ...(layout === 'war-report' ? { mentions: c.mentions } : {}) }))]));
     const plate = `segments/${stem}.png`, sub = `segments/${stem}.ass`, segment = `segments/${stem}.mp4`, marker = join(output, segment + '.json');
     await writeFile(join(output, plate), image); await writeFile(join(output, sub), subtitles);
     let cached = false; try { const saved = JSON.parse(await readFile(marker, 'utf8')); cached = saved.key === key && saved.sha256 === await fileDigest(join(output, segment)); } catch { /* missing or stale */ }
@@ -227,8 +228,8 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       const partial = `segments/${stem}.partial.mp4`, fade = [`ass=${sub}`, ...sceneFadeFilters(transition, c.frames)].join(',');
       const codec = videoEncodingArgs(encoding);
       const wave = format === 'vertical' && isPlayerSpeech(c.clip);
-      const layers: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; ranges?: { start: number; end: number }[] }[] = format === 'vertical' && layout === 'war-report' ? await writeVerticalMentionLayers(c.clip, selection.theme, script, c.item.storyCard, c.mentions, output, `segments/${stem}`) : [];
-      if (effect) { await writePortraitSkillFrames(join(output, `segments/${stem}-effect`), effect.kind, c.frames); layers.push({ path: `segments/${stem}-effect/%03d.png`, sequence: true, x: 290, y: 475, size: 500, start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
+      const layers: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; width?: number; height?: number; ranges?: { start: number; end: number }[] }[] = format === 'vertical' && layout === 'war-report' ? await writeVerticalMentionLayers(c.clip, selection.theme, script, c.item.storyCard, c.mentions, output, `segments/${stem}`) : [];
+      if (effect) { await writePortraitSkillFrames(join(output, `segments/${stem}-effect`), effect.kind, c.frames); layers.push({ path: `segments/${stem}-effect/%03d.png`, sequence: true, x: 0, y: 409, width: 900, height: 531, start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
       const visual = stillSceneArgs(plate, fade, wave ? 'raw' : undefined, layers, layout);
       const args = ['-hide_banner', '-loglevel', 'error', '-y', ...visual, '-an', '-frames:v', String(c.frames), ...codec, '-r', '30', partial];
       if (wave) await renderWave(args, output, c.pcm, c.frames, layout); else await run(args, output);

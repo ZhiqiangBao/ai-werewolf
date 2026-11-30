@@ -5,7 +5,7 @@ import type { VideoLayout } from './production-settings';
 import { avatarWaveSize, createAvatarWaveRgba } from './vertical-scene';
 
 /** Decode the plate once, then repeat it at the source frame rate inside the graph. */
-export function stillSceneArgs(plate: string, filters: string, wave?: 'raw' | { pngSequence: string }, overlays: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; ranges?: { start: number; end: number }[] }[] = [], layout: VideoLayout = 'legacy') {
+export function stillSceneArgs(plate: string, filters: string, wave?: 'raw' | { pngSequence: string }, overlays: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; width?: number; height?: number; ranges?: { start: number; end: number }[] }[] = [], layout: VideoLayout = 'legacy') {
   const frameRate = String(FPS);
   const plateInput = ['-threads', '1', '-framerate', frameRate, '-i', plate];
   const loop = 'loop=loop=-1:size=1:start=0';
@@ -14,12 +14,12 @@ export function stillSceneArgs(plate: string, filters: string, wave?: 'raw' | { 
     const inputs = overlays.flatMap(o => ['-threads', '1', '-framerate', frameRate, '-i', o.path]);
     const graph = [`[0:v]${loop}[plate]`]; let current = 'plate';
     if (wave) {
-      if (layout === 'war-report') graph.push('[1:v]scale=585:585[waveinput]');
-      graph.push(`[${current}][${layout === 'war-report' ? 'waveinput' : '1:v'}]overlay=${layout === 'war-report' ? '247:432' : '130:370'}:shortest=1${wave === 'raw' ? ':alpha=straight' : ''}[wave]`); current = 'wave';
+      if (layout === 'war-report') graph.push('[1:v]scale=527:527[waveinput]');
+      graph.push(`[${current}][${layout === 'war-report' ? 'waveinput' : '1:v'}]overlay=${layout === 'war-report' ? '276:452' : '130:370'}:shortest=1${wave === 'raw' ? ':alpha=straight' : ''}[wave]`); current = 'wave';
     }
     overlays.forEach((o, i) => {
       const input = i + (wave ? 2 : 1), name = `overlay${i}`;
-      graph.push(`[${input}:v]${o.sequence ? 'null' : loop}${o.size ? `,scale=${o.size}:${o.size}` : ''}[layer${i}]`);
+      graph.push(`[${input}:v]${o.sequence ? 'null' : loop}${o.width && o.height ? `,scale=${o.width}:${o.height}` : o.size ? `,scale=${o.size}:${o.size}` : ''}[layer${i}]`);
       const enabled = (o.ranges ?? [o]).map(range => `between(t,${range.start},${range.end})`).join('+');
       graph.push(`[${current}][layer${i}]overlay=${o.x ?? 0}:${o.y ?? 0}:eof_action=pass:enable='${enabled}'[${name}]`); current = name;
     });
