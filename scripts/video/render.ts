@@ -1,6 +1,7 @@
 import { assertFullNarration } from './editorial';
 import { captionRevision, readProjectEncodingEnvironment, resolveVideoLayout, type VideoLayout } from './production-settings';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir, stat, rename } from 'node:fs/promises';
@@ -10,7 +11,7 @@ import { createSceneRenderer, sceneVersion } from './scene';
 import { palettes, warReportPalettes } from './palette';
 import { createRuleStrip, RULE_SCROLL_SPEED, RULE_VIEW } from './rule-strip';
 import { landscapeLayout, landscapeSeatAnchor, voteCardLayout } from './geometry';
-import { projectDir, ffmpeg, FPS, type Script, type TimedClip } from './project';
+import { projectDir, ffmpeg, ffprobe, FPS, type Script, type TimedClip } from './project';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate } from './encoding';
 import { sceneTransition, sceneFadeFilters, transitionDescription } from './transitions';
 import { assertAuthorizedProject, assertPlayerAudio } from './integrity';
@@ -115,7 +116,7 @@ async function prepareMentionRings() {
 
 const mentionRingPaths = await prepareMentionRings();
 const relics = layout === 'war-report' ? await loadTableRelics() : undefined;
-const effectArt = relics ? Buffer.concat(await Promise.all(['skill-actions-v2.webp', 'skill-impacts-v2.webp'].map(name => readFile(join('apps/web/public/art/moon-village', name))))) : '';
+const effectArt = relics ? Buffer.concat(await Promise.all(['skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => readFile(join('apps/web/public/art/moon-village', name))))) : '';
 
 function wrapCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
   const words = value.trim();
@@ -280,6 +281,13 @@ if (!clips.length) throw Error('No requested clip');
 const settings = encodingSettings(await readProjectEncodingEnvironment(projectDir)), encoder = settings.encoder;
 const renderStarted = Date.now();
 const encodingIdentity = { ...settings, format: 'native-export-v4', layout, captionRevision };
+const execFileAsync = promisify(execFile);
+async function segmentFrames(file: string): Promise<number> {
+  const { stdout } = await execFileAsync(ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=nb_frames', '-of', 'default=noprint_wrappers=1:nokey=1', file], { windowsHide: true });
+  const frames = Number(stdout.trim());
+  if (!Number.isSafeInteger(frames) || frames <= 0) throw Error(`Cannot read segment frame count: ${file}`);
+  return frames;
+}
 async function run(args: string[], logFile: string) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'warning', '-y', ...args], { cwd: projectDir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -317,13 +325,13 @@ async function worker() {
       .update(JSON.stringify(overlays.map((o) => [o.signature, o.x, o.y])))
       .update(Buffer.concat(await Promise.all(overlays.map(o => readFile(join(projectDir, o.path))))))
       .update(JSON.stringify(encodingIdentity))
-      .update(JSON.stringify({ frames: clip.frames, startFrame: clip.startFrame, ruleSpeed: RULE_SCROLL_SPEED, ruleView: RULE_VIEW, transition }))
+      .update(JSON.stringify({ frames: clip.frames, startFrame: clip.startFrame, ruleSpeed: RULE_SCROLL_SPEED, ruleView: RULE_VIEW, transition, effectFrames: effect ? Math.min(clip.frames, effectFrameCount(!!relics)) : 0 }))
       .digest('hex');
     const output = `${projectDir}/segments/${clip.id}.mp4`, marker = output + '.json';
     let cached = false;
     try {
       const saved = JSON.parse(await readFile(marker, 'utf8'));
-      cached = saved.cacheKey === cacheKey && (await stat(output)).size > 1000;
+      cached = saved.cacheKey === cacheKey && saved.frames === clip.frames && (await stat(output)).size > 1000 && await segmentFrames(output) === clip.frames;
       if (source.perspective === 'player') cached &&= saved.viewHash === viewHash && saved.videoSha256 === createHash('sha256').update(await readFile(output)).digest('hex');
     } catch { /* Render missing or stale segment. */ }
     if (!cached) {
@@ -356,10 +364,13 @@ async function worker() {
       }
       if (effect) {
         const effIdx = nextInput++;
+        // writeSkillFrames emits one PNG per clip frame (animation, then transparent).
+        // Keep this input exactly as long as the clip: against the looped still plate a
+        // shorter overlay input ends the segment with it, whatever eof_action or tpad says.
         inputs.push('-framerate', String(FPS), '-i', `animations/${clip.id}/%03d.png`);
-        chain.push(`[${effIdx}:v]trim=end_frame=${effectFrameCount(!!relics)}[skill]`);
+        chain.push(`[${effIdx}:v]format=rgba[skill]`);
         const bounds = effectFrameBounds(effect.size, !!relics);
-        chain.push(`[${baseLabel}][skill]overlay=${effect.x - bounds.left}:${effect.y - bounds.top}:eof_action=pass[effect]`);
+        chain.push(`[${baseLabel}][skill]overlay=${effect.x - bounds.left}:${effect.y - bounds.top}[effect]`);
         baseLabel = 'effect';
       }
       overlays.forEach((ov, ovIdx) => {
@@ -391,7 +402,10 @@ async function worker() {
         console.log(JSON.stringify({ clip: clip.id, fallback: 'libx264', reason: 'Hardware encoder unavailable; audio and completed segments retained' }));
         actualEncoder = 'libx264'; await encode(videoEncodingArgs(settings, 'libx264'));
       }
-      await rename(output.replace(/\.mp4$/, '.partial.mp4'), output);
+      const partial = output.replace(/\.mp4$/, '.partial.mp4');
+      const encodedFrames = await segmentFrames(partial);
+      if (encodedFrames !== clip.frames) throw Error(`Segment ${clip.id} has ${encodedFrames} frames; expected ${clip.frames}`);
+      await rename(partial, output);
       await writeFile(marker, JSON.stringify({ cacheKey, frames: clip.frames, encoder: actualEncoder, encoding: encodingIdentity, elapsedSeconds: (Date.now() - started) / 1000, bytes: (await stat(output)).size,
         ...(source.perspective === 'player' ? { viewHash, videoSha256: createHash('sha256').update(await readFile(output)).digest('hex') } : {}) }));
     }

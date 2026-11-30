@@ -14,6 +14,7 @@ import { createRuleStrip, RULE_SCROLL_SPEED, RULE_VIEW } from './rule-strip';
 import { resolveVideoLayout, type VideoLayout } from './production-settings';
 import { videoChapter, videoUiLocale, videoRole, videoText } from './video-locale';
 import { actionTargetLabel } from './video-effect';
+import { actionCardForClip, actionCardLabel, drawActionCard } from './action-card';
 import { loadTableRelics, drawRoleRelic } from './skill-effects';
 import { bindTheme } from './avatar-theme';
 import { dataDir, projectDir } from './project';
@@ -64,7 +65,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v15-open-table';
+export const sceneVersion = 'moon-village-video-v16-action-card';
 
 export interface SceneStoryCard {
   headline: string;
@@ -248,9 +249,11 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     portrait(c.seat, left, top, 116, 21, !alive);
     round(left - 4, top + 88, 35, 31, 11, '#122a37', '#d7ba80', 1.4);
     text(String(c.seat), left + 13, top + 103, 21, '#fff1c9', true, 'center');
-    round(left + 40, top + 90, 81, 29, 10, '#132d37', tint, 1);
-    icon(roleIcons[c.role] ?? (wolf ? 'wolf' : 'person'), left + 44, top + 94, 20, tint);
-    text(c.role === 'unknown' ? t('身份未知') : videoRole(locale, c.role, c.roleName), left + 86, top + 105, 16, tint, true, 'center', 50);
+    if (c.role !== 'unknown') {
+      round(left + 40, top + 90, 81, 29, 10, '#132d37', tint, 1);
+      icon(roleIcons[c.role] ?? (wolf ? 'wolf' : 'person'), left + 44, top + 94, 20, tint);
+      text(videoRole(locale, c.role, c.roleName), left + 86, top + 105, 16, tint, true, 'center', 50);
+    }
     round(left - 10, top + 125, 136, 33, 12, 'rgba(12,31,41,.93)', 'rgba(225,198,150,.38)');
     text(c.name, x, top + 141, 21, alive ? '#fff2d9' : '#a6adb3', true, 'center', 122);
     if (!alive) {
@@ -453,10 +456,12 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const badgeY = top + size - 35;
     round(left, badgeY, 40, 35, 9, '#10232c', '#d5b66e', 1.5);
     text(String(c.seat), left + 20, badgeY + 17, 27, '#fff2ca', true, 'center');
-    const roleLabel = c.role === 'unknown' ? t('身份未知') : videoRole(locale, c.role, c.roleName);
-    round(left + 43, badgeY, size - 43, 35, 9, '#13252d', tint, 1);
-    if (relics) drawRoleRelic(g, relics.roles, c.role, left + 42, badgeY + 1, 32);
-    text(roleLabel, left + (size + 73) / 2, badgeY + 17, 21, tint, true, 'center', size - 75);
+    if (c.role !== 'unknown') {
+      const roleLabel = videoRole(locale, c.role, c.roleName);
+      round(left + 43, badgeY, size - 43, 35, 9, '#13252d', tint, 1);
+      if (relics) drawRoleRelic(g, relics.roles, c.role, left + 42, badgeY + 1, 32);
+      text(roleLabel, left + (size + 73) / 2, badgeY + 17, 21, tint, true, 'center', size - 75);
+    }
     const nameY = top + size + 6;
     const modelLabel = formatModelShortName(c.modelLabel);
     round(left - 4, nameY, size + 8, modelLabel ? 56 : 33, 9, '#152822ed');
@@ -480,6 +485,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
         ? (normalized.isRunoff ? '警长补充投票' : '警长投票')
         : '放逐投票';
       text(t(titleKey), vl.x + 54, vl.y + 28, 22, warUi.accent, true);
+      if (normalized.conclusion && normalized.hasDetails && !normalized.allAbstained && normalized.rows.length) {
+        text(normalized.conclusion, cx, vl.y + 28, 20, warUi.text, true, 'center', 300);
+      }
       if (normalized.sheriff !== null) {
         text(t('警长 {0}号', normalized.sheriff), vl.x + vl.width - 20, vl.y + 28, 15, warUi.muted, 'mono', 'right', 140);
       }
@@ -514,7 +522,6 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
 
       const footerParts: string[] = [];
       if (normalized.abstain.length) footerParts.push(t('弃票：{0}', normalized.abstain.map((n) => t('{0}号', n)).join('、')));
-      if (normalized.conclusion) footerParts.push(normalized.conclusion);
       text(footerParts.join('  ·  '), cx, vl.y + vl.height - 20, 16, warUi.text, true, 'center', vl.width - 36);
 
       return;
@@ -524,12 +531,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       text(t('终局 · {0}获胜', state.result.winnerName), cx, cy - 88, 45, warUi.accent, 'serif', 'center', 675);
       return;
     }
-    const actionType = script.events.find(event => event.sourceSeq === clip.sourceSeq)?.type ?? clip.type;
-    const verb = actionTargetLabel(actionType);
-    const target = clip.data.target ?? (clip.type === 'wolf.kill.result' ? clip.data.knife : undefined);
-    if (verb && typeof target === 'number' && (!clip.data.presentationOnly || clip.data.actionSummary || clip.type === 'hosting.choice')) {
-      text(t(verb) + '   →   ' + t('{0}号', target), cx, cy - 82, 43, warUi.accent, 'serif', 'center', 675);
-    }
+    const card = actionCardForClip(script, clip);
+    if (card && relics) drawActionCard(g, relics.skills.actions, card.event, card.viewer, card.throughSeq,
+      actionCardLabel(card.kind, locale), (seat) => t('{0}号', seat), cx, cy - 80, locale);
   }
 
   function drawWarRightPanel(clip: TimedClip, state: ReplayState) {

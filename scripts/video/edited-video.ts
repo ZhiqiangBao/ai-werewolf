@@ -15,7 +15,7 @@ import { effectiveAudioAlignment } from './audio-alignment';
 import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument, seatMentionCues } from './timeline';
 import { formatAssDocument } from './captions';
 import { wrapEnglishCaption } from './english-captions';
-import { isPlayerSpeech, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
+import { isPlayerSpeech, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { createSceneRenderer, sceneVersion } from './scene';
 import { readJob } from './compile-edit';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingOptions, applyEncodingCli } from './encoding';
@@ -113,7 +113,12 @@ async function landscape(image: Buffer, story: StoryCard | undefined, script: Sc
   };
   let y = 200; y = paragraph(story?.headline ?? ({ 'zh-CN': '对局精华', en: 'Match highlights', ja: '対局ハイライト' }[videoUiLocale(script.uiLocale)] ?? 'Match highlights'), 1460, y, 400, 33, '#f4d795') + 25;
   if (story?.detail) y = paragraph(story.detail, 1460, y, 400, 25, '#e3ece7') + 36;
-  for (const n of story?.focusSeats ?? []) { const c = script.cast.find(p => p.seat === n)!; y = paragraph(`${n} · ${c.name} · ${c.role === 'unknown' ? ({ 'zh-CN': '身份未知', en: 'Unknown', ja: '不明' }[videoUiLocale(script.uiLocale)] ?? 'Unknown') : videoRole(videoUiLocale(script.uiLocale), c.role, c.roleName)}`, 1460, y, 400, 24, '#f4d795') + 12; }
+  for (const n of story?.focusSeats ?? []) {
+    const player = script.cast.find(seat => seat.seat === n)!;
+    const parts = [String(n), player.name];
+    if (player.role !== 'unknown') parts.push(videoRole(videoUiLocale(script.uiLocale), player.role, player.roleName));
+    y = paragraph(parts.join(' · '), 1460, y, 400, 24, '#f4d795') + 12;
+  }
   return canvas.toBuffer('image/png') as Buffer;
 }
 export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean; layout?: 'legacy' | 'war-report' }) {
@@ -193,7 +198,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   if (options?.validateOnly) { console.log(JSON.stringify({ validated: selected.length, frames: totalFrames, durationSeconds: totalFrames / 30 })); return; }
   const scenes = selected.map(c => ({ ...c.clip, frames: c.frames }));
   let effectStart = 0; const effectClips = scenes.map(scene => { const result = { ...scene, startFrame: effectStart }; effectStart += scene.frames; return result; });
-  const relicHashes = layout === 'war-report' ? await Promise.all(['role-relics-v1.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
+  const relicHashes = layout === 'war-report' ? await Promise.all(['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
   const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
   await mkdir(output, { recursive: true }); const identityFile = join(output, 'identity.json');
   try { const old = JSON.parse(await readFile(identityFile, 'utf8')); assert.equal(old.identity, identity, 'Output directory belongs to different inputs or settings'); }
@@ -229,7 +234,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       const codec = videoEncodingArgs(encoding);
       const wave = format === 'vertical' && isPlayerSpeech(c.clip);
       const layers: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; width?: number; height?: number; ranges?: { start: number; end: number }[] }[] = format === 'vertical' && layout === 'war-report' ? await writeVerticalMentionLayers(c.clip, selection.theme, script, c.item.storyCard, c.mentions, output, `segments/${stem}`) : [];
-      if (effect) { await writePortraitSkillFrames(join(output, `segments/${stem}-effect`), effect.kind, c.frames); layers.push({ path: `segments/${stem}-effect/%03d.png`, sequence: true, x: 0, y: 409, width: 900, height: 531, start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
+      if (effect) { await writePortraitSkillFrames(join(output, `segments/${stem}-effect`), effect.kind, c.frames); layers.push({ path: `segments/${stem}-effect/%03d.png`, sequence: true, ...portraitSkillLayer(), start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
       const visual = stillSceneArgs(plate, fade, wave ? 'raw' : undefined, layers, layout);
       const args = ['-hide_banner', '-loglevel', 'error', '-y', ...visual, '-an', '-frames:v', String(c.frames), ...codec, '-r', '30', partial];
       if (wave) await renderWave(args, output, c.pcm, c.frames, layout); else await run(args, output);

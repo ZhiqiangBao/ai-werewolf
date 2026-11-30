@@ -1,16 +1,16 @@
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import type { GameEvent, Viewer } from '../../packages/protocol/src/index';
 import { landscapeSeatAnchor } from './geometry';
 import type { VideoLayout } from './production-settings';
-import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS, LEGACY_SKILL_EFFECT_DURATION_MS } from './skill-effects';
+import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS, LEGACY_SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from './skill-effects';
 import { FPS, type Script, type TimedClip } from './project';
 import { hostingChoice } from './hosting';
 import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'local-impact-motion-v2';
+export const videoEffectVersion = 'local-impact-motion-v4-full-length-portrait';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -61,24 +61,39 @@ export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly
 }
 
 export function effectFrameBounds(size: number, painted: boolean) {
-  const left = painted ? Math.ceil(.70 * size) : 0, top = painted ? Math.ceil(.18 * size) : 0;
-  return { left, top, width: left + size + (painted ? Math.ceil(.30 * size) : 0), height: top + size };
+  const left = painted ? Math.ceil(.70 * size) : 0, top = painted ? Math.ceil(1.55 * size) : 0;
+  return { left, top, width: left + size + (painted ? Math.ceil(.85 * size) : 0), height: top + size };
 }
 
 export function effectFrameCount(painted: boolean) {
   return Math.ceil((painted ? SKILL_EFFECT_DURATION_MS : LEGACY_SKILL_EFFECT_DURATION_MS) * FPS / 1000);
 }
 
-/** Transparent, time-varying frames; ffmpeg overlays these on the static scene. */
-export async function writeSkillFrames(directory: string, effect: NonNullable<ReturnType<typeof clipSkillEffect>>, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
+/**
+ * Transparent, time-varying frames; ffmpeg overlays these on the static scene.
+ *
+ * The sequence is exactly as long as the clip: animated frames first, then fully
+ * transparent ones. A looped still plate ends the overlay with its shorter input,
+ * and trim/tpad padding does not stay in step with the overlay's frame sync, so the
+ * segment would stop when the effect does (guard 008-1 kept 33 of 87 frames).
+ * The directory is rebuilt so frames from an earlier, longer effect cannot survive.
+ */
+export async function writeSkillFrames(directory: string, effect: { kind: SkillEffectKind; size: number }, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
+  await rm(directory, { recursive: true, force: true });
   await mkdir(directory, { recursive: true });
   const size = effect.size;
   const bounds = effectFrameBounds(size, !!atlas);
   const canvas = createCanvas(bounds.width, bounds.height), context = canvas.getContext('2d');
-  const frames = Math.min(clipFrames, effectFrameCount(!!atlas));
-  for (let frame = 0; frame < frames; frame++) {
+  const name = (frame: number) => `${directory}/${String(frame).padStart(3, '0')}.png`;
+  const animated = Math.min(clipFrames, effectFrameCount(!!atlas));
+  for (let frame = 0; frame < animated; frame++) {
     context.clearRect(0, 0, bounds.width, bounds.height);
     drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas);
-    await writeFile(`${directory}/${String(frame).padStart(3, '0')}.png`, await canvas.encode('png'));
+    await writeFile(name(frame), await canvas.encode('png'));
+  }
+  if (animated < clipFrames) {
+    context.clearRect(0, 0, bounds.width, bounds.height);
+    const tail = await canvas.encode('png');
+    for (let frame = animated; frame < clipFrames; frame++) await writeFile(name(frame), tail);
   }
 }

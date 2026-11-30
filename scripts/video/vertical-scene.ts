@@ -9,7 +9,8 @@ import type { Cast, Clip, Script } from './project';
 import { replay } from './replay';
 import { videoPerspectiveLabel } from './video-perspective';
 import { videoChapter, videoRole, videoText, videoUiLocale } from './video-locale';
-import { drawRoleRelic, drawSkillEffect, loadTableRelics, SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from './skill-effects';
+import { drawRoleRelic, loadTableRelics, type SkillEffectKind } from './skill-effects';
+import { effectFrameBounds, writeSkillFrames } from './video-effect';
 import type { VideoLayout } from './production-settings';
 const require = createRequire(import.meta.url);
 const { createCanvas, loadImage, Path2D, GlobalFonts } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
@@ -325,7 +326,7 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
       const player = script.cast.find(p => p.seat === seat); if (!player) throw Error('Missing focal seat');
       portrait(seat, x, y, size, true);
       const role = portraitVisibleRole(player, state.revealed);
-      const badgeY = y + size * .8, badgeH = Math.max(44, size * .105), numberW = Math.max(58, size * .14), roleW = Math.max(150, size * .38);
+      const badgeY = y + size * .8, badgeH = Math.max(50, size * .12), numberW = Math.max(58, size * .14), roleW = Math.max(150, size * .38);
       warBackdrop(g, x + size * .1, badgeY, numberW, badgeH, '#dfc080'); warText(g, String(seat), x + size * .1 + numberW / 2, badgeY + badgeH / 2, 28, numberW - 8, '#33291c');
       if (role) {
         const roleX = x + size * .9 - roleW; warBackdrop(g, roleX, badgeY, roleW, badgeH, '#dfc080');
@@ -410,15 +411,19 @@ export async function writeVerticalMentionLayers(clip: Clip, theme: string, scri
   return layers;
 }
 
+// The focal portrait is drawn at (315, 490) with side 450; the effect canvas is rendered for a
+// 350 px portrait and scaled by 900/700 so the same seat lands on it.
+const PORTRAIT_EFFECT_SIZE = 350, PORTRAIT_EFFECT_SCALE = 900 / 700, PORTRAIT_FOCAL = { x: 315, y: 490 };
+
+/** Position and scaled size of the painted effect canvas in the 1080×1920 frame. */
+export function portraitSkillLayer() {
+  const bounds = effectFrameBounds(PORTRAIT_EFFECT_SIZE, true), scale = PORTRAIT_EFFECT_SCALE;
+  return { x: Math.round(PORTRAIT_FOCAL.x - bounds.left * scale), y: Math.round(PORTRAIT_FOCAL.y - bounds.top * scale),
+    width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) };
+}
+
 /** Keep the effect outside the face and leave the fixed seat/role badges legible. */
 export async function writePortraitSkillFrames(directory: string, kind: SkillEffectKind, clipFrames: number) {
-  await mkdir(directory, { recursive: true });
-  const size = 350, left = Math.round(size * .70), top = Math.round(size * .18), right = Math.round(size * .30);
-  const canvas = createCanvas(left + size + right, top + size), g = canvas.getContext('2d');
   const { skills } = await loadTableRelics();
-  for (let frame = 0; frame < Math.min(clipFrames, Math.ceil(SKILL_EFFECT_DURATION_MS * 30 / 1000)); frame++) {
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    drawSkillEffect(g, Path2D, kind, frame * 1000 / 30, left, top, size, skills);
-    await writeFile(join(directory, `${String(frame).padStart(3, '0')}.png`), canvas.toBuffer('image/png'));
-  }
+  await writeSkillFrames(directory, { kind, size: PORTRAIT_EFFECT_SIZE }, clipFrames, skills);
 }

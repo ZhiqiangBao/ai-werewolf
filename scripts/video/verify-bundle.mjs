@@ -26,7 +26,7 @@ const run = (args, cwd) => {
 run([join(root, 'skills/werewolf-video/scripts/bootstrap.mjs'), `--project=${target}`], root);
 const artSource = join(root, 'skills/werewolf-video/assets/art/moon-village');
 const artTarget = join(target, 'apps/web/public/art/moon-village');
-for (const name of ['role-relics-v1.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp']) {
+for (const name of ['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp']) {
   assert.deepEqual(await readFile(join(artTarget, name)), await readFile(join(artSource, name)), `New installation missed ${name}`);
 }
 // An upgrade installs missing files while leaving local customizations untouched.
@@ -35,7 +35,7 @@ const customized = await readFile(kept, 'utf8') + '\n// local upgrade sentinel\n
 await writeFile(kept, customized);
 const missing = join(target, 'scripts/video/captions.ts');
 await rm(missing);
-const existingArt = join(artTarget, 'role-relics-v1.webp'), missingArt = join(artTarget, 'skill-actions-v2.webp');
+const existingArt = join(artTarget, 'role-tokens-v2.webp'), missingArt = join(artTarget, 'skill-actions-v2.webp');
 const originalArt = await readFile(existingArt), customizedArt = Buffer.concat([originalArt, Buffer.from('local upgrade sentinel')]);
 await writeFile(existingArt, customizedArt);
 await rm(missingArt);

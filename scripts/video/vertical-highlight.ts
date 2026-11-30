@@ -13,7 +13,7 @@ import { readPcm, wavHeader } from './audio';
 import { inspectAudio } from './audio-inspection';
 import { effectiveAudioAlignment } from './audio-alignment';
 import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument, seatMentionCues } from './timeline';
-import { isPlayerSpeech, avatarWaveFrame, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
+import { isPlayerSpeech, avatarWaveFrame, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingCli } from './encoding';
 import { clipSkillEffect, videoEffectVersion } from './video-effect';
 import { SKILL_EFFECT_DURATION_MS } from '../../packages/protocol/src/skill-effects';
@@ -188,7 +188,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
   const encoding = encodingSettings({ ...await readProjectEncodingEnvironment(sourceDir), VIDEO_ENCODER: encoder === 'gpu' ? 'h264_nvenc' : 'libx264', VIDEO_REQUIRE_GPU: encoder === 'gpu' ? '1' : '0' });
   const scenes = chosen.map(c => ({ ...c.clip, frames: c.frames }));
   // A bound identity allows only the same inputs and settings to reuse this directory.
-  const relicHashes = layout === 'war-report' ? await Promise.all(['role-relics-v1.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
+  const relicHashes = layout === 'war-report' ? await Promise.all(['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
   const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'vertical-view-v5' : 'vertical-view-v11-war-report', ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
   if (!full && !sample) { await mkdir(output, { recursive: false }); }
   else {
@@ -217,7 +217,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     map[i] = { ...c.item, startFrame: start, frames: c.frames, sampleCount: c.pcm.length, alignment: c.alignment, ...(c.cut ? { cut: c.cut } : {}) };
     const segment = join(output, `${stem}.mp4`), marker = `${segment}.json`;
     const layers: { path: string; start: number; end: number; sequence?: boolean; x?: number; y?: number; size?: number; width?: number; height?: number; ranges?: { start: number; end: number }[] }[] = layout === 'war-report' ? await writeVerticalMentionLayers(c.clip, selection.theme, script, c.item.story, c.mentions, output, stem) : [];
-    if (effect) { await writePortraitSkillFrames(join(output, `effect-${stem}`), effect.kind, c.frames); layers.push({ path: `effect-${stem}/%03d.png`, sequence: true, x: 0, y: 409, width: 900, height: 531, start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
+    if (effect) { await writePortraitSkillFrames(join(output, `effect-${stem}`), effect.kind, c.frames); layers.push({ path: `effect-${stem}/%03d.png`, sequence: true, ...portraitSkillLayer(), start: 0, end: SKILL_EFFECT_DURATION_MS / 1000 }); }
     const segmentKey = createHash('sha256').update(image).update(subtitles).update(identity).update(JSON.stringify({ frames: c.frames, transition, ...(layout === 'war-report' ? { mentions: c.mentions } : {}) })).digest('hex');
     let cached = false;
     if (full || sample) try { const saved = JSON.parse(await readFile(marker, 'utf8')); cached = saved.key === segmentKey && saved.sha256 === await fileDigest(segment); } catch { /* Missing or incomplete segment. */ }

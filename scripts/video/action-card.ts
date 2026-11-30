@@ -1,9 +1,35 @@
 import { skillEffectForEvent, skillRelicCell, type SkillEffectKind } from '../../packages/protocol/src/skill-effects';
 import type { GameEvent, Viewer } from '../../packages/protocol/src/index';
 import { canvasFontFamily } from './fonts';
+import type { Script, TimedClip } from './project';
 
 type Atlas = CanvasImageSource & { width: number; height: number };
 export interface ActionCardBounds { x: number; y: number; width: number; height: number }
+
+/** Resolve the recorded event at this clip, never a presentation cue or a later fact. */
+export function actionCardForClip(script: Script, clip: TimedClip) {
+  if (clip.data.presentationOnly) return null;
+  const fact = script.events.find((item) => item.sourceSeq === clip.sourceSeq && item.type === clip.type);
+  if (!fact) return null;
+  const viewer: Viewer = script.perspective === 'god' ? { kind: 'god' }
+    : script.perspective === 'player' && script.playerSeat ? { kind: 'seat', seat: script.playerSeat }
+    : { kind: 'spectator' };
+  const event: GameEvent = { seq: fact.sourceSeq, day: fact.day, phase: fact.phase as GameEvent['phase'], type: fact.type,
+    audience: fact.audience, text: fact.text, payload: fact.data };
+  const throughSeq = clip.data.replayThrough ?? clip.sourceSeq;
+  const effect = skillEffectForEvent(event, viewer, throughSeq);
+  return effect ? { event, viewer, throughSeq, kind: effect.kind } : null;
+}
+
+export function actionCardLabel(kind: SkillEffectKind, locale: string): string {
+  const labels: Record<SkillEffectKind, [string, string, string]> = {
+    guard: ['守护', 'Guard', '守護'], inspect: ['查验', 'Inspect', '占い'],
+    heal: ['解药', 'Antidote', '解毒薬'], poison: ['毒药', 'Poison', '毒薬'],
+    shot: ['开枪', 'Shoot', '射撃'], wolf: ['狼刀', 'Attack', '襲撃'],
+    mimic: ['模仿', 'Mimic', '模倣'], gift: ['赠予', 'Gift', '贈与'], badge: ['移交警徽', 'Pass badge', '警徽移譲'],
+  };
+  return labels[kind][locale.startsWith('en') ? 1 : locale.startsWith('ja') ? 2 : 0];
+}
 
 /** The card is local to the table; no background layer is drawn outside it. */
 function cardPath(g: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, kind: SkillEffectKind, inset = 0) {

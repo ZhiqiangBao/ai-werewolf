@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEAL12, TestGame } from '../../engine/test/harness';
 import type { GameEvent } from '@werewolf/protocol';
-import { clipSkillEffect, writeSkillFrames } from '../../../scripts/video/video-effect';
+import { clipSkillEffect, effectFrameCount, writeSkillFrames } from '../../../scripts/video/video-effect';
 import { encodingSettings } from '../../../scripts/video/encoding';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -70,7 +70,21 @@ describe('玩家视角视频权限', () => {
     const warArgs = resumeArgs.filter(arg => arg !== '--through=render').concat(['--layout=war-report', '--through=timeline']);
     const switched = run('scripts/video/workflow.ts', warArgs, {}).toString();
     expect(switched).toContain('VIDEO_STAGE timeline');
-    expect(JSON.parse(await readFile(join(dir, 'timeline.json'), 'utf8')).layout).toBe('war-report');
+    const warTimeline = JSON.parse(await readFile(join(dir, 'timeline.json'), 'utf8'));
+    expect(warTimeline.layout).toBe('war-report');
+    const skillClip = warTimeline.clips.find((clip: any) => clip.type === 'seer.result');
+    expect(skillClip.frames).toBeGreaterThan(effectFrameCount(true));
+    const segment = join(dir, 'segments', `${skillClip.id}.mp4`), shortSegment = join(dir, 'segments', 'short-regression.mp4');
+    const countFrames = () => Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'default=noprint_wrappers=1:nokey=1', segment], { encoding: 'utf8' }).trim());
+    run('scripts/video/render.ts', [`--only=${skillClip.id}`], env);
+    expect(countFrames()).toBe(skillClip.frames);
+    // A legacy receipt may claim a complete segment while the actual video is short.
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', segment, '-frames:v', '5', '-c:v', 'libx264', shortSegment]);
+    await writeFile(segment, await readFile(shortSegment));
+    expect(countFrames()).toBe(5);
+    expect(run('scripts/video/render.ts', [`--only=${skillClip.id}`], env).toString()).toContain('"cached":false');
+    expect(countFrames()).toBe(skillClip.frames);
+    await rm(shortSegment);
     run('scripts/video/workflow.ts', resumeArgs, {});
     const source = JSON.parse(await readFile(join(dir, 'source.json'), 'utf8'));
     // Two full editions of the same view must keep separate media after changing layouts.
