@@ -9,6 +9,8 @@ import { Icon, PhaseIcon, RoleIcon } from './Icons';
 import { Avatar } from './Avatar';
 import { SkillAnimation } from './SkillAnimation';
 import { useSkillEffects } from '../use-skill-effects';
+import { roleRelicCell } from '../../../../packages/protocol/src/skill-effects';
+import { relicPosition } from '../relic-sprite';
 
 interface Props {
   projection: Projection;
@@ -42,7 +44,7 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
     return info ? seatIdentity(p, info, roles, p.locale ?? room.locale) : {};
   };
   const selectedRole = selected ? roleFor(selected.seat) : null;
-  const actionLabels = { guard: ['守护', 'Protect', '護衛'], inspect: ['查验', 'Inspect', '占い'], poison: ['用毒', 'Poison', '毒'], shot: ['开枪', 'Shoot', '発砲'], wolf: ['袭击', 'Attack', '襲撃'], mimic: ['模仿', 'Mimic', '模倣'] } as const;
+  const actionLabels = { guard: ['守护', 'Protect', '護衛'], inspect: ['查验', 'Inspect', '占い'], poison: ['用毒', 'Poison', '毒'], shot: ['开枪', 'Shoot', '発砲'], wolf: ['袭击', 'Attack', '襲撃'], mimic: ['模仿', 'Mimic', '模倣'], heal: ['救人', 'Save', '救助'], gift: ['赠予', 'Gift', '贈与'], badge: ['移交警徽', 'Transfer badge', '警徽を移譲'] } as const;
   const actionLabel = effect ? actionLabels[effect.kind][locale === 'en' ? 1 : locale === 'ja' ? 2 : 0] : '';
   const deathFor = (seat: number) => deaths.find((d) => d.seat === seat)?.causes ?? ['other' as const];
 
@@ -83,7 +85,7 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
                 {effect?.target === s.seat && <SkillAnimation key={effect.sourceSeq} kind={effect.kind} onComplete={() => completeEffect(effect.sourceSeq)} />}
                 {s.sheriff && <span className="sheriff-badge" title={gt('警长')}><Icon name="sheriff" size={26} /></span>}
                 {s.seat === me && <span className="self-badge">{t('我')}</span>}
-                {roleName && <span className={'seat-role role-corner ' + (identity.tone ?? roleTone(catalog, role))} title={identity.source === 'god' || identity.source === 'public' ? roleName : t('{0}（仅你可见）', identity.source === 'inspection' ? t('查验结果：{0}', roleName) : identity.source === 'teammate' ? t('狼队同伴：{0}', roleName) : roleName)}>{roleName}</span>}
+                <span className={'role-relic role-corner ' + (identity.tone ?? roleTone(catalog, role))} title={roleName ? identity.source === 'god' || identity.source === 'public' ? roleName : t('{0}（仅你可见）', identity.source === 'inspection' ? t('查验结果：{0}', roleName) : identity.source === 'teammate' ? t('狼队同伴：{0}', roleName) : roleName) : undefined} aria-hidden="true"><span className="role-relic-art" style={{ backgroundPosition: relicPosition(roleRelicCell(role ?? 'unknown'), 4, 3) }} />{roleName && <span className="role-relic-name">{roleName}</span>}</span>
                 {candidate ? <span className="candidate-mark seat-election" title={gt('已上警')}><Icon name="flag" size={11} />{gt('上警')}</span> : withdrawn ? <span className="withdrawn-mark seat-election" title={gt('已退水')}><Icon name="withdraw" size={11} />{gt('退水')}</span> : null}
                 {!s.alive && <span className="dead-badge"><DeathMark causes={deathFor(s.seat)} locale={locale} /></span>}
               </span>

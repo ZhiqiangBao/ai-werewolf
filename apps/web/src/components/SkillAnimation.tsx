@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { SKILL_EFFECT_DURATION_MS, skillEffectFrame, type SkillEffectKind } from '../../../../packages/protocol/src/skill-effects';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { SKILL_EFFECT_DURATION_MS, skillRelicCell, skillRelicPose, type SkillEffectKind } from '../../../../packages/protocol/src/skill-effects';
+import { relicPosition } from '../relic-sprite';
 import './skill-animation.css';
 
-/** key 应随事件变化；调用方只传入已授权事件转换得到的 kind。 */
+/** The queue supplies only an event authorized for this view. */
 export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; onComplete?: () => void }) {
   const [elapsed, setElapsed] = useState(0);
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -22,8 +23,11 @@ export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; on
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [kind, reduced]);
-  if (reduced) return null;
-  return <svg className="skill-animation" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-    {skillEffectFrame(kind, elapsed).map((s, i) => <path key={i} d={s.path} fill={s.fill ?? 'none'} stroke={s.stroke ?? 'none'} strokeWidth={s.width} opacity={s.opacity} transform={s.transform} strokeLinecap="round" strokeLinejoin="round" />)}
-  </svg>;
+  const pose = skillRelicPose(kind, reduced ? SKILL_EFFECT_DURATION_MS / 2 : elapsed);
+  const style: CSSProperties = {
+    backgroundPosition: relicPosition(skillRelicCell(kind), 3, 3),
+    transform: reduced ? 'translate(-50%, 0)' : `translate(calc(-50% + ${pose.dx * 100}%), ${pose.dy * 100}%) rotate(${pose.rotation}deg) scale(${pose.scale})`,
+    visibility: reduced || pose.visible ? 'visible' : 'hidden',
+  };
+  return <span className="skill-animation" style={style} aria-hidden="true" />;
 }

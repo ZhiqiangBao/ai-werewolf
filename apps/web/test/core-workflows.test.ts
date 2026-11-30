@@ -12,6 +12,10 @@ import type { GameEvent, GodProjection, RoomBrief } from '@werewolf/protocol';
 import { publicCaption } from '../src/components/TableWithCaption';
 import { VoteChart } from '../src/components/VoteChart';
 import { EventLog } from '../src/components/EventLog';
+import { SeatRing } from '../src/components/SeatRing';
+import { SkillAnimation } from '../src/components/SkillAnimation';
+import type { SkillEffectKind } from '../../../packages/protocol/src/skill-effects';
+import { relicPosition } from '../src/relic-sprite';
 import { lobbyPhase } from '../src/lobby-phase';
 import { SpeechPlaybackController } from '../src/speech-playback';
 import type { SpeechOutputEvents } from '../src/speech-output';
@@ -175,5 +179,38 @@ it('夜间阶段公告作为同一阶段的标题，不额外重复为一条卡�
     expect(html.match(/第1夜，天黑请闭眼。/g)).toHaveLength(1);
     expect(html).toContain('已进入夜晚');
     expect(html.match(/class="log-divider night"/g)).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+
+it('角色素材只跟随当前视角已授权的身份；阵营查验不推断具体身份', () => {
+  expect(relicPosition(0, 4, 3)).toBe('0% 0%');
+  expect(relicPosition(11, 4, 3)).toBe('100% 100%');
+  const game = new TestGame({ deal: DEAL12, values: { 'sheriff.enabled': false } });
+  game.night({ kill: null, inspect: 8 });
+  const spectator = game.spectator(), seer = game.view(5), god = projectGod(game.state, game.events);
+  const room = { roomId: 'test', viewer: 'spectator', status: 'running', paused: false, presetName: '', seats: spectator.seats.map(({ seat, name }) => ({ seat, name, controller: 'human' })) } as RoomBrief;
+  vi.stubGlobal('localStorage', { getItem: () => 'zh-CN' });
+  try {
+    const render = (projection: typeof spectator) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatRing, { projection, room, roles: god.god.roles, catalog: null, effectScope: 'test' })));
+    const publicHtml = render(spectator);
+    expect(publicHtml.match(/class="role-relic-art" style="background-position:0% 0%/g)).toHaveLength(spectator.seats.length);
+    const seerHtml = render(seer);
+    expect(seerHtml).toContain('background-position:100% 0%'); // own Seer identity
+    expect(seatIdentity(seer, seer.seats[7]).role).toBeUndefined(); // good alignment is not Villager
+  } finally { vi.unstubAllGlobals(); }
+});
+
+
+it('九类技能使用各自的图格，减少动态时仍显示静态素材', () => {
+  const kinds: SkillEffectKind[] = ['guard', 'inspect', 'poison', 'shot', 'wolf', 'mimic', 'heal', 'gift', 'badge'];
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+  try {
+    kinds.forEach((kind, index) => {
+      const html = renderToStaticMarkup(createElement(SkillAnimation, { kind }));
+      expect(html).toContain(`background-position:${relicPosition(index, 3, 3)}`);
+      expect(html).toContain('visibility:visible');
+      expect(html).not.toContain('<svg');
+    });
   } finally { vi.unstubAllGlobals(); }
 });
