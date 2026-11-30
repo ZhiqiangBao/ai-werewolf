@@ -11,6 +11,7 @@ import { I18nProvider } from '../src/i18n';
 import type { GameEvent, GodProjection, RoomBrief } from '@werewolf/protocol';
 import { publicCaption } from '../src/components/TableWithCaption';
 import { VoteChart } from '../src/components/VoteChart';
+import { EventLog } from '../src/components/EventLog';
 import { lobbyPhase } from '../src/lobby-phase';
 import { SpeechPlaybackController } from '../src/speech-playback';
 import type { SpeechOutputEvents } from '../src/speech-output';
@@ -160,4 +161,19 @@ it('跳过播放项后沿队列继续，旧音频的延迟回调不会跳过下�
   callbacks[0].ended();
   expect(player.snapshot().current?.seq).toBe(2);
   player.dispose();
+});
+
+
+it('夜间阶段公告作为同一阶段的标题，不额外重复为一条卡片', () => {
+  const events: GameEvent[] = [
+    { seq: 1, day: 1, phase: 'night', type: 'notice', audience: 'public', text: '已进入夜晚', payload: {} },
+    { seq: 2, day: 1, phase: 'night', type: 'phase', audience: 'public', text: '第1夜，天黑请闭眼。', payload: { phase: 'night' } },
+  ];
+  vi.stubGlobal('localStorage', { getItem: () => 'zh-CN' });
+  try {
+    const html = renderToStaticMarkup(createElement(I18nProvider, null, createElement(EventLog, { events, seats: [], mode: 'spectator', locale: 'zh-CN' })));
+    expect(html.match(/第1夜，天黑请闭眼。/g)).toHaveLength(1);
+    expect(html).toContain('已进入夜晚');
+    expect(html.match(/class="log-divider night"/g)).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
 });

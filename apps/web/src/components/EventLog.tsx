@@ -76,6 +76,11 @@ export function EventLog({ events, seats, mode, mySeat, onRead, controls, locale
   }, []);
 
   let lastKey = '';
+  const nightOpenings = new Map<string, string>();
+  for (const event of shown) {
+    const key = `${event.day}:${event.phase}`;
+    if (event.type === 'phase' && event.phase === 'night' && event.audience === 'public' && !nightOpenings.has(key)) nightOpenings.set(key, event.text);
+  }
 
   return (
     <div className="panel event-log">
@@ -94,19 +99,18 @@ export function EventLog({ events, seats, mode, mySeat, onRead, controls, locale
           {!shown.length && <div className="muted small">{t('还没有记录。')}</div>}
           {shown.map((e) => {
             const key = `${e.day}:${e.phase}`;
-            const nightOpening = e.type === 'phase' && e.phase === 'night' && e.audience === 'public';
             const divider =
               key !== lastKey && e.phase !== 'setup' ? (
                 <div className={`log-divider ${e.phase}`}>
                   {e.phase !== 'end' && <PhaseIcon phase={e.phase} size={14} />}
-                  {nightOpening ? e.text : phaseLabel(e.day, e.phase, locale)}
+                  {nightOpenings.get(key) ?? phaseLabel(e.day, e.phase, locale)}
                 </div>
               ) : null;
             lastKey = key;
             return (
               <Fragment key={e.seq}>
                 {divider}
-                {(e.type !== 'phase' || (nightOpening && !divider)) && (
+                {e.type !== 'phase' && (
                   <EventItem e={e} nameOf={nameOf} scope={scopeLabel(e)} onRead={onRead} locale={locale} roles={roles} />
                 )}
               </Fragment>
