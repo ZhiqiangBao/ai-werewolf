@@ -5,8 +5,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SKRSContext2D } from '@napi-rs/canvas';
 import { formatModelShortName } from './model-labels';
-import type { Cast, Clip, Script } from './project';
+import type { Cast, Clip, Script, TimedClip } from './project';
 import { replay } from './replay';
+import { actionCardForClip, actionCardLabel, drawActionCard } from './action-card';
 import { videoPerspectiveLabel } from './video-perspective';
 import { videoChapter, videoRole, videoText, videoUiLocale } from './video-locale';
 import { drawRoleRelic, loadTableRelics, type SkillEffectKind } from './skill-effects';
@@ -317,10 +318,12 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
     portrait(player.seat, px, py, diameter);
     if (!alive) { g.save(); g.beginPath(); g.arc(px + 38, py + 38, 38, 0, Math.PI * 2); g.clip(); g.fillStyle = 'rgba(16,20,25,.68)'; g.fillRect(px, py, diameter, diameter); g.restore(); }
     g.beginPath(); g.arc(px + 38, py + 38, 38, 0, Math.PI * 2); g.lineWidth = player.seat === clip.seat && isPlayerSpeech(clip) ? 3 : 1.5; g.strokeStyle = player.seat === clip.seat && isPlayerSpeech(clip) ? '#f4d795' : alive ? '#d5e9db' : '#b0aaa6'; g.stroke();
-    warBackdrop(g, x + 63, y + 42, 50, 31, 'rgba(11,27,31,.94)');
-    warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''}${alive ? '' : '×'}`, x + 88, y + 58, 25, 45, alive ? '#f0e9d3' : '#b2b2ae');
+    warBackdrop(g, x + 55, y + 38, 58, 36, 'rgba(11,27,31,.94)');
+    warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''}${alive ? '' : '×'}`, x + 84, y + 56, 30, 52, alive ? '#f0e9d3' : '#b2b2ae');
   });
-  const focalSeat = isPlayerSpeech(clip) ? clip.seat : skillTarget;
+  // A relayed action is voiced by its seat, so that seat's portrait carries the first-person line.
+  const actorChoice = skillTarget === undefined && !isPlayerSpeech(clip) && clip.type === 'hosting.choice' && clip.data.presentationOnly === true && clip.seat !== undefined;
+  const focalSeat = isPlayerSpeech(clip) ? clip.seat : skillTarget ?? (actorChoice ? clip.seat : undefined);
   if (focalSeat !== undefined) {
     const drawFocal = (seat: number, x: number, y: number, size: number, label?: string) => {
       const player = script.cast.find(p => p.seat === seat); if (!player) throw Error('Missing focal seat');
@@ -336,10 +339,14 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
       const model = portraitModelLabel(script, player);
       warText(g, player.name, x + size / 2, y + size + 35, label ? 36 : 52, size * .86);
       if (model) warText(g, model, x + size / 2, y + size + 70, 23, size * .8, '#d8eee4');
-      if (label) warText(g, label, x + size / 2, y + size + (model ? 96 : 68), 22, size * .8, '#f4d795');
+      if (label) { const dual = size < 400; warText(g, label, x + size / 2, y + size + (model ? 96 : dual ? 74 : 72), dual ? 28 : 26, size * .8, '#f4d795'); }
     };
     if (splitTarget !== undefined) { drawFocal(focalSeat, 160, 570, 320, t('发言')); drawFocal(splitTarget, 600, 570, 320, t('被提及')); }
-    else drawFocal(focalSeat, 315, 490, 450);
+    else {
+      // The model line already sits above the caption, so the relayed-action tag is added only without it.
+      const actor = actorChoice ? script.cast.find(p => p.seat === focalSeat) : undefined;
+      drawFocal(focalSeat, 315, 490, 450, actor && !portraitModelLabel(script, actor) ? t('行动转述') : undefined);
+    }
   } else {
     const vote = clip.type === 'vote.result' ? clip.data : clip.voiceKey === 'commentator' ? script.events.find(e => e.sourceSeq === clip.sourceSeq && e.type === 'vote.result')?.data : undefined;
     if (vote) {
@@ -350,21 +357,26 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
       while (wrappedRows.some(lines => lines.length > 2) && rowSize > 18) { rowSize--; g.font = `bold ${rowSize}px VideoSans`; wrappedRows = rows.map(row => titleLines(g, row, columnWidth)); }
       const rowHeight = (Math.max(1, ...wrappedRows.map(lines => lines.length)) * (rowSize + 3)) + 8;
       const conclusion = typeof vote.conclusion === 'string' ? vote.conclusion : clip.text;
-      let size = 24; g.font = `bold ${size}px VideoSans`; let resultLines = titleLines(g, conclusion ?? '', 720);
+      let size = 30; g.font = `bold ${size}px VideoSans`; let resultLines = titleLines(g, conclusion ?? '', 720);
       while (resultLines.length > 3 && size > 15) { size--; g.font = `bold ${size}px VideoSans`; resultLines = titleLines(g, conclusion, 720); }
-      const abstainY = 440 + perColumn * rowHeight, resultY = abstainY + 32;
+      const abstainY = 440 + perColumn * rowHeight, resultY = abstainY + 40;
       const panelHeight = Math.max(145, resultY + resultLines.length * (size + 2) + 15 - 365);
       warBackdrop(g, 85, 365, 790, panelHeight, 'rgba(8,22,28,.86)');
       warText(g, vote.kind === 'sheriff' ? t('警长投票') : t('放逐投票'), 480, 400, 32, 720, '#f4d795');
       wrappedRows.forEach((lines, i) => lines.forEach((line, j) => warText(g, line, columns === 1 ? 480 : i < perColumn ? 285 : 675, 440 + (i % perColumn) * rowHeight + j * (rowSize + 3), rowSize, columnWidth)));
       const abstain = Array.isArray(vote.abstain) ? vote.abstain : [];
-      warText(g, t('弃票：{0}', abstain.join(', ') || '—'), 480, abstainY, 24, 720);
+      warText(g, t('弃票：{0}', abstain.join(', ') || '—'), 480, abstainY, 28, 720);
       resultLines.forEach((line, i) => warText(g, line, 480, resultY + i * (size + 2), size, 720, '#f4d795'));
     } else {
       warText(g, clip.voiceKey === 'judge' ? t('法官') : t('解说'), 480, 660, 48, 700, '#f4d795');
 
     }
   }
+  // The same authorized card as the landscape table, in the open band above the focal portrait.
+  // It sits left of the portrait's axis so the shield's contact sparks (upper right) never cover it.
+  const card = actionCardForClip(script, clip as TimedClip);
+  if (card) drawActionCard(g as unknown as CanvasRenderingContext2D, relics.skills.actions, card.event, card.viewer, card.throughSeq,
+    actionCardLabel(card.kind, locale), (seat) => t('{0}号', seat), 440, 330, locale);
   return canvas.toBuffer('image/png') as Buffer;
 }
 
@@ -425,5 +437,5 @@ export function portraitSkillLayer() {
 /** Keep the effect outside the face and leave the fixed seat/role badges legible. */
 export async function writePortraitSkillFrames(directory: string, kind: SkillEffectKind, clipFrames: number) {
   const { skills } = await loadTableRelics();
-  await writeSkillFrames(directory, { kind, size: PORTRAIT_EFFECT_SIZE }, clipFrames, skills);
+  await writeSkillFrames(directory, { kind, size: PORTRAIT_EFFECT_SIZE, closedEdge: true }, clipFrames, skills);
 }

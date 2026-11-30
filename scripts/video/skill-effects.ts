@@ -26,8 +26,11 @@ export function drawRoleRelic(ctx: CanvasRenderingContext2D, atlas: Atlas, visib
   paintCell(ctx, atlas, roleRelicCell(visibleRole), 4, x, y, size);
 }
 
-/** Canvas 的 Path2D 由调用方注入，兼容浏览器和 @napi-rs/canvas。 */
-export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: SkillAtlases): void {
+/**
+ * Canvas 的 Path2D 由调用方注入，兼容浏览器和 @napi-rs/canvas。
+ * 守护的头像边缘默认只描上缘和两侧；整张人物卡都是头像的竖屏主体改为闭合描边。
+ */
+export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: SkillAtlases, closedEdge = false): void {
   if (atlas) {
     const frame = skillMotionFrame(kind, elapsedMs);
     if (!frame.visible) return;
@@ -47,7 +50,7 @@ export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D
       if (frame.guardEdgeOpacity) {
         g.save(); g.translate(x, y); g.scale(size / 100, size / 100);
         g.globalAlpha *= frame.guardEdgeOpacity; g.lineCap = 'round'; g.lineJoin = 'round';
-        const edge = new Path('M3 67 L3 15 Q3 3 15 3 L85 3 Q97 3 97 15 L97 67');
+        const edge = new Path(closedEdge ? 'M15 3 L85 3 Q97 3 97 15 L97 85 Q97 97 85 97 L15 97 Q3 97 3 85 L3 15 Q3 3 15 3 Z' : 'M3 67 L3 15 Q3 3 15 3 L85 3 Q97 3 97 15 L97 67');
         g.strokeStyle = '#27daf8'; g.lineWidth = 6; g.stroke(edge);
         g.strokeStyle = '#ffffff'; g.lineWidth = 2.5; g.stroke(edge); g.restore();
       }

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { skillMotionFrame, SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from '../../protocol/src/skill-effects';
 import { drawSkillEffect } from '../../../scripts/video/skill-effects';
 import { portraitSkillLayer, writePortraitSkillFrames } from '../../../scripts/video/vertical-scene';
+import { effectFrameBounds } from '../../../scripts/video/video-effect';
 
 const { createCanvas, loadImage } = createRequire(import.meta.url)('@napi-rs/canvas');
 
@@ -95,6 +96,11 @@ describe('shared short skill motion', () => {
       expect(layer.x + right * scale).toBeLessThanOrEqual(1080);
       expect(layer.y + top * scale).toBeGreaterThanOrEqual(0);
       expect(layer.y + bottom * scale).toBeLessThanOrEqual(1920);
+      // The focal portrait is a whole square card, so the pulse closes along its lower edge too.
+      const first = await loadImage(join(directory, files[0])), probe = createCanvas(first.width, first.height).getContext('2d');
+      probe.drawImage(first, 0, 0);
+      const frame = effectFrameBounds(350, true);
+      expect(probe.getImageData(frame.left + 175, Math.round(frame.top + 350 * .97), 1, 1).data[3]).toBeGreaterThan(200);
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });

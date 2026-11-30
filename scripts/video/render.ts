@@ -118,22 +118,36 @@ const mentionRingPaths = await prepareMentionRings();
 const relics = layout === 'war-report' ? await loadTableRelics() : undefined;
 const effectArt = relics ? Buffer.concat(await Promise.all(['skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => readFile(join('apps/web/public/art/moon-village', name))))) : '';
 
-function wrapCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
-  const words = value.trim();
+/** Wrap by character; `truncated` is set when the text needs more than `maxLines` lines. */
+function fitCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
+  const chars = [...value];
   const lines: string[] = [];
-  let line = '';
-  for (const ch of words) {
+  let line = '', used = 0;
+  for (const ch of chars) {
     const next = line + ch;
     if (ctx.measureText(next).width > maxW && line) {
+      if (lines.length === maxLines - 1) break;
       lines.push(line);
       line = ch;
-      if (lines.length === maxLines) break;
     } else {
       line = next;
     }
+    used++;
   }
-  if (line && lines.length < maxLines) lines.push(line);
-  return lines;
+  return { lines, line, truncated: used < chars.length };
+}
+
+/** A text that does not fit keeps whole sentences and ends with an ellipsis, never a half sentence. */
+function wrapCanvasLines(ctx: any, value: string, maxW: number, maxLines: number) {
+  const text = value.trim(), first = fitCanvasLines(ctx, text, maxW, maxLines);
+  if (!first.truncated) return [...first.lines, first.line].filter(Boolean);
+  for (const end of [...text.matchAll(/[。；！？]/g)].map((match) => match.index!).filter(Boolean).reverse()) {
+    const candidate = fitCanvasLines(ctx, text.slice(0, end) + '…', maxW, maxLines);
+    if (!candidate.truncated) return [...candidate.lines, candidate.line].filter(Boolean);
+  }
+  let { line } = first;
+  while (line && ctx.measureText(line + '…').width > maxW) line = [...line].slice(0, -1).join('');
+  return [...first.lines, line + '…'];
 }
 
 function turningPointText(clip: TimedClip): string | null {
@@ -217,7 +231,7 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
       if (ruleSummary) {
         await mkdir(clipDir, { recursive: true });
         const cardW = geom.rightPanel.width - 40;
-        const cardH = 104;
+        const cardH = 112;
         const c = createCanvas(cardW, cardH);
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#10221df7';
@@ -233,13 +247,14 @@ async function buildWarOverlays(clip: TimedClip, state: ReturnType<typeof replay
         ctx.fillText(ruleSummary.title, 16, 22, cardW - 32);
         ctx.font = `500 15px ${canvasFontFamily('body', locale)}`;
         ctx.fillStyle = '#F6F1E5';
-        const lines = wrapCanvasLines(ctx, ruleSummary.text, cardW - 32, 2);
-        lines.forEach((line, i) => ctx.fillText(line, 16, 50 + i * 24, cardW - 32));
+        // Three lines hold the recorded role rule in full; a longer rule is marked with an ellipsis.
+        const lines = wrapCanvasLines(ctx, ruleSummary.text, cardW - 32, 3);
+        lines.forEach((line, i) => ctx.fillText(line, 16, 48 + i * 22, cardW - 32));
         const rel = `overlays/${clip.id}/role-rule.png`;
         await writeFile(join(projectDir, rel), await c.encode('png'));
         const endSec = Math.min(3.6, Math.max(0.8, clip.frames / FPS - 0.1));
         const enable = `between(t,0,${endSec.toFixed(2)})`;
-        overlays.push({ path: rel, x: geom.rightPanel.x + 20, y: geom.rightPanel.y + geom.rightPanel.height - cardH - 10, enable, signature: `rule:${role}:${endSec.toFixed(2)}` });
+        overlays.push({ path: rel, x: geom.rightPanel.x + 20, y: geom.rightPanel.y + geom.rightPanel.height - cardH - 10, enable, signature: `rule:${role}:${endSec.toFixed(2)}:${lines.join('|')}:${cardH}` });
       }
     }
 

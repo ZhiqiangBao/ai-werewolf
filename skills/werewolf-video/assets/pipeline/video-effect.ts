@@ -10,7 +10,7 @@ import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'local-impact-motion-v4-full-length-portrait';
+export const videoEffectVersion = 'local-impact-motion-v5-rule-card-portrait-card';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -62,7 +62,8 @@ export function clipSkillEffect(script: Script, clip: TimedClip, clips: readonly
 
 export function effectFrameBounds(size: number, painted: boolean) {
   const left = painted ? Math.ceil(.70 * size) : 0, top = painted ? Math.ceil(1.55 * size) : 0;
-  return { left, top, width: left + size + (painted ? Math.ceil(.85 * size) : 0), height: top + size };
+  // The closed portrait pulse sits on the card's lower edge, so painted frames keep a margin below it.
+  return { left, top, width: left + size + (painted ? Math.ceil(.85 * size) : 0), height: top + size + (painted ? Math.ceil(.06 * size) : 0) };
 }
 
 export function effectFrameCount(painted: boolean) {
@@ -78,7 +79,7 @@ export function effectFrameCount(painted: boolean) {
  * segment would stop when the effect does (guard 008-1 kept 33 of 87 frames).
  * The directory is rebuilt so frames from an earlier, longer effect cannot survive.
  */
-export async function writeSkillFrames(directory: string, effect: { kind: SkillEffectKind; size: number }, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
+export async function writeSkillFrames(directory: string, effect: { kind: SkillEffectKind; size: number; closedEdge?: boolean }, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
   await rm(directory, { recursive: true, force: true });
   await mkdir(directory, { recursive: true });
   const size = effect.size;
@@ -88,7 +89,7 @@ export async function writeSkillFrames(directory: string, effect: { kind: SkillE
   const animated = Math.min(clipFrames, effectFrameCount(!!atlas));
   for (let frame = 0; frame < animated; frame++) {
     context.clearRect(0, 0, bounds.width, bounds.height);
-    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas);
+    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas, effect.closedEdge);
     await writeFile(name(frame), await canvas.encode('png'));
   }
   if (animated < clipFrames) {
