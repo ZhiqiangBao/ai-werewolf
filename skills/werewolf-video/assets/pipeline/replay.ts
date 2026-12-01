@@ -8,6 +8,7 @@ export interface ReplayState {
   alive: Set<number>;
   deaths: Map<number, DeathCause[]>;
   revealed: Map<number, string>;
+  alignments: Map<number, 'wolf' | 'good'>;
   sheriff: number | null;
   candidates: Set<number>;
   withdrawn: Set<number>;
@@ -28,6 +29,7 @@ export function replay(script: Script, seq: number): ReplayState {
     sheriff: null,
     deaths: new Map(),
     revealed: new Map(),
+    alignments: new Map(),
     candidates: new Set(),
     withdrawn: new Set(),
     election: false,
@@ -100,6 +102,17 @@ export function replay(script: Script, seq: number): ReplayState {
     if (['hunter.shot', 'wolf_king.shot', 'shot'].includes(e.type)) {
       state.alive.delete(p.target);
       state.deaths.set(p.target, ['shot']);
+    }
+    if (e.audience === 'public' && e.type === 'wolf_beauty.charm') {
+      if (typeof p.target === 'number') { state.alive.delete(p.target); state.deaths.set(p.target, ['charm']); }
+      if (typeof p.actor === 'number') state.revealed.set(p.actor, 'wolf_beauty');
+    }
+    if (e.audience === 'public' && e.type === 'knight.duel' && typeof p.actor === 'number') state.revealed.set(p.actor, 'knight');
+    if (e.audience === 'public' && (e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.seat === 'number') {
+      state.alive.delete(p.seat); state.deaths.set(p.seat, ['duel']);
+    }
+    if (e.audience === 'public' && (e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.target === 'number') {
+      state.alignments.set(p.target, e.type === 'knight.duel.wolf' ? 'wolf' : 'good');
     }
     if (e.audience === 'public' && e.type === 'white_wolf_king.take' && typeof p.target === 'number') {
       state.alive.delete(p.target);

@@ -4,8 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { encodingSettings } from './encoding';
 import { fontFingerprint } from './fonts';
 
-export const stillSceneRevision = 'decoded-stills-straight-rgba-v1';
-export const captionRevision = 'shared-captions-v3-word-wrap';
+export const stillSceneRevision = 'decoded-stills-straight-rgba-v2-wolf-beauty-knight';
+export const captionRevision = 'shared-captions-v4-wolf-beauty-knight';
 
 export type VideoLayout = 'legacy' | 'war-report';
 

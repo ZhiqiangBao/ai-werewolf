@@ -47,7 +47,7 @@ export function buildRuleCard(rules: RuleSet): string {
     v['sheriff.timing'] === 'before_announcement';
   const has = (id: string) => rules.roles.includes(id);
   const hasWhiteWolfKing = has('white_wolf_king');
-  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing;
+  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty');
   const nightOrderNames = rules.nightOrder.map((id) => {
     if (unifiedAwakenedNight && (id === 'awakened_mimic' || id === 'awakened')) return gameText(rules.locale, "觉醒隐狼模仿或发动已学技能");
     if (id === 'werewolf' && hasSharedWolfTeam) return gameText(rules.locale, '狼队');
@@ -91,6 +91,8 @@ export function buildRuleCard(rules: RuleSet): string {
     (hasGuardAndSaveOut && v['hunter.shootOnGuardAndSave'] === true) ||
     canHunterBeShot
   );
+  if (has('wolf_beauty')) causes.push(gameText(rules.locale, '狼美人被放逐且胜负未分时，当夜被魅惑的存活目标殉情出局。'));
+  if (has('knight')) causes.push(gameText(rules.locale, '骑士发起决斗时，狼人目标或决斗失败的骑士出局。'));
   if (canHunterCauseShot) causes.push(gameText(rules.locale, "猎人获准并实际开枪后，被击中的玩家出局。"));
   const sentenceSeparator = isEnglishGameLocale(rules.locale) ? ' ' : '';
   const resumeOrder = (rules.electionVersion ?? 1) >= 2
@@ -143,8 +145,10 @@ export function buildRuleCard(rules: RuleSet): string {
   if (has('witch')) L.push(gameText(rules.locale, has('awakened_wolf')
     ? "· 女巫或模仿女巫的毒药不会取消目标当夜尚未完成的行动。"
     : "· 女巫的毒药不会取消目标当夜尚未完成的行动。"));
-  for (const mod of new Set(rules.nightOrder.map((id) => phaseOwner.get(id)))) {
-    if (hasSharedWolfTeam && mod?.nightPhase?.id === 'werewolf') {
+  const describedNightRoles = new Set<RoleModule>();
+  for (const phaseId of rules.nightOrder) {
+    const mod = phaseOwner.get(phaseId);
+    if (hasSharedWolfTeam && phaseId === 'werewolf') {
       L.push(gameText(rules.locale, v['wolf.knowTeammates']
         ? '· 狼队成员互知队友座位，共同参与狼队夜间行动。'
         : '· 狼队：开局不提供队友名单；当夜参与狼队行动的玩家会看到彼此座位和投刀选择。'));
@@ -159,7 +163,10 @@ export function buildRuleCard(rules: RuleSet): string {
         : '· 得票最多的玩家成为刀口；并列时取座位号较小者。'));
       continue;
     }
-    for (const line of mod?.ruleCard?.(rules) ?? []) L.push(`· ${line}`);
+    if (mod && !describedNightRoles.has(mod)) {
+      describedNightRoles.add(mod);
+      for (const line of mod.ruleCard?.(rules) ?? []) L.push(`· ${line}`);
+    }
   }
   if (has('miracle_merchant')) {
     L.push(gameText(rules.locale, '· 常规身份行动结束后，拥有未使用获赐技能的幸运儿行动，然后统一结算夜间结果。'));
@@ -169,6 +176,15 @@ export function buildRuleCard(rules: RuleSet): string {
     L.push(gameText(rules.locale, '· 同一玩家同夜的本职和获赐查验不能选同一目标；两次毒药不能选同一目标；两次守护不能选同一目标。不同玩家的选择互不公开，也可以选择同一目标。'));
     if (v['guard.noConsecutive']) L.push(gameText(rules.locale, '· 守卫获赐守护时，两次守护都不能选择本人前一夜实际守过的目标；前一夜空守或跳过不产生禁守目标。'));
   }
+  if (has('wolf_beauty')) L.push(gameText(rules.locale, '· 狼美人参与狼队行动，但不能自爆。'));
+  if (has('wolf_beauty')) {
+    L.push(gameText(rules.locale, '· 狼美人仅在被放逐且胜负未分时触发殉情；死于狼刀、毒药、同守同救或决斗时不触发。'));
+    if (hasHunter) L.push(gameText(rules.locale, '· 猎人被狼美人连带殉情时不能开枪。'));
+  }
+  if (has('knight') && has('wolf_king')) L.push(gameText(rules.locale, '· 狼王被骑士决斗出局时不能开枪。'));
+  if (has('knight') && hasHunter) L.push(gameText(rules.locale, '· 骑士与猎人决斗时，猎人作为好人存活，骑士出局；猎人不会获得开枪机会。'));
+  if (has('knight') && sheriff) L.push(gameText(rules.locale, '· 骑士决斗造成警长出局时先判定胜负；胜负未分才由出局警长移交或撕毁警徽，再继续后续流程。'));
+
   if (has('wolf_king')) {
     if (hasHunter && canHunterBeShot) L.push(gameText(rules.locale, '· 本局狼王开枪采用 WPL 判例。'));
     L.push(gameText(rules.locale, '· 狼王：被放逐、死于狼刀或同守同救时，若胜负未分，法官私下询问本人是否向一名存活玩家开枪；死因包含毒药或自爆时不能开枪。'));
@@ -261,11 +277,24 @@ export function buildRuleCard(rules: RuleSet): string {
     const wolfWindow = hasSharedWolfTeam && sheriff
       ? gameText(rules.locale, v['explode.window'] === 'interrupt' ? '存活狼队成员可以在竞选发言、白天发言、平票补充发言及非自爆结算的遗言期间随时自爆；自爆结算产生的遗言不开放再次自爆。' : v['explode.window'] === 'between_speeches' ? '每段发言（含竞选、平票补充发言及非自爆结算的遗言）开始前询问存活狼队成员是否自爆；多人同时选择时由座位号最小者自爆，自爆结算产生的遗言不再询问自爆。' : '存活狼队成员只能在轮到自己发言（竞选、白天、平票补充发言，不含遗言）时自爆。')
       : window;
+    const eligibleWolfWindow = has('wolf_beauty') && sheriff
+      ? gameText(rules.locale, v['explode.window'] === 'interrupt'
+        ? '可自爆的存活狼队成员可以在竞选发言、白天发言、平票补充发言及非自爆结算的遗言期间随时自爆；自爆结算产生的遗言不开放再次自爆。'
+        : v['explode.window'] === 'between_speeches'
+          ? '每段发言（含竞选、平票补充发言及非自爆结算的遗言）开始前询问可自爆的存活狼队成员是否自爆；多人同时选择时由座位号最小者自爆，自爆结算产生的遗言不再询问自爆。'
+          : '可自爆的存活狼队成员只能在轮到自己发言（竞选、白天、平票补充发言，不含遗言）时自爆。')
+      : has('wolf_beauty')
+        ? gameText(rules.locale, v['explode.window'] === 'interrupt'
+          ? '可自爆的存活狼队成员可以在白天发言、平票补充发言及非自爆结算的遗言期间随时自爆；自爆结算产生的遗言不开放再次自爆。'
+          : v['explode.window'] === 'between_speeches'
+            ? '每段白天发言（含平票补充发言及非自爆结算的遗言）开始前询问可自爆的存活狼队成员是否自爆；多人同时选择时由座位号最小者自爆，自爆结算产生的遗言不再询问自爆。'
+            : '可自爆的存活狼队成员只能在轮到自己白天发言或平票补充发言时自爆。')
+        : wolfWindow;
     if ((rules.electionVersion ?? 1) >= 4 && sheriff) L.push(gameText(rules.locale, '警长报名期间不能自爆。') + (electionCanPostpone ? gameText(rules.locale, '报名开始前若在遗言阶段自爆，竞选延期至下一个白天重新报名。') : ''));
     L.push(
       gameText(rules.locale, rules.deathResolutionVersion === 2
         ? "· 自爆：{0}投票进行中不能自爆。自爆者立刻出局并公开狼人身份；胜负判定优先。当天剩余的发言、竞选和投票取消。仅胜负未分时才继续处理后续事项：{1}有遗言资格者再按本局规则发表遗言，之后进入黑夜。"
-        : "· 自爆：{0}投票进行中不能自爆。自爆者立刻出局并公开狼人身份；{1}由符合本局遗言资格且胜负未分的玩家发表遗言。", wolfWindow, badgeOnExplosion) +
+        : "· 自爆：{0}投票进行中不能自爆。自爆者立刻出局并公开狼人身份；{1}由符合本局遗言资格且胜负未分的玩家发表遗言。", eligibleWolfWindow, badgeOnExplosion) +
         (rules.deathResolutionVersion === 2 ? '' : sentenceSeparator + gameText(rules.locale, "当天剩余的发言、竞选和投票取消；若对局仍继续，随后进入黑夜。")),
     );
   }

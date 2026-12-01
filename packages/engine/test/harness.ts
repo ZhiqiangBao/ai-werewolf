@@ -1,4 +1,4 @@
-import type { GameEvent, Seat, ToolCall, ToolSpec } from '@werewolf/protocol';
+import { exposeAction, simulationTools, type GameEvent, type Seat, type ToolCall, type ToolSpec } from '@werewolf/protocol';
 import {
   buildRules,
   createGame,
@@ -30,6 +30,7 @@ export interface GameOptions {
 }
 
 export interface NightPlan {
+  actions?: Record<string, Record<string, unknown>>;
   guard?: Seat | null;
   kill?: Seat | null;
   inspect?: Seat;
@@ -95,9 +96,9 @@ export class TestGame {
   }
 
   /** 用托管行动（或自定义策略）推进，直到条件满足。 */
-  until(pred: (g: TestGame) => boolean, policy?: (seat: Seat, tools: ToolSpec[]) => ToolCall | undefined, max = 3000): void {
+  until(pred: (g: TestGame) => boolean, policy?: (seat: Seat, tools: ToolSpec[]) => ToolCall | undefined, max = 3000): this {
     for (let i = 0; i < max; i++) {
-      if (pred(this)) return;
+      if (pred(this)) return this;
       if (this.state.result) throw new Error('对局已经结束，条件仍未满足');
       const seat = this.waiting()[0];
       if (seat === undefined) throw new Error('没有待行动座位');
@@ -108,27 +109,25 @@ export class TestGame {
     throw new Error('推进超过上限');
   }
 
-  untilTool(name: string): void {
-    this.until((g) => g.hasTool(name));
+  untilTool(name: string): this {
+    return this.until((g) => g.hasTool(name));
   }
 
   /** 按计划完成整个夜晚。 */
-  night(plan: NightPlan = {}): void {
+  night(plan: NightPlan = {}): this {
     const n = this.state.day;
-    while (this.state.phase === 'night' && this.state.day === n && this.pending && !this.state.result) {
-      const seat = this.waiting()[0];
-      const names = this.toolsOf(seat).map((t) => t.name);
-      if (names.includes('guard_protect')) this.ok(seat, 'guard_protect', { target: plan.guard ?? null });
-      else if (names.includes('wolf_discuss')) this.ok(seat, 'wolf_discuss', { content: '商量一下' });
-      else if (names.includes('wolf_kill')) this.ok(seat, 'wolf_kill', { target: plan.kill ?? null });
-      else if (names.includes('seer_inspect') && plan.inspect !== undefined) this.ok(seat, 'seer_inspect', { target: plan.inspect });
-      else if (names.includes('witch_act')) {
-        const saveTarget = this.toolsOf(seat).find((tool) => tool.name === 'witch_act')?.params.find((p) => p.name === 'saveTarget');
-        const save = saveTarget?.kind === 'seat' ? { saveTarget: plan.save ? saveTarget.options[0] : null } : { save: !!plan.save };
-        this.ok(seat, 'witch_act', { ...save, poisonTarget: plan.poison ?? null });
-      }
-      else this.auto(seat);
-    }
+    return this.until(g => g.state.phase !== 'night' || g.state.day !== n || !g.pending || !!g.state.result, (_, menu) => {
+      const tools = simulationTools(menu);
+      const saveTarget = tools.find(t => t.name === 'witch_act')?.params.find(p => p.name === 'saveTarget');
+      const save = saveTarget?.kind === 'seat' ? { saveTarget: plan.save ? saveTarget.options[0] : null } : { save: !!plan.save };
+      const actions: Record<string, Record<string, unknown>> = {
+        guard_protect: { target: plan.guard ?? null }, wolf_discuss: { content: '商量一下' }, wolf_kill: { target: plan.kill ?? null },
+        witch_act: { ...save, poisonTarget: plan.poison ?? null },
+        ...(plan.inspect === undefined ? {} : { seer_inspect: { target: plan.inspect } }), ...plan.actions,
+      };
+      const tool = tools.find(t => Object.hasOwn(actions, t.name))?.name;
+      return tool ? exposeAction({ tool, args: actions[tool] }, menu) : undefined;
+    });
   }
 
   /** 所有存活玩家不上警。 */
@@ -138,19 +137,23 @@ export class TestGame {
   }
 
   /** 把当前白天推进到放逐投票。 */
-  toVote(): void {
-    this.until((g) => g.hasTool('vote'));
+  toVote(): this {
+    return this.untilTool('vote');
   }
 
-  vote(map: Record<number, Seat | null>): void {
+  vote(map: Record<number, Seat | null> | ((voter: Seat) => Seat | null)): void {
     if (!this.hasTool('vote')) throw new Error('当前不是投票');
-    for (const s of this.waiting()) this.ok(s, 'vote', { target: map[s] ?? null });
+    for (const s of this.waiting()) {
+      const target = typeof map === 'function' ? map(s) : map[s] ?? null;
+      const call = exposeAction({ tool: 'vote', args: { target } }, this.toolsOf(s));
+      this.ok(s, call.tool, call.args);
+    }
   }
 
   /** 推进到下一夜开始（或对局结束）。 */
-  toNight(): void {
+  toNight(): this {
     const day = this.state.day;
-    this.until((g) => !!g.state.result || (g.state.phase === 'night' && g.state.day > day));
+    return this.until((g) => !!g.state.result || (g.state.phase === 'night' && g.state.day > day));
   }
 
   publicTexts(): string[] {

@@ -173,6 +173,10 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       const roleName = videoRole(locale, visibleRole, player.roleName);
       const roleWidth = Math.max(112, Math.min(230, Math.ceil(g.measureText(roleName).width) + 32));
       badge(roleName, 810 - roleWidth, 1008, roleWidth, 36);
+    } else if (state.alignments.has(player.seat)) {
+      const alignment = t(state.alignments.get(player.seat) === 'wolf' ? '狼人' : '好人');
+      const width = Math.max(112, Math.min(230, Math.ceil(g.measureText(alignment).width) + 32));
+      badge(alignment, 810 - width, 1008, width, 36);
     }
     g.font = '30px VideoSans'; g.lineWidth = 5; g.strokeStyle = '#111927'; g.fillStyle = '#e7ebe5';
     g.strokeText(player.name, 540, 1225, 600); g.fillText(player.name, 540, 1225, 600);
@@ -202,8 +206,9 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       g.restore();
       g.beginPath(); g.arc(x, y, 66, 0, Math.PI * 2); g.lineWidth = 5; g.strokeStyle = state.alive.has(player.seat) ? '#e3d2a3' : '#9c9c9c'; g.stroke();
       const role = portraitVisibleRole(player, state.revealed);
-      if (role && (story?.focusSeats?.includes(player.seat) || state.revealed.has(player.seat))) {
-        g.save(); const roleName = videoRole(locale, role, player.roleName); g.font = 'bold 42px VideoSans'; const width = Math.max(110, g.measureText(roleName).width + 26);
+      const alignment = state.alignments.get(player.seat);
+      if ((role && (story?.focusSeats?.includes(player.seat) || state.revealed.has(player.seat))) || alignment) {
+        g.save(); const roleName = role ? videoRole(locale, role, player.roleName) : t(alignment === 'wolf' ? '狼人' : '好人'); g.font = 'bold 42px VideoSans'; const width = Math.max(110, g.measureText(roleName).width + 26);
         g.translate(x - width / 4, y - 102); g.scale(.5, .5); badge(roleName, 0, 0, width, 42); g.restore();
       }
       if (!state.alive.has(player.seat)) at(t('出局'), x, y + 12, 32, 110);
@@ -335,6 +340,9 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
         const roleX = x + size * .9 - roleW; warBackdrop(g, roleX, badgeY, roleW, badgeH, '#dfc080');
         drawRoleRelic(g as unknown as CanvasRenderingContext2D, relics.roles, role, roleX + 3, badgeY + 3, badgeH - 6);
         warText(g, videoRole(locale, role, player.roleName), roleX + (roleW + badgeH) / 2, badgeY + badgeH / 2, 24, roleW - badgeH - 8, '#33291c');
+      } else if (state.alignments.has(seat)) {
+        const roleX = x + size * .9 - roleW; warBackdrop(g, roleX, badgeY, roleW, badgeH, '#dfc080');
+        warText(g, t(state.alignments.get(seat) === 'wolf' ? '狼人' : '好人'), roleX + roleW / 2, badgeY + badgeH / 2, 24, roleW - 8, '#33291c');
       }
       const model = portraitModelLabel(script, player);
       warText(g, player.name, x + size / 2, y + size + 35, label ? 36 : 52, size * .86);

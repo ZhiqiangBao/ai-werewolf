@@ -65,6 +65,9 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       return [operation(tool, 'mirror_inspect', tool.title, tool.description, {}, { targetSeat: 'targetSeat' }, rules.locale),
         operation(tool, 'mirror_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '本夜不查验。无参数，填写 {}。'), { targetSeat: null }, undefined, rules.locale)];
     }
+    if (tool.name === 'wolf_beauty_charm' || tool.name === 'knight_duel') {
+      return [operation(tool, tool.name, tool.title, gameText(rules.locale, '{0}。{1} 填目标座位号，例如 {2}。', tool.title, 'targetSeat', JSON.stringify({ targetSeat: 3 })), {}, { targetSeat: 'target' }, rules.locale)];
+    }
     const targets: Record<string, [string, string, string, string, string, string]> = {
       vote: ['vote', gameText(rules.locale, "投票放逐"), 'targetSeat', 'vote_abstain', gameText(rules.locale, "放逐弃票"), gameText(rules.locale, "投票选择放逐目标")],
       sheriff_vote: ['sheriff_vote', gameText(rules.locale, "投票选警长"), 'candidateSeat', 'sheriff_abstain', gameText(rules.locale, "警长竞选弃票"), gameText(rules.locale, "投票选择警长候选人")],

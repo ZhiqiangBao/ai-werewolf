@@ -50,10 +50,12 @@ export interface DerivedResources {
     target: number;
     result: string;
   }[];
+  charm?: { day: number; target: number };
+  duel?: { target: number; outcome?: 'wolf' | 'good' };
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|奇迹商人|checked|seer|witch|guard|hunter|wolf|占い|魔女|騎士|猟師/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|占い|魔女|騎士|猟師/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -83,6 +85,13 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
       return 'wolf_king';
     case 'white_wolf_king.take':
       return 'white_wolf_king';
+    case 'wolf_beauty.charm.pick':
+    case 'wolf_beauty.charm':
+      return 'wolf_beauty';
+    case 'knight.duel':
+    case 'knight.duel.wolf':
+    case 'knight.duel.good':
+      return 'knight';
     case 'idiot.flip':
       return 'idiot';
     case 'awakened.inherit':
@@ -133,6 +142,8 @@ export function deriveWarReportAndResources(
   let gifted: { target: number; skill: string } | null = null;
   let waitedNights = 0;
   const inspections: DerivedResources['inspections'] = [];
+  let charm: DerivedResources['charm'];
+  let duel: DerivedResources['duel'];
   const firstRoleTriggers = new Map<string, number>();
   const warReport: WarReportItem[] = [];
   const quotes: AttributedQuote[] = [];
@@ -166,6 +177,11 @@ export function deriveWarReportAndResources(
       gifted = { target: p.target, skill: p.skill };
     }
     if (e.type === 'merchant.wait') waitedNights++;
+    if (e.type === 'wolf_beauty.charm.pick' && typeof p.target === 'number') charm = { day: e.day, target: p.target };
+    if (e.type === 'knight.duel' && typeof p.target === 'number') duel = { target: p.target };
+    if ((e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.target === 'number') {
+      duel = { target: p.target, outcome: e.type === 'knight.duel.wolf' ? 'wolf' : 'good' };
+    }
 
     if ((e.type === 'seer.result' || e.type === 'lucky.inspect') && typeof p.target === 'number' && typeof p.result === 'string') {
       const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
@@ -210,6 +226,8 @@ export function deriveWarReportAndResources(
       guard: guardAuthorized ? { known: true, lastProtected } : { known: false, lastProtected: null },
       merchant: merchantAuthorized ? { known: true, gifted, waitedNights } : { known: false, gifted: null, waitedNights: 0 },
       inspections,
+      ...(charm ? { charm } : {}),
+      ...(duel ? { duel } : {}),
       firstRoleTriggers,
     },
     quotes,

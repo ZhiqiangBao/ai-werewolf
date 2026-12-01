@@ -102,6 +102,14 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
     mod.wolfTeam && ctx.opt<boolean>('wolf.knowTeammates') ? ctx.wolfTeam(false).filter((x) => x !== seat) : undefined;
   const knowledge = dataReadable ? mod.knowledge?.(ctx, seat) ?? [] : [];
   const abilityKnowledge = dataReadable ? (p.abilities ?? []).flatMap((a) => getAbility(a.definition).knowledge?.(ctx, seat, a) ?? []) : [];
+  // 仅消费公开决斗结果，不从终局复盘推导其他身份。
+  const publicAlignments = events.flatMap((event) => {
+    if (event.audience !== 'public' || (event.type !== 'knight.duel.wolf' && event.type !== 'knight.duel.good')) return [];
+    const target = event.payload.target;
+    const alignment = event.payload.alignment;
+    if (typeof target !== 'number' || (alignment !== 'good' && alignment !== 'wolf')) return [];
+    return [{ seat: target, kind: 'alignment' as const, alignment: alignment as 'good' | 'wolf', source: 'public' as const }];
+  });
   proj.me = {
     seat,
     name: p.name,
@@ -116,6 +124,7 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
       ...(teammates ?? []).map((teammate) => ({ seat: teammate, kind: 'alignment' as const, alignment: 'wolf' as const, source: 'teammate' as const })),
       ...knowledge,
       ...abilityKnowledge.filter((fact) => !knowledge.some((known) => JSON.stringify(known) === JSON.stringify(fact))),
+      ...publicAlignments.filter((fact) => ![...knowledge, ...abilityKnowledge].some((known) => known.seat === fact.seat && known.kind === 'role')),
     ],
     appendix: buildAppendix(state, seat),
   };

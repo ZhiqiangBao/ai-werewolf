@@ -29,6 +29,8 @@ const H = 1080;
 const wolfRoles = new Set(allRoles().filter((role) => role.faction === 'wolf').map((role) => role.id));
 const powerRoles = new Set(allRoles().filter((role) => role.faction === 'good' && role.id !== 'villager').map((role) => role.id));
 const colors: Record<string, string> = {
+  wolf_beauty: '#d987a4',
+  knight: '#f2c57c',
   miracle_merchant: '#f2c57c',
   seer: '#c3a6f6',
   witch: '#cfabf6',
@@ -39,6 +41,8 @@ const colors: Record<string, string> = {
   villager: '#b1d4bd',
 };
 const roleIcons: Record<string, string> = {
+  wolf_beauty: 'wolfBeauty',
+  knight: 'knight',
   miracle_merchant: 'gift',
   wolf_king: 'wolfKing',
   white_wolf_king: 'wolfKing',
@@ -49,6 +53,8 @@ const roleIcons: Record<string, string> = {
   mirror_maiden: 'eye',
 };
 const paths: Record<string, string> = {
+  wolfBeauty: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M9 17q3-3 6 0 M12 2l1 2-1 2-1-2Z',
+  knight: 'M12 2 4 6v6c0 6 8 10 8 10s8-4 8-10V6Z M8 8l8 8 M16 8l-8 8 M6 16l2 2 M16 18l2-2',
   mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5Z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M8 22h8',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   sun: 'M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6 7 7 M17 17l1.4 1.4 M5.6 18.4 7 17 M17 7l1.4-1.4 M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z',
@@ -66,7 +72,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v16-action-card';
+export const sceneVersion = 'moon-village-video-v17-wolf-beauty-knight';
 
 export interface SceneStoryCard {
   headline: string;
@@ -238,7 +244,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const active = clip.seat === c.seat;
     const alive = state.alive.has(c.seat);
     const wolf = wolfRoles.has(c.role);
-    const tint = wolf ? '#ff8d94' : colors[c.role] ?? '#c4d4cb';
+    const tint = colors[c.role] ?? (wolf ? '#ff8d94' : '#c4d4cb');
     if (active) {
       g.save();
       g.shadowBlur = 25;
@@ -254,6 +260,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       round(left + 40, top + 90, 81, 29, 10, '#132d37', tint, 1);
       icon(roleIcons[c.role] ?? (wolf ? 'wolf' : 'person'), left + 44, top + 94, 20, tint);
       text(videoRole(locale, c.role, c.roleName), left + 86, top + 105, 16, tint, true, 'center', 50);
+    } else if (state.alignments.has(c.seat)) {
+      round(left + 40, top + 90, 81, 29, 10, '#132d37', tint, 1);
+      text(t(state.alignments.get(c.seat) === 'wolf' ? '狼人' : '好人'), left + 80, top + 105, 16, tint, true, 'center', 75);
     }
     round(left - 10, top + 125, 136, 33, 12, 'rgba(12,31,41,.93)', 'rgba(225,198,150,.38)');
     text(c.name, x, top + 141, 21, alive ? '#fff2d9' : '#a6adb3', true, 'center', 122);
@@ -405,7 +414,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const active = clip.seat === c.seat;
     const alive = state.alive.has(c.seat);
     const wolf = wolfRoles.has(c.role);
-    const tint = wolf ? '#ff99a0' : colors[c.role] ?? '#b7d4c4';
+    const tint = colors[c.role] ?? (wolf ? '#ff99a0' : '#b7d4c4');
 
     if (active) {
       g.save();
@@ -462,6 +471,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       round(left + 43, badgeY, size - 43, 35, 9, '#13252d', tint, 1);
       if (relics) drawRoleRelic(g, relics.roles, c.role, left + 42, badgeY + 1, 32);
       text(roleLabel, left + (size + 73) / 2, badgeY + 17, 21, tint, true, 'center', size - 75);
+    } else if (state.alignments.has(c.seat)) {
+      round(left + 43, badgeY, size - 43, 35, 9, '#13252d', tint, 1);
+      text(t(state.alignments.get(c.seat) === 'wolf' ? '狼人' : '好人'), left + (size + 43) / 2, badgeY + 17, 21, tint, true, 'center', size - 50);
     }
     const nameY = top + size + 6;
     const modelLabel = formatModelShortName(c.modelLabel);
@@ -594,6 +606,13 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     if (state.resources.guard.known && state.resources.guard.lastProtected) {
       badges.push({ label: t('守护目标') + ' ' + t('{0}号', state.resources.guard.lastProtected), tone: '#8fcfe9' });
+    }
+    if (state.resources.charm) {
+      badges.push({ label: t('第{0}夜', state.resources.charm.day) + ' · ' + t('魅惑目标') + ' ' + t('{0}号', state.resources.charm.target), tone: '#d987a4' });
+    }
+    if (state.resources.duel) {
+      const { target, outcome } = state.resources.duel;
+      badges.push({ label: t('决斗目标') + ' ' + t('{0}号', target) + (outcome ? ' · ' + t(outcome === 'wolf' ? '狼人' : '好人') : ''), tone: '#f2c57c' });
     }
     if (state.resources.inspections.length > 0) {
       const last = state.resources.inspections[state.resources.inspections.length - 1];

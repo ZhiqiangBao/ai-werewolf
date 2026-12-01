@@ -162,6 +162,12 @@ function turningPointText(clip: TimedClip): string | null {
   if ((clip.type === 'hunter.shot' || clip.type === 'wolf_king.shot') && typeof clip.data.shooter === 'number' && typeof clip.data.target === 'number') {
     return t('{0}号 开枪带走 {1}号', clip.data.shooter, clip.data.target);
   }
+  if (clip.type === 'wolf_beauty.charm' && typeof clip.data.actor === 'number' && typeof clip.data.target === 'number') {
+    return t('{0}号 连带 {1}号殉情', clip.data.actor, clip.data.target);
+  }
+  if ((clip.type === 'knight.duel.wolf' || clip.type === 'knight.duel.good') && typeof clip.data.seat === 'number') {
+    return t('{0}号 决斗出局', clip.data.seat);
+  }
   if ((clip.type === 'explode' || clip.type === 'wolf.explode') && typeof clip.data.seat === 'number') {
     return t('{0}号 狼人自爆', clip.data.seat);
   }

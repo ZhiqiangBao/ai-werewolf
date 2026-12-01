@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 
-export type IconName = 'moon' | 'sun' | 'spark' | 'arrow' | 'users' | 'eye' | 'scroll' | 'flag' | 'withdraw' | 'sheriff' | 'mic' | 'bot' | 'person' | 'close' | 'check' | 'pause' | 'play' | 'crown' | 'shield' | 'potion' | 'target' | 'cards' | 'gift' | 'wolfKing' | 'whiteWolfKing';
+export type IconName = 'moon' | 'sun' | 'spark' | 'arrow' | 'users' | 'eye' | 'scroll' | 'flag' | 'withdraw' | 'sheriff' | 'mic' | 'bot' | 'person' | 'close' | 'check' | 'pause' | 'play' | 'crown' | 'shield' | 'potion' | 'target' | 'cards' | 'gift' | 'wolfKing' | 'whiteWolfKing' | 'wolfBeauty' | 'knight';
 
 const paths: Record<IconName, string> = {
   moon: 'M20.4 14.2A8.6 8.6 0 0 1 9.8 3.6 8.6 8.6 0 1 0 20.4 14.2Z M17.5 3v4 M15.5 5h4',
@@ -27,6 +27,8 @@ const paths: Record<IconName, string> = {
   gift: 'M4 9h16v12H4V9Z M3 6h18v3H3V6Z M12 6v15 M12 6C4-1 4 8 12 6C20-1 20 8 12 6Z',
   wolfKing: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M10 17l2 1 2-1 M8 3l4 2 4-2',
   whiteWolfKing: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M10 17l2 1 2-1 M8 3l2 1 2-3 2 3 2-1 M12 8v2 M11 9h2',
+  wolfBeauty: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M9 17q3-3 6 0 M12 2l1 2-1 2-1-2Z',
+  knight: 'M12 2 4 6v6c0 6 8 10 8 10s8-4 8-10V6Z M8 8l8 8 M16 8l-8 8 M6 16l2 2 M16 18l2-2',
   cards: 'M7 3h13v17H7V3Z M4 6H2v16h14 M13.5 7l3 4-3 4-3-4 3-4Z',
 };
 
@@ -43,6 +45,11 @@ export function Logo({ size = 36 }: { size?: number }) {
 
 export function RoleIcon({ role, size = 24 }: { role?: string; size?: number }) {
   if (role === 'werewolf' || role === 'awakened_wolf') return <Logo size={size} />;
-  const name: IconName = role === 'miracle_merchant' ? 'gift' : role === 'white_wolf_king' ? 'whiteWolfKing' : role === 'wolf_king' ? 'wolfKing' : role === 'seer' || role === 'mirror_maiden' ? 'eye' : role === 'witch' ? 'potion' : role === 'hunter' ? 'target' : role === 'guard' ? 'shield' : role === 'idiot' ? 'spark' : 'person';
+  const roleIcons: Record<string, IconName> = {
+    wolf_beauty: 'wolfBeauty', knight: 'knight', miracle_merchant: 'gift',
+    white_wolf_king: 'whiteWolfKing', wolf_king: 'wolfKing', seer: 'eye',
+    mirror_maiden: 'eye', witch: 'potion', hunter: 'target', guard: 'shield', idiot: 'spark',
+  };
+  const name = role ? roleIcons[role] ?? 'person' : 'person';
   return <Icon name={name} size={size} />;
 }

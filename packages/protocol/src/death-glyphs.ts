@@ -1,4 +1,4 @@
-export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'night' | 'other';
+export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'night' | 'other';
 /** 只供页面展示，与模型使用的 Projection 分开传输。 */
 export interface SeatDeathView { seat: number; day: number; causes: DeathCause[] }
 
@@ -8,7 +8,7 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
     const known = causes.map((cause): DeathCause => ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other');
     return [...new Set([...known, 'white_wolf_king' as const])];
   }
-  if (via !== 'night') return [via === 'exile' || via === 'shot' || via === 'explode' ? via : 'other'];
+  if (via !== 'night') return [via === 'exile' || via === 'shot' || via === 'explode' || via === 'charm' || via === 'duel' ? via : 'other'];
   if (!god) return ['night'];
   const known = causes.map((cause): DeathCause => ['wolf', 'poison', 'guard_and_save', 'merchant_backfire'].includes(cause) ? cause as DeathCause : 'other');
   return [...new Set(known.length ? known : ['night' as const])];
@@ -17,6 +17,14 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
 export interface DeathGlyphLayer { path: string; fill?: string; stroke?: string; width?: number }
 /** 原创具象图标：人物出门、毒瓶、狼头、猎枪、炸弹和月亮。 */
 export const DEATH_GLYPHS: Record<DeathCause, { label: string; shortLabel: string; layers: readonly DeathGlyphLayer[] }> = {
+  charm: { label: '殉情出局', shortLabel: '殉情', layers: [
+    { path: 'M12 21 3 12C-1 7 5 2 9 5l3 3 3-3c4-3 10 2 6 7Z', fill: '#9b4267', stroke: '#ffd4e1', width: 1.3 },
+    { path: 'm12 7-2 4 3 2-2 4', stroke: '#fff1db', width: 1.6 },
+  ] },
+  duel: { label: '决斗出局', shortLabel: '决斗', layers: [
+    { path: 'M4 3 20 19 M20 3 4 19', stroke: '#e4eaf1', width: 2.3 },
+    { path: 'm3 16 5 5 M16 21l5-5 M2 22l3-3 M19 19l3 3', stroke: '#e8b76a', width: 2 },
+  ] },
   exile: { label: '放逐出局', shortLabel: '放逐', layers: [
     { path: 'M15 3h6v18h-6', stroke: '#9dd7f0', width: 1.8 },
     { path: 'M8 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z', fill: '#ffda94', stroke: '#fff1cd' },

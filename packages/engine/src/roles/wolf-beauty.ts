@@ -1,0 +1,110 @@
+import { gameText } from '@werewolf/protocol';
+import type { Seat, ToolSpec } from '@werewolf/protocol';
+import { roleData } from '../role-data';
+import { seatLabel } from '../text';
+import { seatParam } from '../tools';
+import type { RoleModule } from '../types';
+import { evaluateWin } from '../flow/win';
+import { werewolf } from './werewolf';
+
+export function wolfBeautyCharmTool(targets: Seat[], locale?: string): ToolSpec {
+  return {
+    name: 'wolf_beauty_charm',
+    title: gameText(locale, '魅惑'),
+    description: gameText(locale, '选择一名其他存活玩家魅惑。'),
+    params: [seatParam('target', gameText(locale, '魅惑目标'), targets)],
+  };
+}
+
+export const wolfBeauty: RoleModule = {
+  id: 'wolf_beauty',
+  name: '狼美人',
+  faction: 'wolf',
+  category: 'wolf',
+  maxPerGame: 1,
+  inspectAs: 'wolf',
+  wolfTeam: true,
+  canExplode: false,
+  summary: '参与狼队行动，每夜魅惑一名其他玩家；被放逐时可能连带目标殉情，不能自爆。',
+  nightPhase: { id: 'wolf_beauty', order: 22 },
+  nightPhases: [{ id: 'werewolf', order: 20, name: '狼队' }],
+  tools(context) {
+    const wolfTools = werewolf.tools!(context).filter((tool) =>
+      tool.name !== 'wolf_explode' && tool.name !== 'wolf_explode_decision');
+    const targets = context.seats.filter((seat) => seat !== context.seat);
+    return [...wolfTools, wolfBeautyCharmTool(targets, context.rules.locale)];
+  },
+  setup(ctx, seats) {
+    for (const seat of seats) Object.assign(roleData(ctx.player(seat), 'wolf_beauty'), { charmed: null, history: [] });
+    // 其他狼队模块可能已在本次开局发送过名单；不依赖角色注册表的具体组合。
+    if (!ctx.events.some((event) => event.type === 'wolf.team')) werewolf.setup?.(ctx, seats);
+  },
+  nightStart(ctx) {
+    for (const seat of ctx.seatsOf('wolf_beauty')) roleData(ctx.player(seat), 'wolf_beauty').charmed = null;
+  },
+  appendix(ctx, seat) {
+    const locale = ctx.rules.locale;
+    const history = roleData(ctx.player(seat), 'wolf_beauty').history;
+    const records = history.map((entry) => gameText(locale, '第{0}夜 {1}', entry.night, seatLabel(entry.target, locale)));
+    return [
+      ...(werewolf.appendix?.(ctx, seat) ?? []),
+      gameText(locale, '你不能自爆；只有被放逐且胜负未分时，才会连带当夜魅惑的存活目标殉情。'),
+      records.length ? gameText(locale, '你的魅惑记录：{0}。', records.join('；')) : gameText(locale, '你还没有魅惑记录。'),
+    ];
+  },
+  ruleCard(rules) {
+    return [gameText(rules.locale, '狼美人：参加狼队密谈和落刀，但不能自爆。每夜必须魅惑一名其他存活玩家，可以连续魅惑同一人。被放逐且胜负未分时，若当夜魅惑的目标仍存活，则公开身份并连带目标殉情；其他死因不触发殉情。殉情者没有遗言。')];
+  },
+  onDeath(ctx, death) {
+    const charm = roleData(ctx.player(death.seat), 'wolf_beauty').charmed;
+    if (death.via !== 'exile' || charm?.night !== ctx.state.day) return [];
+    if (!ctx.isAlive(charm.target) || evaluateWin(ctx)) return [];
+    return [{ type: 'wolf_beauty.charm', seat: death.seat, target: charm.target, batch: death.batch }];
+  },
+  steps: {
+    'night:wolf_beauty': {
+      run(ctx, step) {
+        const alive = ctx.alive();
+        const actors = ctx.seatsOf('wolf_beauty').filter((seat) => alive.some((target) => target !== seat));
+        if (!actors.length) return;
+        ctx.ask({
+          step,
+          actors,
+          tools: (seat) => [wolfBeautyCharmTool(alive.filter((target) => target !== seat), ctx.rules.locale)],
+          prompt: () => gameText(ctx.rules.locale, '请选择今晚魅惑的其他存活玩家。'),
+          title: gameText(ctx.rules.locale, '第{0}夜 · 狼美人', ctx.state.day),
+          publicStage: gameText(ctx.rules.locale, '夜晚'),
+        });
+      },
+      decide(ctx, _step, subs) {
+        for (const [key, call] of Object.entries(subs)) {
+          const seat = Number(key);
+          const target = call.args.target as Seat;
+          const data = roleData(ctx.player(seat), 'wolf_beauty');
+          data.charmed = { night: ctx.state.day, target };
+          data.history.push(data.charmed);
+          const receipt = gameText(ctx.rules.locale, '你今晚魅惑了{0}。', seatLabel(target, ctx.rules.locale));
+          ctx.priv([seat], 'wolf_beauty.charm.pick', receipt, { target }, {
+            roundKind: 'wolf_beauty', roundId: `night-${ctx.state.day}-wolf_beauty`,
+            actionKind: 'charm', actorSeatId: seat, targetSeatId: target,
+          });
+          ctx.state.night?.lines.push(gameText(ctx.rules.locale, '狼美人（{0}）魅惑{1}', seatLabel(seat, ctx.rules.locale), seatLabel(target, ctx.rules.locale)));
+        }
+      },
+      fallback: (ctx, _step, seat) => ({ tool: 'wolf_beauty_charm', args: { target: ctx.alive().find((target) => target !== seat) } }),
+    },
+    'wolf_beauty.charm': {
+      run(ctx, step) {
+        if (evaluateWin(ctx)) return;
+        const seat = step.seat as Seat;
+        const target = step.target as Seat;
+        if (!ctx.isAlive(target)) return;
+        const player = ctx.player(seat);
+        player.revealed = true;
+        player.revealedAs = 'wolf_beauty';
+        ctx.kill(target, { via: 'charm', causes: ['charm'], by: seat, batch: step.batch as number });
+        ctx.pub('wolf_beauty.charm', gameText(ctx.rules.locale, '狼美人（{0}）被放逐，连带{1}殉情出局。', seatLabel(seat, ctx.rules.locale), seatLabel(target, ctx.rules.locale)), { actor: seat, target, role: 'wolf_beauty' });
+      },
+    },
+  },
+};

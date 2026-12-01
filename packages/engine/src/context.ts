@@ -244,6 +244,9 @@ export function lastWordsFor(ctx: Ctx, d: DeathRecord): boolean {
       return ctx.opt<boolean>('lastWords.exile');
     case 'explode':
       return ctx.opt<boolean>('lastWords.explode');
+    case 'charm':
+    case 'duel':
+      return false;
     case 'shot':
       if (d.shooterVia === 'night') {
         return ctx.opt<boolean>(d.day === 1 ? 'lastWords.shotAfterFirstNight' : 'lastWords.shotAfterLaterNight');

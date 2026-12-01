@@ -7,6 +7,7 @@ import type { Step, StepHandler } from '../types';
 import { speechSteps } from './day';
 import { evaluateWin } from './win';
 import { abilityDeathSteps } from '../abilities';
+import { roleData } from '../role-data';
 
 /**
  * 一批死亡的统一处理：新版议程先检查胜负，胜负未分才执行出局职责（例如猎人开枪），
@@ -154,10 +155,21 @@ function buildReview(ctx: Ctx) {
   for (const n of s.history.nights) lines.push(gameText(ctx.rules.locale, "第{0}夜：{1}。", n.n, n.lines.join('；')));
   if (s.history.badge.length) lines.push(gameText(ctx.rules.locale, "警徽：{0}。", s.history.badge.join('；')));
   if (s.history.shots.length) lines.push(gameText(ctx.rules.locale, "开枪：{0}。", s.history.shots.join('；')));
+  const duels = s.players.filter((p) => p.role === 'knight').flatMap((p) => {
+    const duel = roleData(p, 'knight').duel;
+    return duel ? [gameText(ctx.rules.locale, '第{0}天骑士（{1}）决斗{2}，{3}出局', duel.day,
+      seatLabel(p.seat, ctx.rules.locale), seatLabel(duel.target, ctx.rules.locale),
+      seatLabel(duel.outcome === 'wolf' ? duel.target : p.seat, ctx.rules.locale))] : [];
+  });
+  const charms = s.deaths.filter((death) => death.via === 'charm' && death.by !== undefined)
+    .map((death) => gameText(ctx.rules.locale, '第{0}天狼美人（{1}）连带{2}殉情', death.day,
+      seatLabel(death.by!, ctx.rules.locale), seatLabel(death.seat, ctx.rules.locale)));
+  if (duels.length) lines.push(gameText(ctx.rules.locale, '骑士决斗：{0}。', duels.join('；')));
+  if (charms.length) lines.push(gameText(ctx.rules.locale, '狼美人殉情：{0}。', charms.join('；')));
   const whiteWolfTakes = s.history.whiteWolfTakes;
   if (whiteWolfTakes?.length) lines.push(gameText(ctx.rules.locale, '白狼王自爆带人：{0}。', whiteWolfTakes.join('；')));
   return {
     text: lines.join('\n'),
-    payload: { roles, nights: s.history.nights, badge: s.history.badge, shots: s.history.shots, ...(whiteWolfTakes?.length ? { whiteWolfTakes } : {}) },
+    payload: { roles, nights: s.history.nights, badge: s.history.badge, shots: s.history.shots, ...(duels.length ? { duels } : {}), ...(charms.length ? { charms } : {}), ...(whiteWolfTakes?.length ? { whiteWolfTakes } : {}) },
   };
 }

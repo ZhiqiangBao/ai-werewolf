@@ -14,6 +14,8 @@ export interface RoleDataMap {
   werewolf: Record<string, unknown>;
   hunter: Record<string, unknown>;
   wolf_king: Record<string, unknown>;
+  wolf_beauty: { charmed: { night: number; target: Seat } | null; history: { night: number; target: Seat }[] };
+  knight: { used: boolean; duel: { day: number; target: Seat; outcome: 'wolf' | 'good' } | null };
   white_wolf_king: Record<string, unknown>;
   miracle_merchant: { gift: { night: number; target: Seat; skill: GiftSkill } | null };
   witch: { antidote: boolean; poison: boolean };
@@ -29,6 +31,8 @@ export interface RoleDataSchema {
   version: number;
   /** 每一步只补结构，不调用 setup、不产生事件、不重算旧事实。 */
   migrate(data: Record<string, unknown>, from: number, player: PlayerState, state: GameState): Record<string, unknown>;
+  /** 校验迁移后或已是当前版本的数据，不能修改存档。 */
+  validate?(player: PlayerState, state: GameState): void;
 }
 const schemas = new Map<string, RoleDataSchema>();
 export function registerRoleDataSchema(role: string, schema: RoleDataSchema): void {
@@ -46,10 +50,37 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   seer: () => ({ checks: [] }), idiot: () => ({ flipped: false }), mirror_maiden: () => ({ roleChecks: [] }),
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
   miracle_merchant: () => ({ gift: null }),
+  wolf_beauty: () => ({ charmed: null, history: [] }), knight: () => ({ used: false, duel: null }),
 };
+function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, state: GameState): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return Number.isInteger(record[key]) && (record[key] as number) >= 1 &&
+    Number.isInteger(record.target) && (record.target as number) >= 1 &&
+    (record.target as number) <= state.players.length && record.target !== player.seat;
+}
+
+const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
+  knight(player, state) {
+    const { used, duel } = player.data;
+    const outcome = (duel as Record<string, unknown> | null)?.outcome;
+    const valid = typeof used === 'boolean' && (used
+      ? validRecord(duel, 'day', player, state) && (outcome === 'wolf' || outcome === 'good')
+      : duel === null);
+    if (!valid) throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+  },
+  wolf_beauty(player, state) {
+    const { charmed, history } = player.data;
+    const valid = (charmed === null || validRecord(charmed, 'night', player, state)) &&
+      Array.isArray(history) && history.every((entry) => validRecord(entry, 'night', player, state));
+    if (!valid) throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+  },
+};
+
 for (const role of ['villager', 'werewolf', 'hunter', 'wolf_king', 'white_wolf_king', ...Object.keys(defaults)]) {
   registerRoleDataSchema(role, {
     version: 1,
+    validate: validators[role],
     migrate(data, from, player, game) {
       if (from !== 0) throw new Error(`没有 ${role} 数据版本 ${from} 的迁移`);
       const result = { ...(defaults[role]?.() ?? {}), ...data };
@@ -85,12 +116,17 @@ export function migrateGameState(state: GameState): GameState {
     if (schema && (!Number.isInteger(version) || version < 0 || version > schema.version)) {
       throw new UnsupportedRoleDataVersion(`不支持 ${original.role} 私有数据版本 ${version}`);
     }
-    if (!schema || version === schema.version) continue;
+    if (!schema) continue;
+    if (version === schema.version) {
+      schema.validate?.(original, state);
+      continue;
+    }
     if (result === state) result = structuredClone(state);
     const player = result.players[i];
     let current = version;
     while (current < schema.version) player.data = schema.migrate(player.data, current++, player, result);
     player.dataVersion = schema.version;
+    schema.validate?.(player, result);
   }
   for (const player of result.players) {
     const ids = new Set<string>();

@@ -379,6 +379,8 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     lucky_inspect: '已提交对 {0} 使用幸运儿查验。', lucky_poison: '已提交对 {0} 使用幸运儿毒药。',
     lucky_guard: '已提交对 {0} 使用幸运儿守护。', wolf_king_shoot: '已提交对 {0} 开枪。',
     white_wolf_king_explode: '已提交自爆并带走 {0}。',
+    wolf_beauty_charm: '已提交魅惑 {0}。',
+    knight_duel: '已提交向 {0} 发起决斗。',
   };
   const target = args.targetSeat ?? args.candidateSeat ?? args.recipientSeat ?? args.target;
   if (Object.hasOwn(targetReceipts, tool) && typeof target === 'number') {

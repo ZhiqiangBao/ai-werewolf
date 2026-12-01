@@ -2,10 +2,10 @@ import type { Entry, Script } from './project';
 import { replay } from './replay';
 import { videoText } from './video-locale';
 
-export const hostingRevision = 'recorded-seat-choices-v2';
+export const hostingRevision = 'recorded-seat-choices-v3-wolf-beauty-knight';
 const witchFirst = new Set(['witch.save', 'witch.no_save']);
 const witchLast = new Set(['witch.poison', 'witch.no_poison']);
-const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear']);
+const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel']);
 const merchantActions = new Set(['merchant.gift', 'merchant.wait']);
 const luckyActions = new Set(['lucky.inspect', 'lucky.poison', 'lucky.guard', 'lucky.skip']);
 const giftSkillName: Record<string, string> = { seer: '查验', poison: '毒药', guard: '守护' };
@@ -39,6 +39,8 @@ export function hostingChoice(locale: string, type: string, data: Record<string,
     case 'sheriff.withdraw': return t('我退水。');
     case 'explode': return t('我自爆。');
     case 'white_wolf_king.take': return typeof data.target === 'number' ? t('我带走{0}号。', data.target) : undefined;
+    case 'wolf_beauty.charm.pick': return typeof data.target === 'number' ? t('我魅惑{0}号。', data.target) : undefined;
+    case 'knight.duel': return typeof data.target === 'number' ? t('我向{0}号发起决斗。', data.target) : undefined;
     case 'speech.order': return t('我选{0}，从{1}号开始。', t(data.direction === 'counterclockwise' ? '逆时针' : '顺时针'), data.order?.[0]);
     case 'awakened.mimic': return typeof data.target === 'number' ? t('我模仿{0}号。', data.target) : undefined;
     case 'awakened.wait':
@@ -226,6 +228,12 @@ export function completeHosting(source: Script, edited: Script): Script {
       if (e.type === 'badge.transfer' || e.type === 'badge.tear') choice('badge-choice', d.from);
       if (e.type === 'sheriff.withdraw' || e.type === 'explode') choice('day-choice', d.seat);
       if (e.type === 'white_wolf_king.take') choice('take-choice', d.actor);
+      if (e.type === 'knight.duel') choice('duel-choice', d.actor);
+      if (e.type === 'wolf_beauty.charm.pick' && roleSeat !== undefined) {
+        cue(original, 'charm-open', t('狼美人请睁眼，请选择魅惑目标。'));
+        choice('charm-choice', roleSeat);
+        judge(t('狼美人请闭眼。'));
+      }
       let skipOrderRepeat = false;
       if (e.type === 'speech.order') {
         const prior = replay(source, original.sourceSeq - 1);

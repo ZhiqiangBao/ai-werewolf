@@ -2,10 +2,11 @@ import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
 import { directionLabel, orderList, seatLabel, seatList } from '../text';
-import { explodeTool, seatParam, speakTool, textParam } from '../tools';
+import { err, explodeTool, seatParam, speakTool, textParam } from '../tools';
 import type { Direction, PendingDeaths, Step, StepHandler } from '../types';
 import { applyExplosion, explodeOnOwnTurn, whiteWolfExplosionTools } from './explode';
 import { nextAlive, pkOrder, randomDirection, ringOrder, sheriffOrder } from './order';
+import { canKnightDuel, knightDuelTool, resolveKnightDuel } from '../roles/knight';
 import { describeTally, tally, tallyPayload, type Ballot } from './tally';
 
 export type SpeechKind = 'discussion' | 'campaign' | 'pk' | 'sheriff_pk' | 'lastwords';
@@ -178,6 +179,10 @@ export const daySteps: Record<string, StepHandler> = {
       if (kind === 'campaign' && (!s.election.candidates.includes(seat) || s.election.withdrawn.includes(seat))) return;
       const tools: ToolSpec[] = [speakTool(kind === 'lastwords' ? gameText(ctx.rules.locale, "发表遗言") : gameText(ctx.rules.locale, SPEECH_LABEL[kind]))];
       if (kind === 'campaign') tools.push(withdrawTool);
+      if (canKnightDuel(ctx, seat, kind)) {
+        const targets = ctx.alive().filter((target) => target !== seat);
+        if (targets.length) tools.push(knightDuelTool(targets, ctx.rules.locale));
+      }
       if (explodeOnOwnTurn(ctx, seat, kind)) tools.push(explodeTool, ...whiteWolfExplosionTools(ctx, seat));
       const label = gameText(ctx.rules.locale, SPEECH_LABEL[kind]);
       ctx.ask({
@@ -191,10 +196,25 @@ export const daySteps: Record<string, StepHandler> = {
         speechWindow: kind === 'lastwords' ? !!step.allowExplode : true,
       });
     },
+    validate(ctx, step, seat, call) {
+      if (call.tool !== 'knight_duel') return null;
+      if (seat !== step.seat || !canKnightDuel(ctx, seat, step.kind as SpeechKind)) {
+        return err('KNIGHT_DUEL_UNAVAILABLE', gameText(ctx.rules.locale, '现在不能发动骑士决斗'));
+      }
+      const target = call.args.target;
+      if (typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > ctx.playerCount || target === seat || !ctx.isAlive(target)) {
+        return err('INVALID_ARGUMENT', gameText(ctx.rules.locale, '决斗目标必须是其他存活玩家'));
+      }
+      return null;
+    },
     decide(ctx, step, subs) {
       const seat = step.seat as Seat;
       const kind = step.kind as SpeechKind;
       const call = subs[seat];
+      if (call.tool === 'knight_duel') {
+        resolveKnightDuel(ctx, seat, call.args.target as Seat);
+        return;
+      }
       if (call.tool === 'wolf_explode' || call.tool === 'white_wolf_king_explode') {
         applyExplosion(ctx, seat, call.tool === 'white_wolf_king_explode' ? call.args.target as Seat : undefined);
         return;

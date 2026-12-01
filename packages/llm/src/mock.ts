@@ -186,6 +186,19 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
   const has = (name: string) => tools.find((t) => t.name === name);
 
   const speak = has('speak');
+  const duel = has('knight_duel');
+  if (speak && duel && r() < 0.08) {
+    // 幸运儿查验和公开翻牌也可能洗白一个席位，不能只看预言家私密事件。
+    const knownGood = new Set(p.me?.knownIdentities?.flatMap(fact =>
+      fact.kind === 'alignment' && fact.alignment === 'good' ? [fact.seat] : []));
+    for (const event of p.events) {
+      if (event.audience === 'public' && event.type === 'idiot.flip' && typeof event.payload.seat === 'number') {
+        knownGood.add(event.payload.seat);
+      }
+    }
+    const targets = optionsOf(duel, 'target').filter((seat) => !knownGood.has(seat) && !cleared(k, seat));
+    if (targets.length) return { tool: duel.name, args: { target: pick(r, targets) } };
+  }
   const whiteWolf = has('white_wolf_king_explode');
   if (whiteWolf && (speak || has('wolf_explode_decision')) && r() < 0.02) {
     const targets = optionsOf(whiteWolf, 'target').filter((seat) => !k.wolves.includes(seat));
@@ -215,6 +228,11 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
     }
     case 'wolf_kill':
       return { tool: spec.name, args: { target: wolfTarget(k, p, optionsOf(spec, 'target')) } };
+    case 'wolf_beauty_charm': {
+      const options = optionsOf(spec, 'target');
+      const targets = options.filter((seat) => !k.wolves.includes(seat));
+      return { tool: spec.name, args: { target: pick(r, targets.length ? targets : options) } };
+    }
     case 'seer_inspect': {
       const options = optionsOf(spec, 'target');
       const fresh = options.filter((s) => !k.checks.some((c) => c.target === s));

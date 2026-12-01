@@ -27,15 +27,24 @@ export function seatIdentity(p: Pick<Projection, 'viewer' | 'me' | 'events'> & {
     (e.type === 'hunter.decline' && e.payload.seat === seat.seat && seat.revealedRole === 'hunter') ||
     (e.type === 'explode' && e.payload.seat === seat.seat) ||
     (e.type === 'white_wolf_king.take' && e.payload.actor === seat.seat && seat.revealedRole === 'white_wolf_king') ||
+    (e.type === 'wolf_beauty.charm' && e.payload.actor === seat.seat && seat.revealedRole === 'wolf_beauty') ||
+    (e.type === 'knight.duel' && e.payload.actor === seat.seat && seat.revealedRole === 'knight') ||
     (e.type === 'dawn' && Array.isArray(e.payload.revealedRoles) && e.payload.revealedRoles.some((r) => r && r.seat === seat.seat && r.role === seat.revealedRole)) ||
     ((e.type === 'exile' || (e.type === 'vote.result' && e.payload.kind === 'exile' && e.payload.outcome === 'exile')) && e.payload.seat === seat.seat && typeof e.payload.role === 'string' && e.payload.role === seat.revealedRole) ||
     (e.type === 'idiot.flip' && e.payload.seat === seat.seat && seat.revealedRole === 'idiot') ||
     (e.type === 'review' && Array.isArray(e.payload.roles) && e.payload.roles.some((r) => r && r.seat === seat.seat && r.role === seat.revealedRole))
   ));
   if (announced && seat.revealedRole && seat.revealedRoleName) return { role: seat.revealedRole, name: seat.revealedRoleName, source: 'public' };
-  if (p.viewer.kind !== 'seat' || p.me?.seat !== p.viewer.seat) return {};
-  const known = p.me.knownIdentities?.findLast((k) => k.seat === seat.seat);
+  const known = p.viewer.kind === 'seat' && p.me?.seat === p.viewer.seat
+    ? p.me.knownIdentities?.findLast((k) => k.seat === seat.seat) : undefined;
   if (known?.kind === 'role') return { role: known.role, name: known.roleName, source: known.source };
+  const duel = p.events.findLast((e) => e.audience === 'public' &&
+    (e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && e.payload.target === seat.seat);
+  if (duel) {
+    const wolf = duel.type === 'knight.duel.wolf';
+    return { name: gameText(locale, wolf ? '狼人' : '好人'), tone: wolf ? 'wolf' : 'villager', source: 'public' };
+  }
+  if (p.viewer.kind !== 'seat' || p.me?.seat !== p.viewer.seat) return {};
   if (known?.kind === 'alignment') return { name: gameText(locale, known.alignment === 'wolf' ? '狼人' : '好人'), tone: known.alignment === 'wolf' ? 'wolf' : 'villager', source: known.source };
   // Compatibility with a running older server: use only its already-private knowledge.
   if (p.me.teammates?.includes(seat.seat)) return { name: gameText(locale, '狼人'), tone: 'wolf', source: 'teammate' };
@@ -59,7 +68,7 @@ export function seatPosition(index: number, count: number): { cos: number; sin: 
   const mobileNine = [-74, -32, 10, 50, 90, 130, 170, 212, 254];
   const mobileTen = [-73, -33, 0, 32, 72, 108, 148, 180, 213, 253];
   const mobileDegrees = count === 12 ? phone[index] : count === 10 ? mobileTen[index] : count === 9 ? mobileNine[index] : -70 + 360 * index / Math.max(1, count);
-  const mobileRadius = count === 10 ? 39 : count === 9 ? 40 : 42;
+  const mobileRadius = count === 10 ? 39 : count === 9 || count === 12 ? 40 : 42;
   const angle = degrees * Math.PI / 180, mobile = mobileDegrees * Math.PI / 180;
   return { cos: Math.cos(angle), sin: Math.sin(angle), mobileX: 50 + mobileRadius * Math.cos(mobile), mobileY: 50 + (count === 12 ? 41 : 40) * Math.sin(mobile) };
 }

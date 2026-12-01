@@ -10,12 +10,20 @@ import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'local-impact-motion-v5-rule-card-portrait-card';
+export const videoEffectVersion = 'local-impact-motion-v6-wolf-beauty-knight';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
-  return ({ 'guard.protect': '守护目标', 'seer.result': '查验目标', 'mirror.result': '查验目标', 'witch.save': '使用解药',
-    'lucky.poison': '使用毒药', 'lucky.guard': '守护目标', 'lucky.inspect': '查验目标', 'witch.poison': '使用毒药', 'wolf.kill.result': '狼刀目标', 'awakened.knife': '狼刀目标', 'white_wolf_king.take': '自爆带走', 'wolf_king.shot': '开枪目标', 'hunter.shot': '开枪目标', 'shot': '开枪目标' } as Record<string, string>)[type];
+  const labels: Record<string, string> = {
+    'guard.protect': '守护目标', 'seer.result': '查验目标', 'mirror.result': '查验目标',
+    'witch.save': '使用解药', 'witch.poison': '使用毒药', 'lucky.poison': '使用毒药',
+    'lucky.guard': '守护目标', 'lucky.inspect': '查验目标', 'wolf.kill.result': '狼刀目标',
+    'awakened.knife': '狼刀目标', 'white_wolf_king.take': '自爆带走',
+    'wolf_king.shot': '开枪目标', 'hunter.shot': '开枪目标', 'shot': '开枪目标',
+    'wolf_beauty.charm.pick': '魅惑目标', 'wolf_beauty.charm': '殉情目标',
+    'knight.duel': '决斗目标',
+  };
+  return labels[type];
 }
 
 type EffectClip = Pick<TimedClip, 'sourceSeq' | 'type' | 'data' | 'text' | 'part' | 'seat' | 'startFrame'>;
