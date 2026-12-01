@@ -187,13 +187,17 @@ describe('十二人奇迹商人', () => {
   it.each([3, null])('守卫的跨夜禁守只含两种技能实际守过的座位（本职 %s）', (native) => {
     const game = merchantGame(noSheriff);
     game.ok(1, 'merchant_gift_guard', { targetSeat: 5 });
+    expect(game.view(5).me?.appendix).toContain('第1夜禁守座位：无');
     if (native === null) game.ok(5, 'guard_skip');
     else game.ok(5, 'guard_protect', { targetSeat: native });
     game.untilTool('lucky_guard');
+    if (native !== null) expect(game.view(5).me?.appendix).toContain('第1夜禁守座位：3号');
     expect(targets(game, 5, 'lucky_guard').includes(3)).toBe(native === null);
     if (native !== null) expect(game.act(5, 'lucky_guard', { targetSeat: native })?.code).toBe('INVALID_ARGUMENT');
     game.ok(5, 'lucky_guard', { targetSeat: 7 });
+    if (native !== null) expect(game.view(5).me?.appendix).toContain('第2夜禁守座位：3号、7号');
     game.toNight();
+    if (native !== null) expect(game.view(5).me?.appendix).toContain('第2夜禁守座位：3号、7号');
     const legal = targets(game, 5, 'guard_protect');
     expect(game.state.day).toBe(2);
     expect(legal.includes(3)).toBe(native === null);

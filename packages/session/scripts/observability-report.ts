@@ -1,8 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import type { AuditEntry, ObservationEvent } from '@werewolf/protocol';
-import { buildObservationReport, legacyAuditObservations, renderObservationReport } from '../src/observability/report';
-import type { SyntheticTruth } from '../src/observability/synthetic-service';
+import { buildObservationReport, legacyAuditObservations, renderObservationReport, type SyntheticTruth } from '../src/observability/report';
 
 async function main() {
   const input = process.argv[2];

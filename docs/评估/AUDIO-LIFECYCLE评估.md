@@ -12,7 +12,7 @@
 
 固定请求还使用 `locale=zh-CN`、`language_hints=["zh"]`、`format=wav`、`seed=31415`，由测量调用和当时适配器默认值推定；没有为此保存含凭据的请求正文。数据中的 `sourceSha256` 同时绑定提供方、Qwen 适配器、语音服务及缓存源码；摘要为当时工作区原始字节，跨克隆需留意换行转换。
 
-从项目根目录复现当前测量（依赖已安装，并具备已授权的项目 Qwen Token Plan 凭据和网络访问）：
+复现历史测量使用提交 `c7de581` 的独立工作区。以下命令在该工作区执行，需安装对应依赖，并具备已授权的项目 Qwen Token Plan 凭据和网络访问。
 
 ```powershell
 .\node_modules\.bin\tsx.cmd packages/session/scripts/audio-lifecycle-measure.ts --live

@@ -1,5 +1,17 @@
 import type { AuditEntry, Measurement, ObservationEvent, ObservationMetrics, ObservedUsage } from '@werewolf/protocol';
-import type { SyntheticTruth } from './synthetic-types';
+/** Historical synthetic truth records used to enrich reports when available. */
+export interface SyntheticTruth {
+  attemptId: string;
+  source: 'synthetic';
+  planned: { headersMs: number; firstContentMs: number; chunks: number; chunkIntervalMs: number; status: number; capacity: number | null };
+  queueMs: number | null;
+  headersMs: number | null;
+  firstBodyByteMs: number | null;
+  firstStreamContentMs: number | null;
+  bodyConsumeMs: number | null;
+  elapsedMs: number;
+  finished: boolean;
+}
 
 type Kind = ObservationEvent['kind'];
 type Outcome = NonNullable<ObservationEvent['outcome']>;

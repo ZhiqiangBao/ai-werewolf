@@ -38,7 +38,7 @@
 
 ### P1 验收器未检查多余或重复真值（初审发现，复审已关闭）
 
-定位：初审提交 `42a42d2` 的 [acceptance.ts](../packages/session/src/observability/acceptance.ts) 第 51–74、87–89 行；行号不是修补后版本的位置。相关测试为 [observability-acceptance.test.ts](../packages/session/test/observability-acceptance.test.ts)。
+定位：初审提交 `42a42d2` 的 [acceptance.ts（历史版本）](https://github.com/ZhiqiangBao/ai-werewolf/blob/42a42d2/packages/session/src/observability/acceptance.ts) 第 51–74、87–89 行；行号不是修补后版本的位置。相关测试为 [observability-acceptance.test.ts（历史版本）](https://github.com/ZhiqiangBao/ai-werewolf/blob/42a42d2/packages/session/test/observability-acceptance.test.ts)。
 
 验收器先以 `attemptId` 将 truth 转成 Map，然后遍历观测 HTTP 终态并查表，最终用 `matched === attempts` 参与通过判定。这里的 attempts 和 matched 都来自观测侧。没有检查 truth 中未被使用的条目，重复 truth 键也会被 Map 覆盖；摘要没有独立的 truth 原始条数和唯一数。
 
