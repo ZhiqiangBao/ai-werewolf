@@ -168,6 +168,7 @@ export function buildRuleCard(rules: RuleSet): string {
     if (v['guard.noConsecutive']) L.push(gameText(rules.locale, '· 守卫获赐守护时，两次守护都不能选择本人前一夜实际守过的目标；前一夜空守或跳过不产生禁守目标。'));
   }
   if (has('wolf_king')) {
+    if (hasHunter && canHunterBeShot) L.push(gameText(rules.locale, '· 本局狼王开枪采用 WPL 判例。'));
     L.push(gameText(rules.locale, '· 狼王：被放逐、死于狼刀或同守同救时，若胜负未分，法官私下询问本人是否向一名存活玩家开枪；死因包含毒药或自爆时不能开枪。'));
     if (hasHunter && hunterShotVersion === 2 && rules.deathResolutionVersion === 2) L.push(gameText(rules.locale, '· 狼王被猎人开枪带走时，也可能在胜负未分且不含禁枪死因时开枪。'));
     L.push(gameText(rules.locale, v['hunter.declineReveals'] ? '· 狼王开枪或放弃时均公开狼王身份。' : '· 狼王开枪公开狼王身份及目标；放弃不公开身份。'));
@@ -267,7 +268,11 @@ export function buildRuleCard(rules: RuleSet): string {
     gameText(rules.locale, "被放逐{0}遗言", hasLastWords('exile')),
   ];
   if (canExplode) words.push(gameText(rules.locale, "自爆{0}遗言", hasLastWords('explode')));
-  if (hasHunter) {
+  if (has('wolf_king')) {
+    const shooter = gameText(rules.locale, hasHunter ? '猎人或狼王' : '狼王');
+    words.push(gameText(rules.locale, '被{0}开枪带走的人以连枪最初出局者为准：其第 1 夜出局时{1}遗言，第 2 夜起在夜里出局时{2}遗言，被放逐时{3}遗言',
+      shooter, hasLastWords('shotAfterFirstNight'), hasLastWords('shotAfterLaterNight'), hasLastWords('shotAfterVote')));
+  } else if (hasHunter) {
     words.push(
       gameText(rules.locale, "被猎人带走的人：猎人第 1 夜出局时{0}遗言，猎人第 2 夜起在夜里出局时{1}遗言，猎人被放逐时{2}遗言", hasLastWords('shotAfterFirstNight'), hasLastWords('shotAfterLaterNight'), hasLastWords('shotAfterVote')),
     );

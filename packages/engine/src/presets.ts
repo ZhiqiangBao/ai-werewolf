@@ -73,6 +73,15 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     overrides: { winCondition: 'side', 'sheriff.enabled': false, 'witch.selfSave': 'first_night', 'death.revealRole': false },
     tag: '标准',
   },
+  {
+    id: 'wolf_king_guard12',
+    version: 1,
+    name: '十二人狼王守卫',
+    description: '狼人 ×3、狼王、平民 ×4，预言家、女巫、猎人、守卫。双枪连锁与同守同救，屠边，有警长。',
+    roles: [...times('werewolf', 3), 'wolf_king', 'seer', 'witch', 'hunter', 'guard', ...times('villager', 4)],
+    overrides: { 'witch.selfSave': 'never' },
+    tag: '进阶',
+  },
 ];
 
 export const DEFAULT_PRESET = 'standard12';

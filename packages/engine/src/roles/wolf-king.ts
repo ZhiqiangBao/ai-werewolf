@@ -47,7 +47,7 @@ export const wolfKing: RoleModule = {
       run(ctx, step) {
         if (ctx.rules.deathResolutionVersion !== 2 && evaluateWin(ctx)) return;
         const seat = step.seat as Seat;
-        const targets = ctx.alive();
+        const targets = ctx.alive().filter((target) => target !== seat);
         if (!targets.length) return;
         ctx.ask({
           step, actors: [seat],

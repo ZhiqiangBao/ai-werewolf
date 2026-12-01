@@ -1,6 +1,9 @@
 /** Additional match-language templates. Identifiers and player speech remain untouched. */
 export const gameAdditions: [string, string, string][] = [
   ['也可以选择本夜不查验。', 'You may also skip the inspection tonight.', '今夜の占いを省略することもできる。'],
+  ['· 本局狼王开枪采用 WPL 判例。', '· This game uses the WPL rules for Wolf King shots.', '· この対局の狼王の発砲にはWPLの裁定を適用する。'],
+  ['猎人或狼王', 'the Hunter or Wolf King', '猟師または狼王'],
+  ['被{0}开枪带走的人以连枪最初出局者为准：其第 1 夜出局时{1}遗言，第 2 夜起在夜里出局时{2}遗言，被放逐时{3}遗言', 'For players shot by {0}, the first elimination in the chain determines last words: {1} after a Night 1 elimination, {2} after a later night elimination, and {3} after an exile', '{0}に撃たれた人は発砲連鎖の最初の脱落を基準とする。初夜の脱落では遺言{1}、2夜目以降の夜の脱落では遺言{2}、追放では遺言{3}'],
   ['预言家：每晚可以查验一名其他存活玩家的具体身份，也可以空验；可以重复查验。{0}', 'Seer: Each night, inspect the specific role of another living player or skip. Repeat targets are allowed. {0}', '占い師：毎夜、他の生存者1人の具体的な役職を占うか、省略できる。同じ相手を再度占える。{0}'],
   ['预言家：每晚查验一名其他存活玩家的具体身份；可以重复查验。{0}', 'Seer: Each night, inspect the specific role of another living player. Repeat targets are allowed. {0}', '占い師：毎夜、他の生存者1人の具体的な役職を占う。同じ相手を再度占える。{0}'],
   ['查验一名其他存活玩家，立刻得知其具体身份。', 'Inspect another living player and immediately learn their specific role.', '他の生存者1人を占い、その具体的な役職をすぐに知る。'],
