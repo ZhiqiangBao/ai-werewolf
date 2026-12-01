@@ -27,7 +27,7 @@ function chooseAction(projection: Projection) {
   return { decisionId: task!.decisionId, ...mockDecision(projection, task!.tools) };
 }
 
-it('缩席删除被移除席位的参与者状态和凭证，扩回时分配新席位', () => {
+it.each([['dark6', 6], ['fast10', 10]] as const)('%s 缩席会清理参与者和凭证，扩回时分配新席位', (presetId, playerCount) => {
   const store = new MemoryStore();
   const manager = new RoomManager({ store, secrets: SecretBox.ephemeral(), tickMs: 0 });
   const { roomId, hostToken } = manager.createRoom();
@@ -35,9 +35,9 @@ it('缩席删除被移除席位的参与者状态和凭证，扩回时分配新�
   const removedToken = initial.tokens.seats[11].token;
   manager.participate(roomId, initial.tokens.seats[0].token, { ready: true });
   manager.participate(roomId, removedToken, { ready: true });
-  const smaller = manager.updateSetup(roomId, hostToken, { presetId: 'dark6' });
-  expect(smaller.seats).toHaveLength(6);
-  expect(smaller.tokens.seats).toEqual(initial.tokens.seats.slice(0, 6));
+  const smaller = manager.updateSetup(roomId, hostToken, { presetId });
+  expect(smaller.seats).toHaveLength(playerCount);
+  expect(smaller.tokens.seats).toEqual(initial.tokens.seats.slice(0, playerCount));
   expect(smaller.participants).toEqual([{ seat: 1, joined: true, ready: false, online: false }]);
   expect(() => manager.view(roomId, removedToken)).toThrow();
   const larger = manager.updateSetup(roomId, hostToken, { presetId: 'standard12' });

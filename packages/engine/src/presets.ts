@@ -64,6 +64,15 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     },
     tag: '标准',
   },
+  {
+    id: 'fast10',
+    version: 1,
+    name: '十人速推场',
+    description: '狼人 ×3、平民 ×4，预言家、女巫、猎人。屠边，无警长，女巫仅首夜可自救。',
+    roles: [...times('werewolf', 3), 'seer', 'witch', 'hunter', ...times('villager', 4)],
+    overrides: { winCondition: 'side', 'sheriff.enabled': false, 'witch.selfSave': 'first_night', 'death.revealRole': false },
+    tag: '标准',
+  },
 ];
 
 export const DEFAULT_PRESET = 'standard12';

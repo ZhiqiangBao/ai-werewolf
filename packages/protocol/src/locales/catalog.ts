@@ -1,6 +1,8 @@
 /** [中文目录模板, English, 日本語]；只补齐 catalog 中尚未有译文的展示字符串。 */
 export const catalogMessages: readonly (readonly [string, string, string])[] = [
   ['六人暗牌场', '6-player Hidden Roles', '6人・役職非公開'],
+  ['十人速推场', '10-player Fast Exile', '10人・短期決戦'],
+  ['狼人 ×3、平民 ×4，预言家、女巫、猎人。屠边，无警长，女巫仅首夜可自救。', '3 Werewolves, 4 Villagers, a Seer, a Witch, and a Hunter. The werewolves win by eliminating all Villagers or all special roles. No Sheriff. The Witch can save herself only on the first night.', '人狼×3、村人×4、占い師、魔女、猟師。人狼は村人または役職者を全員脱落させると勝利。警長なし。魔女の自救は初夜のみ。'],
   ['八人米勒山谷基础局', '8-player Miller’s Hollow (Base Game)', '8人・ミラーズホロウ基本ルール'],
   ['狼人 ×2、平民 ×5，预言家。屠城，无警长、无自爆，查验和出局通报显示具体身份，放逐平票不出局。', '2 Werewolves, 5 Villagers, and a Seer. Either side must eliminate the other. No Sheriff or wolf reveal action. The Seer learns exact roles and eliminated roles are announced. Tied exile votes eliminate nobody.', '人狼×2、村人×5、占い師。相手陣営を全員脱落させると勝利。警長と人狼の自爆なし。占い師には具体的な役職が分かり、脱落発表では役職を公開する。追放投票が同票なら誰も脱落しない。'],
   ['放逐平票规则', 'Exile vote ties', '追放投票の同票処理'],

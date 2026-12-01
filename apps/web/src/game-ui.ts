@@ -52,11 +52,15 @@ export function seatIdentity(p: Pick<Projection, 'viewer' | 'me' | 'events'> & {
 export function seatPosition(index: number, count: number): { cos: number; sin: number; mobileX: number; mobileY: number } {
   const desktop = [-80, -55, -22, 22, 55, 80, 100, 125, 158, 202, 235, 260];
   const phone = [-74, -36, -12, 12, 36, 74, 106, 144, 168, 192, 216, 254];
-  const degrees = count === 12 ? desktop[index] : -90 + 360 * (index + .5) / Math.max(1, count);
+  // Equal arc lengths on the ten-seat desktop ellipse (vertical radius = 57% of horizontal).
+  const desktopTen = [-75.5, -43.6, 0, 43.6, 75.5, 104.5, 136.4, 180, 223.6, 255.5];
+  const degrees = count === 12 ? desktop[index] : count === 10 ? desktopTen[index] : -90 + 360 * (index + .5) / Math.max(1, count);
   const mobileNine = [-74, -32, 10, 50, 90, 130, 170, 212, 254];
-  const mobileDegrees = count === 12 ? phone[index] : count === 9 ? mobileNine[index] : -70 + 360 * index / Math.max(1, count);
+  const mobileTen = [-73, -33, 0, 32, 72, 108, 148, 180, 213, 253];
+  const mobileDegrees = count === 12 ? phone[index] : count === 10 ? mobileTen[index] : count === 9 ? mobileNine[index] : -70 + 360 * index / Math.max(1, count);
+  const mobileRadius = count === 10 ? 39 : count === 9 ? 40 : 42;
   const angle = degrees * Math.PI / 180, mobile = mobileDegrees * Math.PI / 180;
-  return { cos: Math.cos(angle), sin: Math.sin(angle), mobileX: 50 + (count === 9 ? 40 : 42) * Math.cos(mobile), mobileY: 50 + (count === 12 ? 41 : 40) * Math.sin(mobile) };
+  return { cos: Math.cos(angle), sin: Math.sin(angle), mobileX: 50 + mobileRadius * Math.cos(mobile), mobileY: 50 + (count === 12 ? 41 : 40) * Math.sin(mobile) };
 }
 
 export interface PublicElection {

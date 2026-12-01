@@ -129,3 +129,47 @@ it('standard12 legacy rules without the four new options can submit and replay',
   current.state.rules.values = game.state.rules.values;
   expect(current.state).toEqual(game.state);
 });
+
+const FAST_DEAL = ['werewolf', 'werewolf', 'werewolf', 'seer', 'witch', 'hunter', ...Array<string>(4).fill('villager')];
+
+it('fast10 has ten seats and checks each edge independently', () => {
+  const rules = buildRules('fast10');
+  expect(validateRules(rules)).toEqual([]);
+  expect(rules).toMatchObject({ playerCount: 10, values: { winCondition: 'side', 'sheriff.enabled': false, 'death.revealRole': false, 'vote.tiePolicy': 'pk' } });
+  expect(buildRuleCard(rules)).not.toContain('警长');
+  for (const [winner, dead] of [['wolf', [4, 5, 6]], ['wolf', [7, 8, 9, 10]], ['good', [1, 2, 3]]] as const) {
+    const game = new TestGame({ preset: 'fast10', deal: FAST_DEAL });
+    game.removeSeats(...dead);
+    expect(evaluateWin(new Ctx(game.state))?.winner).toBe(winner);
+  }
+});
+
+it.each([1, 2])('fast10 self-save on night %i', (night) => {
+  const game = new TestGame({ preset: 'fast10', deal: FAST_DEAL });
+  if (night === 2) {
+    game.night();
+    game.toNight();
+  }
+  game.untilTool('wolf_kill');
+  for (const seat of game.waiting()) game.ok(seat, 'wolf_kill', { target: 5 });
+  game.untilTool('witch_act');
+  expect(game.toolsOf(5)[0].params.some((param) => param.name === 'save')).toBe(night === 1);
+  const error = game.act(5, 'witch_act', { save: true, poisonTarget: night === 1 ? 6 : null });
+  expect(error?.code).toBe(night === 1 ? 'SAME_NIGHT_BOTH_POTIONS' : 'CANNOT_SELF_SAVE');
+  game.ok(5, 'witch_act', { save: night === 1, poisonTarget: null });
+  expect(game.alive().includes(5)).toBe(night === 1);
+  expect(replay(game.options, game.actions)).toEqual({ state: game.state, events: game.events });
+});
+
+it.each(['knife', 'exile', 'poison'])('fast10 hunter after %s', (cause) => {
+  const game = new TestGame({ preset: 'fast10', deal: FAST_DEAL });
+  game.night({ kill: cause === 'knife' ? 6 : null, poison: cause === 'poison' ? 6 : null });
+  if (cause === 'exile') {
+    game.toVote();
+    game.vote({ 1: 6, 2: 6 });
+  }
+  expect(game.hasTool('hunter_shoot')).toBe(cause !== 'poison');
+  expect(game.spectator().seats[5].revealedRole).toBeUndefined();
+  if (cause !== 'poison') game.ok(6, 'hunter_shoot', { target: 1 });
+  expect(game.spectator().seats[5].revealedRole).toBe(cause === 'poison' ? undefined : 'hunter');
+});

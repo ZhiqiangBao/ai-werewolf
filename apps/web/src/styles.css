@@ -338,6 +338,12 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
   .council-board { height: max(560px, min(calc(40.2cqw + 240px), 740px)); }
   .council-table { width: min(76%, 920px); }
   .council-seat { --seat-size: clamp(74px, 11cqw, 104px); left: calc(50% + var(--cos) * (min(36.1cqw, 437px) + 14px)); top: calc(55% + var(--sin) * (min(18.33cqw, 222px) + 30px) + var(--seat-outset-y, 14px)); }
+  .council-scene[data-players='10'] .council-seat {
+    --seat-size: min(100px, 10cqw);
+    --ring-radius: min(calc(36.1cqw + 14px), 451px);
+    left: calc(50% + var(--cos) * var(--ring-radius));
+    top: calc(55% + var(--sin) * var(--ring-radius) * .57);
+  }
 }
 @media (max-width: 580px) {
   .council-table { width: 84cqh; max-width: none; top: 50%; transform: translate(-50%, -50%) rotate(90deg); }
