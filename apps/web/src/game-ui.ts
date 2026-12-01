@@ -29,6 +29,8 @@ export function seatIdentity(p: Pick<Projection, 'viewer' | 'me' | 'events'> & {
     (e.type === 'white_wolf_king.take' && e.payload.actor === seat.seat && seat.revealedRole === 'white_wolf_king') ||
     (e.type === 'wolf_beauty.charm' && e.payload.actor === seat.seat && seat.revealedRole === 'wolf_beauty') ||
     (e.type === 'knight.duel' && e.payload.actor === seat.seat && seat.revealedRole === 'knight') ||
+    (e.type === 'blood_moon.defer' && e.payload.seat === seat.seat && seat.revealedRole === 'blood_moon_apostle') ||
+    (e.type === 'vote.result' && e.payload.kind === 'exile' && e.payload.outcome === 'deferred' && e.payload.seat === seat.seat && e.payload.role === seat.revealedRole) ||
     (e.type === 'dawn' && Array.isArray(e.payload.revealedRoles) && e.payload.revealedRoles.some((r) => r && r.seat === seat.seat && r.role === seat.revealedRole)) ||
     ((e.type === 'exile' || (e.type === 'vote.result' && e.payload.kind === 'exile' && e.payload.outcome === 'exile')) && e.payload.seat === seat.seat && typeof e.payload.role === 'string' && e.payload.role === seat.revealedRole) ||
     (e.type === 'idiot.flip' && e.payload.seat === seat.seat && seat.revealedRole === 'idiot') ||

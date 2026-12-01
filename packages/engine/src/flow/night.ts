@@ -12,6 +12,8 @@ const CAUSE_LABEL: Record<string, string> = {
   merchant_backfire: '商人反噬',
   dream_repeat: '连梦出局',
   dream_link: '梦游连带',
+  hunt: '猎魔狩猎',
+  hunt_backfire: '猎魔反噬',
 };
 
 export const nightSteps: Record<string, StepHandler> = {
@@ -19,7 +21,8 @@ export const nightSteps: Record<string, StepHandler> = {
     run(ctx) {
       const s = ctx.state;
       const maxDays = ctx.opt<number>('limits.maxDays');
-      if (s.phase !== 'setup' && s.day >= maxDays) {
+      const resolvingDeferred = s.deferredExile?.resolveOnDay === s.day + 1;
+      if (s.phase !== 'setup' && s.day >= maxDays && !resolvingDeferred) {
         ctx.pushFront({ type: 'game.end', winner: 'draw', reason: gameText(ctx.rules.locale, "超过 {0} 个白天仍未分出胜负。", maxDays) });
         return;
       }

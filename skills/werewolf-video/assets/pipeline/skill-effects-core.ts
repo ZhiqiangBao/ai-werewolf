@@ -16,6 +16,8 @@ const roleRelicFallback: Record<string, string> = {
   gargoyle: 'awakened_wolf',
   gravekeeper: 'seer',
   nightmare: 'werewolf',
+  blood_moon_apostle: 'wolf_king',
+  demon_hunter: 'hunter',
 };
 export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(roleRelicFallback[visibleRole] ?? visibleRole));
 export const skillRelicCell = (kind: SkillEffectKind) => skillCells[kind];
@@ -104,11 +106,15 @@ export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq
     case 'merchant.gift': kind = 'gift'; break;
     case 'badge.transfer': kind = 'badge'; target = p.to; break;
     case 'lucky.poison': case 'witch.poison': kind = 'poison'; break;
-    case 'wolf_king.shot': case 'hunter.shot': case 'knight.duel': kind = 'shot'; break;
+    case 'wolf_king.shot': case 'hunter.shot': case 'knight.duel': case 'demon_hunter.hunt': kind = 'shot'; break;
     case 'lucky.inspect': case 'seer.result': case 'mirror.result': case 'gargoyle.result': kind = 'inspect'; break;
     case 'lucky.guard': case 'guard.protect': case 'dream_catcher.dream': case 'awakened.dream': kind = 'guard'; break;
     case 'wolf.kill.result': kind = 'wolf'; target = p.knife; break;
     case 'white_wolf_king.take': case 'wolf_beauty.charm': case 'nightmare.fear': kind = 'wolf'; break;
+    case 'blood_moon.defer': if (p.announced === true) return null; kind = 'wolf'; target = p.seat; break;
+    case 'vote.result':
+      if (p.kind === 'exile' && p.outcome === 'deferred' && p.role === 'blood_moon_apostle') { kind = 'wolf'; target = p.seat; }
+      break;
     case 'awakened.knife': case 'gargoyle.knife': kind = 'wolf'; break;
     case 'awakened.mimic': kind = 'mimic'; break;
     case 'awakened.skill':

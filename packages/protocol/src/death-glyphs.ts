@@ -1,10 +1,11 @@
-export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'dream' | 'night' | 'other';
+export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'dream' | 'hunt' | 'night' | 'other';
 /** 只供页面展示，与模型使用的 Projection 分开传输。 */
 export interface SeatDeathView { seat: number; day: number; causes: DeathCause[] }
 
 export function deathCauses(via: string, causes: readonly string[], god: boolean): DeathCause[] {
   const knownCause = (cause: string): DeathCause => {
     if (cause === 'dream_repeat' || cause === 'dream_link') return 'dream';
+    if (cause === 'hunt' || cause === 'hunt_backfire') return 'hunt';
     return ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other';
   };
   if (via === 'white_wolf_king') {
@@ -21,6 +22,10 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
 export interface DeathGlyphLayer { path: string; fill?: string; stroke?: string; width?: number }
 /** 原创具象图标：人物出门、毒瓶、狼头、猎枪、炸弹和月亮。 */
 export const DEATH_GLYPHS: Record<DeathCause, { label: string; shortLabel: string; layers: readonly DeathGlyphLayer[] }> = {
+  hunt: { label: '猎魔出局', shortLabel: '猎魔', layers: [
+    { path: 'M12 2v20 M3 12h18 M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z', stroke: '#f4d78f', width: 1.7 },
+    { path: 'm8 9 4 3 4-3-1 6-3 3-3-3Z', fill: '#795060', stroke: '#fff0d3', width: 1 },
+  ] },
   dream: { label: '梦死出局', shortLabel: '梦死', layers: [
     { path: 'M16 3A9 9 0 1 0 21 17 9 9 0 0 1 16 3Z', fill: '#9f8dd0', stroke: '#e2d7ff', width: 1.2 },
     { path: 'm18 3 1 2 2 .5-2 .5-1 2-.5-2L15 5.5l2.5-.5Z M8 13l5 5 M13 13l-5 5', stroke: '#fff1df', width: 1.5 },

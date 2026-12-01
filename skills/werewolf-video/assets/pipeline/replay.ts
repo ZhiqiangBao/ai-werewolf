@@ -93,6 +93,9 @@ export function replay(script: Script, seq: number): ReplayState {
         state.revealed.set(p.seat, 'idiot');
         if (state.sheriff === p.seat) state.sheriff = null;
       }
+      if (e.audience === 'public' && p.kind === 'exile' && p.outcome === 'deferred' && p.role === 'blood_moon_apostle' && typeof p.seat === 'number') {
+        state.revealed.set(p.seat, p.role);
+      }
     }
     if (['exile', 'explode', 'wolf.explode'].includes(e.type)) {
       state.alive.delete(p.seat);
@@ -108,6 +111,7 @@ export function replay(script: Script, seq: number): ReplayState {
       if (typeof p.actor === 'number') state.revealed.set(p.actor, 'wolf_beauty');
     }
     if (e.audience === 'public' && e.type === 'knight.duel' && typeof p.actor === 'number') state.revealed.set(p.actor, 'knight');
+    if (e.audience === 'public' && e.type === 'blood_moon.defer' && typeof p.seat === 'number') state.revealed.set(p.seat, 'blood_moon_apostle');
     if (e.audience === 'public' && (e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.seat === 'number') {
       state.alive.delete(p.seat); state.deaths.set(p.seat, ['duel']);
     }
@@ -169,7 +173,7 @@ export function replay(script: Script, seq: number): ReplayState {
       state.result = p.result;
       state.election = false;
     }
-    const mergedDuplicate = e.spoken === false && ['exile', 'idiot.flip', 'badge.lost'].includes(e.type);
+    const mergedDuplicate = e.spoken === false && ['exile', 'idiot.flip', 'badge.lost', 'blood_moon.defer'].includes(e.type);
     if (!mergedDuplicate && !['speech', 'wolf.chat', 'night.resolution', 'sheriff.order', 'speech.order', 'review', 'game.decided'].includes(e.type)) {
       state.recent.push(e);
     }

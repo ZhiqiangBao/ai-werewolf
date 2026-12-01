@@ -3,15 +3,29 @@ import type { Seat } from '@werewolf/protocol';
 import type { Ctx } from './context';
 import { seatLabel } from './text';
 
-export function isNightBlocked(ctx: Ctx, seat: Seat): boolean {
+export function isNightFeared(ctx: Ctx, seat: Seat): boolean {
   return ctx.state.night?.feared === seat;
 }
+export function isNightSealed(ctx: Ctx, seat: Seat): boolean {
+  const role = ctx.roleOf(seat);
+  return !!ctx.state.night && ctx.state.sealedGodsNight === ctx.state.day && role.faction === 'good' && role.category === 'god';
+}
+export function isNightBlocked(ctx: Ctx, seat: Seat): boolean {
+  return isNightFeared(ctx, seat) || isNightSealed(ctx, seat);
+}
 
-/** 只通知受到封锁的本人；重复检查不会重复发送。 */
-export function notifyNightBlocked(ctx: Ctx, seat: Seat): void {
+/** 只向对应席位通知，每种封锁每晚最多通知一次。 */
+export function notifyNightBlocked(ctx: Ctx, seat: Seat, includeSeal = true): void {
   const night = ctx.state.night;
-  if (!night || night.feared !== seat || night.fearNotified) return;
-  night.fearNotified = true;
-  ctx.priv([seat], 'nightmare.feared', gameText(ctx.rules.locale, '你今晚被噩梦之影恐惧，无法使用技能。'), {});
-  night.lines.push(gameText(ctx.rules.locale, '{0}受到恐惧，无法使用夜间技能', seatLabel(seat, ctx.rules.locale)));
+  if (!night) return;
+  if (isNightFeared(ctx, seat) && !night.fearNotified) {
+    night.fearNotified = true;
+    ctx.priv([seat], 'nightmare.feared', gameText(ctx.rules.locale, '你今晚被噩梦之影恐惧，无法使用技能。'), {});
+    night.lines.push(gameText(ctx.rules.locale, '{0}受到恐惧，无法使用夜间技能', seatLabel(seat, ctx.rules.locale)));
+  }
+  if (includeSeal && isNightSealed(ctx, seat) && !night.sealedNotified?.includes(seat)) {
+    (night.sealedNotified ??= []).push(seat);
+    ctx.priv([seat], 'blood_moon.sealed', gameText(ctx.rules.locale, '你今晚受到赤月封印，无法使用主动夜间技能。'), {});
+    night.lines.push(gameText(ctx.rules.locale, '{0}受到赤月封印，无法使用主动夜间技能', seatLabel(seat, ctx.rules.locale)));
+  }
 }

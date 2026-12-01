@@ -29,6 +29,8 @@ const H = 1080;
 const wolfRoles = new Set(allRoles().filter((role) => role.faction === 'wolf').map((role) => role.id));
 const powerRoles = new Set(allRoles().filter((role) => role.faction === 'good' && role.id !== 'villager').map((role) => role.id));
 const colors: Record<string, string> = {
+  blood_moon_apostle: '#ed8996',
+  demon_hunter: '#e7c489',
   nightmare: '#bc8bcf',
   gargoyle: '#a9a6bf',
   gravekeeper: '#91c5ad',
@@ -45,6 +47,8 @@ const colors: Record<string, string> = {
   villager: '#b1d4bd',
 };
 const roleIcons: Record<string, string> = {
+  blood_moon_apostle: 'bloodMoonApostle',
+  demon_hunter: 'demonHunter',
   nightmare: 'nightmare',
   gargoyle: 'gargoyle',
   gravekeeper: 'gravekeeper',
@@ -61,6 +65,8 @@ const roleIcons: Record<string, string> = {
   mirror_maiden: 'eye',
 };
 const paths: Record<string, string> = {
+  bloodMoonApostle: 'M19 5a8 8 0 1 0 1 12 7 7 0 1 1-1-12Z M6 8l3 3 M18 8l-3 3 M9 16l3-2 3 2',
+  demonHunter: 'M12 2v20 M3 12h18 M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M9 10l3 2 3-2 M10 15l2-1 2 1',
   nightmare: 'M4 7 8 4l4 3 4-3 4 3-1 9-7 6-7-6Z M7 11l3 2 M17 11l-3 2 M9 17l3-2 3 2 M12 1v3 M10.5 2.5h3',
   gargoyle: 'M3 5 7 8l5-3 5 3 4-3-1 10-8 7-8-7Z M7 12l3 1 M17 12l-3 1 M9 17l3-1 3 1 M6 3l2 3 M18 3l-2 3',
   gravekeeper: 'M4 22V11a8 8 0 0 1 16 0v11 M2 22h20 M12 6v10 M8 10h8 M8 20h8',
@@ -84,7 +90,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v20-nightmare';
+export const sceneVersion = 'moon-village-video-v21-blood-moon';
 
 export interface SceneStoryCard {
   headline: string;
@@ -627,6 +633,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     if (state.resources.fear) {
       badges.push({ label: t('第{0}夜', state.resources.fear.day) + ' · ' + t('恐惧目标') + ' ' + t('{0}号', state.resources.fear.target), tone: '#bc8bcf' });
+    }
+    if (state.resources.hunt) {
+      badges.push({ label: t('第{0}夜', state.resources.hunt.day) + ' · ' + t('狩猎目标') + ' ' + t('{0}号', state.resources.hunt.target), tone: '#e7c489' });
     }
     if (state.resources.duel) {
       const { target, outcome } = state.resources.duel;

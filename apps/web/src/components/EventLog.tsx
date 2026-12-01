@@ -168,7 +168,7 @@ function EventItem({ e, nameOf, scope, onRead, locale, roles }: { e: GameEvent; 
   }
 
   const cls = ['ev', 'system'];
-  if (e.type === 'game.end' || e.type === 'game.start') cls.push('major');
+  if (e.type === 'game.end' || e.type === 'game.start' || e.type === 'blood_moon.defer') cls.push('major');
   if (DEATH_TYPES.has(e.type) || (e.type === 'dawn' && ((p.deaths as number[] | undefined)?.length ?? 0) > 0)) cls.push('death');
   if (e.type.startsWith('sheriff.') || e.type.startsWith('badge.')) cls.push('sheriff');
   if (e.audience !== 'public') cls.push('private');

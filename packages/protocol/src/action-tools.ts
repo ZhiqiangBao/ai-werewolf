@@ -80,6 +80,7 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       gargoyle_inspect: ['gargoyle_inspect', gameText(rules.locale, '查验具体身份'), 'targetSeat', 'gargoyle_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '查验目标的具体身份')],
       gargoyle_kill: ['gargoyle_kill', gameText(rules.locale, '提交狼刀目标'), 'targetSeat', 'gargoyle_empty_kill', gameText(rules.locale, '提交空刀'), gameText(rules.locale, '提交今晚的狼刀目标')],
       nightmare_fear: ['nightmare_fear', gameText(rules.locale, '恐惧玩家'), 'targetSeat', 'nightmare_skip', gameText(rules.locale, '本夜不恐惧'), gameText(rules.locale, '恐惧指定目标')],
+      demon_hunter_hunt: ['demon_hunter_hunt', gameText(rules.locale, '狩猎玩家'), 'targetSeat', 'demon_hunter_skip', gameText(rules.locale, '本夜不狩猎'), gameText(rules.locale, '狩猎指定目标')],
     };
     const kind = targets[tool.name];
     if (!kind) return [tool];
@@ -98,6 +99,7 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       gargoyle_inspect: gameText(rules.locale, '本夜不查验。'),
       gargoyle_kill: gameText(rules.locale, '提交空刀。'),
       nightmare_fear: gameText(rules.locale, '今晚不恐惧。'),
+      demon_hunter_hunt: gameText(rules.locale, '今晚不狩猎。'),
     };
     return [
       ...(p.options.length ? [operation(tool, name, title, gameText(rules.locale, "{0}。{1} 填目标座位号，例如 {2}。", effect, field, JSON.stringify({ [field]: 3 })), {}, { [field]: 'target' }, rules.locale)] : []),

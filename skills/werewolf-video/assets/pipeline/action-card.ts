@@ -22,6 +22,8 @@ export function actionCardForClip(script: Script, clip: TimedClip) {
 }
 
 export function actionCardLabel(kind: SkillEffectKind, locale: string, eventType?: string): string {
+  if (eventType === 'demon_hunter.hunt') return locale.startsWith('en') ? 'Hunt' : locale.startsWith('ja') ? '狩猟' : '狩猎';
+  if (eventType === 'blood_moon.defer' || eventType === 'vote.result') return locale.startsWith('en') ? 'Blood Moon' : locale.startsWith('ja') ? '赤月の加護' : '赤月庇佑';
   if (eventType === 'nightmare.fear') return locale.startsWith('en') ? 'Fear' : locale.startsWith('ja') ? '恐怖' : '恐惧';
   if (eventType === 'dream_catcher.dream' || eventType === 'awakened.dream') return locale.startsWith('en') ? 'Dream' : locale.startsWith('ja') ? '夢遊' : '梦游';
   if (eventType === 'wolf_beauty.charm') return locale.startsWith('en') ? 'Taken down' : locale.startsWith('ja') ? '道連れ' : '殉情';

@@ -15,6 +15,8 @@ export interface RoleDataMap {
   werewolf: Record<string, unknown>;
   hunter: Record<string, unknown>;
   wolf_king: Record<string, unknown>;
+  blood_moon_apostle: { deferUsed: boolean };
+  demon_hunter: { log: { night: number; target: Seat | null }[] };
   nightmare: { last: Seat | null; log: { night: number; target: Seat | null }[] };
   gargoyle: { knifeFromNight: number | null; roleChecks: RoleCheck[] };
   gravekeeper: { records: { day: number; target: Seat; alignment: 'good' | 'wolf' }[]; noExileDays?: number[] };
@@ -56,6 +58,7 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
   miracle_merchant: () => ({ gift: null }),
   nightmare: () => ({ last: null, log: [] }),
+  blood_moon_apostle: () => ({ deferUsed: false }), demon_hunter: () => ({ log: [] }),
   gargoyle: () => ({ knifeFromNight: null, roleChecks: [] }), gravekeeper: () => ({ records: [], noExileDays: [] }),
   dream_catcher: () => ({ lastTarget: null, prevTarget: null, log: [] }),
   wolf_beauty: () => ({ charmed: null, history: [] }), knight: () => ({ used: false, duel: null }),
@@ -69,6 +72,17 @@ function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, 
 }
 
 const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
+  blood_moon_apostle(player) {
+    if (typeof player.data.deferUsed !== 'boolean') throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+  },
+  demon_hunter(player, state) {
+    const { log } = player.data;
+    if (!Array.isArray(log) || !log.every((entry) => entry && Number.isInteger(entry.night) &&
+      entry.night >= 2 && entry.night <= state.day && (entry.target === null || validRecord(entry, 'night', player, state))) ||
+      log.some((entry, index) => index > 0 && entry.night <= log[index - 1].night)) {
+      throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+    }
+  },
   nightmare(player, state) {
     const { last, log } = player.data;
     const validTarget = (target: unknown) => target === null || (Number.isInteger(target) &&
@@ -165,6 +179,33 @@ for (const role of ['villager', 'werewolf', 'hunter', 'wolf_king', 'white_wolf_k
   });
 }
 
+/** 跨角色与议程的赤月状态只校验已保存的事实，不重建或补写历史。 */
+function validateBloodMoonState(state: GameState): void {
+  const { sealedGodsNight, deferredExile } = state;
+  const apostles = state.players.filter((player) => player.role === 'blood_moon_apostle');
+  if (apostles.some((player) => roleData(player, 'blood_moon_apostle').deferUsed &&
+      (!player.revealed || player.revealedAs !== 'blood_moon_apostle'))) {
+    throw new UnsupportedRoleDataVersion('不支持赤月延后放逐的亮牌状态');
+  }
+  if (sealedGodsNight !== undefined && sealedGodsNight !== null &&
+      (!Number.isInteger(sealedGodsNight) || sealedGodsNight < 2 || sealedGodsNight > state.day + 1 || !apostles.length)) {
+    throw new UnsupportedRoleDataVersion('不支持赤月封印状态');
+  }
+  if (deferredExile === undefined || deferredExile === null) return;
+  if (typeof deferredExile !== 'object' || Array.isArray(deferredExile) ||
+      !Number.isInteger(deferredExile.seat) || deferredExile.seat < 1 || deferredExile.seat > state.players.length ||
+      !Number.isInteger(deferredExile.resolveOnDay) || deferredExile.resolveOnDay < 2 ||
+      (state.day !== deferredExile.resolveOnDay - 1 && state.day !== deferredExile.resolveOnDay) ||
+      sealedGodsNight !== deferredExile.resolveOnDay) {
+    throw new UnsupportedRoleDataVersion('不支持赤月延后放逐状态');
+  }
+  const player = state.players[deferredExile.seat - 1];
+  if (!player || player.seat !== deferredExile.seat || player.role !== 'blood_moon_apostle' ||
+      !roleData(player, 'blood_moon_apostle').deferUsed || !player.revealed || player.revealedAs !== 'blood_moon_apostle') {
+    throw new UnsupportedRoleDataVersion('不支持赤月延后放逐的座位状态');
+  }
+}
+
 /** 无版本旧数据按 v0 处理。迁移发生时复制；不会改写传入存档、规则、事件或行动。 */
 export function migrateGameState(state: GameState): GameState {
   let result = state;
@@ -187,6 +228,7 @@ export function migrateGameState(state: GameState): GameState {
     player.dataVersion = schema.version;
     schema.validate?.(player, result);
   }
+  validateBloodMoonState(result);
   for (const player of result.players) {
     const ids = new Set<string>();
     for (const instance of player.abilities ?? []) {

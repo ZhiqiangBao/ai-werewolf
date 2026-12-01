@@ -82,6 +82,10 @@ export const daySteps: Record<string, StepHandler> = {
         steps.push(announce);
         if (electionToday) steps.push(election);
       }
+      if (s.deferredExile?.resolveOnDay === s.day) {
+        const afterDawn = steps.findIndex((item) => item.type === 'dawn.announce') + 1;
+        steps.splice(afterDawn, 0, { type: 'blood_moon.exile_resolve' });
+      }
       steps.push({ type: 'day.discussion', cancelOnExplode: true }, { type: 'night.start' });
       ctx.pushFront(...steps);
     },
@@ -328,7 +332,8 @@ export const daySteps: Record<string, StepHandler> = {
           const announcements = ctx.events.slice(before).filter((e) => e.audience === 'public');
           const conclusion = announcements.map((e) => e.text).join('') || gameText(ctx.rules.locale, "{0}未被放逐。", seatLabel(seat, ctx.rules.locale));
           result.text += conclusion;
-          Object.assign(result.payload, { outcome: 'revealed', conclusion, seat });
+          const outcome = ctx.state.deferredExile?.seat === seat ? 'deferred' : 'revealed';
+          Object.assign(result.payload, { outcome, conclusion, seat, ...(outcome === 'deferred' ? revealedIdentity(ctx, seat) : {}) });
           for (const e of announcements) e.payload.announced = true;
         }
         return;

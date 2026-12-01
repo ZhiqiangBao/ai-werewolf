@@ -353,6 +353,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     wolf_king_hold_fire: '已提交放弃开枪。',
     gargoyle_skip: '已提交本夜不查验。', gargoyle_empty_kill: '已提交空刀。',
     nightmare_skip: '已提交本夜不恐惧。',
+    demon_hunter_skip: '已提交本夜不狩猎。',
   };
   if (Object.hasOwn(noTarget, tool)) return gameText(locale, noTarget[tool]);
   if (tool === 'witch_act') {
@@ -371,6 +372,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
       sheriff_vote: '已提交警长投票弃票。', hunter_shoot: '已提交放弃开枪。', wolf_king_shoot: '已提交放弃开枪。', badge_dispose: '已提交撕毁警徽。',
       gargoyle_inspect: '已提交本夜不查验。', gargoyle_kill: '已提交空刀。',
       nightmare_fear: '已提交本夜不恐惧。',
+      demon_hunter_hunt: '已提交本夜不狩猎。',
     };
     if (Object.hasOwn(legacySkip, tool)) return gameText(locale, legacySkip[tool]);
   }
@@ -388,6 +390,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     awakened_dream: '已提交对 {0} 使用模仿摄梦。',
     gargoyle_inspect: '已提交查验 {0}。', gargoyle_kill: '已提交刀 {0}。',
     nightmare_fear: '已提交恐惧 {0}。',
+    demon_hunter_hunt: '已提交狩猎 {0}。',
     knight_duel: '已提交向 {0} 发起决斗。',
   };
   const target = args.targetSeat ?? args.candidateSeat ?? args.recipientSeat ?? args.target;

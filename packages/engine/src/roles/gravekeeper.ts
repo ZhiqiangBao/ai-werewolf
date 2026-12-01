@@ -1,4 +1,4 @@
-import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import { isNightFeared, notifyNightBlocked } from '../night-block';
 import type { Ctx } from '../context';
 import { gameText } from '@werewolf/protocol';
 import { roleData } from '../role-data';
@@ -10,7 +10,7 @@ function notifyGravekeepers(ctx: Ctx): void {
   if (day < 1) return;
   const exile = ctx.state.deaths.find((death) => death.day === day && death.via === 'exile');
   for (const seat of ctx.seatsOf('gravekeeper')) {
-    if (isNightBlocked(ctx, seat)) { notifyNightBlocked(ctx, seat); continue; }
+    if (isNightFeared(ctx, seat)) { notifyNightBlocked(ctx, seat, false); continue; }
     if (!exile) {
       (roleData(ctx.player(seat), 'gravekeeper').noExileDays ??= []).push(day);
       ctx.priv([seat], 'gravekeeper.none', gameText(ctx.rules.locale, '第{0}天没有玩家被放逐出局。', day), { day });

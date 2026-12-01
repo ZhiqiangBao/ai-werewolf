@@ -46,6 +46,7 @@ const FALLBACK_TEXT: Record<string, string> = {
   mirror_inspect: '本夜不查验',
   gargoyle_inspect: '本夜不查验',
   nightmare_fear: '本夜不恐惧',
+  demon_hunter_hunt: '本夜不狩猎',
   gargoyle_kill: '你的落刀记为空刀',
   awakened_wait: '保留模仿机会',
   awakened_empty_kill: '继承狼刀记为空刀',

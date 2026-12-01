@@ -54,11 +54,12 @@ export interface DerivedResources {
   charm?: { day: number; target: number };
   dream?: { day: number; target: number };
   fear?: { day: number; target: number };
+  hunt?: { day: number; target: number };
   duel?: { target: number; outcome?: 'wolf' | 'good' };
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|猎魔人|赤月使徒|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|\bdemon hunter\b|\bblood moon apostle\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア|悪魔狩人|赤月の使徒/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -96,6 +97,13 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
     case 'nightmare.fear':
     case 'nightmare.skip':
       return 'nightmare';
+    case 'demon_hunter.hunt':
+    case 'demon_hunter.skip':
+      return 'demon_hunter';
+    case 'blood_moon.defer':
+      return 'blood_moon_apostle';
+    case 'vote.result':
+      return data.kind === 'exile' && data.outcome === 'deferred' && data.role === 'blood_moon_apostle' ? 'blood_moon_apostle' : undefined;
     case 'gargoyle.result':
     case 'gargoyle.skip':
     case 'gargoyle.inherit':
@@ -162,6 +170,7 @@ export function deriveWarReportAndResources(
   let charm: DerivedResources['charm'];
   let dream: DerivedResources['dream'];
   let fear: DerivedResources['fear'];
+  let hunt: DerivedResources['hunt'];
   let duel: DerivedResources['duel'];
   const firstRoleTriggers = new Map<string, number>();
   const warReport: WarReportItem[] = [];
@@ -200,6 +209,8 @@ export function deriveWarReportAndResources(
     if ((e.type === 'dream_catcher.dream' || e.type === 'awakened.dream') && typeof p.target === 'number') dream = { day: e.day, target: p.target };
     if (e.type === 'nightmare.fear' && typeof p.target === 'number') fear = { day: e.day, target: p.target };
     if (e.type === 'nightmare.skip') fear = undefined;
+    if (e.type === 'demon_hunter.hunt' && typeof p.target === 'number') hunt = { day: e.day, target: p.target };
+    if (e.type === 'demon_hunter.skip') hunt = undefined;
     if (e.type === 'knight.duel' && typeof p.target === 'number') duel = { target: p.target };
     if ((e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.target === 'number') {
       duel = { target: p.target, outcome: e.type === 'knight.duel.wolf' ? 'wolf' : 'good' };
@@ -223,7 +234,7 @@ export function deriveWarReportAndResources(
     }
 
     // Skip non-fact or merged-announcement duplicates so each outcome is recorded once.
-    if (e.spoken === false && ['exile', 'idiot.flip', 'badge.lost'].includes(e.type)) continue;
+    if (e.spoken === false && ['exile', 'idiot.flip', 'badge.lost', 'blood_moon.defer'].includes(e.type)) continue;
     if (['game.start', 'phase', 'sheriff.start', 'sheriff.order', 'sheriff.withdraw.window', 'speech.order', 'wolf.chat', 'night.resolution', 'review', 'game.decided', 'witch.knife', 'witch.targets', 'witch.no_save', 'witch.no_poison', 'witch.idle', 'guard.skip', 'seer.skip', 'mirror.skip', 'lucky.skip', 'awakened.skip', 'awakened.wait'].includes(e.type)) {
       continue;
     }
@@ -259,6 +270,7 @@ export function deriveWarReportAndResources(
       ...(charm ? { charm } : {}),
       ...(dream ? { dream } : {}),
       ...(fear ? { fear } : {}),
+      ...(hunt ? { hunt } : {}),
       ...(duel ? { duel } : {}),
       firstRoleTriggers,
     },

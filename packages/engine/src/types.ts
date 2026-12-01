@@ -71,6 +71,7 @@ export interface NightState {
   dreamLinks?: { actor: Seat; target: Seat }[];
   feared?: Seat | null;
   fearNotified?: boolean;
+  sealedNotified?: Seat[];
 }
 
 export interface PendingDeaths {
@@ -155,6 +156,8 @@ export interface GameState {
   dayState: DayState;
   night: NightState | null;
   pendingDeaths: PendingDeaths | null;
+  sealedGodsNight?: number | null;
+  deferredExile?: { seat: Seat; resolveOnDay: number } | null;
   deaths: DeathRecord[];
   agenda: Step[];
   pending: Decision | null;

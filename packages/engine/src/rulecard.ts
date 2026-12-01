@@ -51,7 +51,7 @@ export function buildRuleCard(rules: RuleSet): string {
     v['sheriff.timing'] === 'before_announcement';
   const has = (id: string) => rules.roles.includes(id);
   const hasWhiteWolfKing = has('white_wolf_king');
-  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare');
+  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare') || has('blood_moon_apostle');
   const nightOrderNames = rules.nightOrder.map((id) => {
     if (unifiedAwakenedNight && (id === 'awakened_mimic' || id === 'awakened')) return gameText(rules.locale, "觉醒隐狼模仿或发动已学技能");
     if (id === 'werewolf' && hasSharedWolfTeam) return gameText(rules.locale, '狼队');
@@ -102,6 +102,7 @@ export function buildRuleCard(rules: RuleSet): string {
   if (has('dream_catcher')) causes.push(gameText(rules.locale, '摄梦人连续两夜选择同一梦游者，或摄梦人夜间出局时，其当夜梦游者出局。'));
   if (has('dream_catcher') && has('witch')) causes.push(gameText(rules.locale, '梦游保护与女巫解药同时作用于刀口时，解药照常消耗，梦游保护本身不触发同守同救。'));
   if (has('dream_catcher') && hasGuardAndSaveOut) causes.push(gameText(rules.locale, '若同一刀口另有守卫或本局适用的守护与解药同时作用，仍按同守同救规则出局；连梦不提供梦游保护。'));
+  if (has('demon_hunter')) causes.push(gameText(rules.locale, '猎魔人狩猎狼人阵营时目标出局，狩猎好人阵营时猎魔人反噬出局。'));
   if (has('knight')) causes.push(gameText(rules.locale, '骑士发起决斗时，狼人目标或决斗失败的骑士出局。'));
   if (canHunterCauseShot) causes.push(gameText(rules.locale, "猎人获准并实际开枪后，被击中的玩家出局。"));
   const sentenceSeparator = isEnglishGameLocale(rules.locale) ? ' ' : '';
@@ -190,6 +191,7 @@ export function buildRuleCard(rules: RuleSet): string {
     if (v['guard.noConsecutive']) L.push(gameText(rules.locale, '· 守卫获赐守护时，两次守护都不能选择本人前一夜实际守过的目标；前一夜空守或跳过不产生禁守目标。'));
   }
   if (has('gargoyle')) L.push(gameText(rules.locale, '· 普通狼队与石像鬼互不知晓身份；石像鬼接刀前不参与普通狼队行动。'));
+  if (has('blood_moon_apostle')) for (const line of getRole('blood_moon_apostle').ruleCard?.(rules) ?? []) L.push(`· ${line}`);
   if (has('wolf_beauty')) L.push(gameText(rules.locale, '· 狼美人参与狼队行动，但不能自爆。'));
   if (has('wolf_beauty')) {
     L.push(gameText(rules.locale, '· 狼美人仅在被放逐且胜负未分时触发殉情；死于狼刀、毒药、同守同救或决斗时不触发。'));

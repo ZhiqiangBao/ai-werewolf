@@ -124,11 +124,12 @@ export function applyExplosion(ctx: Ctx, seat: Seat, takeTarget?: Seat): void {
   const batch = ctx.newBatch();
   const p = ctx.player(seat);
   p.revealed = true;
-  if (p.role === 'white_wolf_king') p.revealedAs = p.role;
+  if (p.role === 'white_wolf_king' || p.role === 'blood_moon_apostle') p.revealedAs = p.role;
+  if (p.role === 'blood_moon_apostle') s.sealedGodsNight = s.day + 1;
   ctx.kill(seat, { via: 'explode', causes: ['explode'], batch });
   const roleName = ctx.roleOf(seat).name;
-  ctx.pub('explode', gameText(ctx.rules.locale, "{0}自爆出局。", seatLabel(seat, ctx.rules.locale)),
-    { seat, role: p.role, roleName: p.role === 'white_wolf_king' ? gameText(ctx.rules.locale, roleName) : roleName });
+  ctx.pub('explode', gameText(ctx.rules.locale, p.role === 'blood_moon_apostle' ? '赤月使徒（{0}）自爆，封印下一夜神职主动技能。' : '{0}自爆出局。', seatLabel(seat, ctx.rules.locale)),
+    { seat, role: p.role, roleName: p.role === 'white_wolf_king' || p.role === 'blood_moon_apostle' ? gameText(ctx.rules.locale, roleName) : roleName });
   if (takeTarget !== undefined && ctx.isAlive(takeTarget)) takeWithWhiteWolf(ctx, seat, takeTarget, batch);
 
   const el = s.election;
