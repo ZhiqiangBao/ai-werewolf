@@ -1,11 +1,11 @@
 import { gameText } from '@werewolf/protocol';
 import type { Seat } from '@werewolf/protocol';
 import type { Ctx } from '../context';
-import { seatLabel, seatList } from '../text';
+import { factionName, seatLabel, seatList } from '../text';
 import { seatParam } from '../tools';
 import type { Step, StepHandler } from '../types';
 import { speechSteps } from './day';
-import { evaluateWin } from './win';
+import { effectiveFaction, evaluateWin } from './win';
 import { abilityDeathSteps } from '../abilities';
 import { roleData } from '../role-data';
 
@@ -19,6 +19,17 @@ export const deathSteps: Record<string, StepHandler> = {
   'deaths.batch': {
     run(ctx, step) {
       const batch = step.batch as number;
+      const lovers = ctx.state.lovers;
+      if (lovers) {
+        const [a, b] = lovers.seats;
+        const lost = ctx.state.deaths.find(d => d.batch === batch && (d.seat === a || d.seat === b));
+        const partner = lost?.seat === a ? b : a;
+        if (lost && ctx.isAlive(partner) && !evaluateWin(ctx)) {
+          ctx.kill(partner, { via: 'lover', causes: ['lover'], by: lost.seat, batch });
+          ctx.pub('cupid.lover_death', gameText(ctx.rules.locale, '{0}出局，情侣{1}随之殉情。',
+            seatLabel(lost.seat, ctx.rules.locale), seatLabel(partner, ctx.rules.locale)), { actor: lost.seat, target: partner, seat: partner });
+        }
+      }
       const fresh = ctx.state.deaths.filter((d) => d.batch === batch && !d.hooked).sort((a, b) => a.seat - b.seat);
       if (fresh.length) {
         const duties: Step[] = [];
@@ -122,7 +133,8 @@ export const deathSteps: Record<string, StepHandler> = {
     run(ctx, step) {
       const s = ctx.state;
       const winner = step.winner as string;
-      const winnerName = winner === 'good' ? gameText(ctx.rules.locale, "好人阵营") : winner === 'wolf' ? gameText(ctx.rules.locale, "狼人阵营") : gameText(ctx.rules.locale, "无人");
+      const winnerName = winner === 'good' || winner === 'wolf' || winner === 'third_party'
+        ? factionName(winner, ctx.rules.locale) : gameText(ctx.rules.locale, "无人");
       const reason = step.reason as string;
       s.phase = 'end';
       s.stage = gameText(ctx.rules.locale, "游戏结束");
@@ -149,9 +161,20 @@ export function tearBadge(ctx: Ctx, sheriff: Seat): void {
 
 function buildReview(ctx: Ctx) {
   const s = ctx.state;
-  const roles = s.players.map((p) => ({ seat: p.seat, role: p.role, roleName: gameText(ctx.rules.locale, ctx.roleOf(p.seat).name), alive: p.alive }));
+  const roles = s.players.map((p) => {
+    const base = { seat: p.seat, role: p.role, roleName: gameText(ctx.rules.locale, ctx.roleOf(p.seat).name), alive: p.alive };
+    if (!s.lovers && !s.admirer) return base;
+    const victoryFaction = effectiveFaction(ctx, p.seat);
+    return { ...base, victoryFaction, won: s.result?.winner === victoryFaction };
+  });
   const lines: string[] = [gameText(ctx.rules.locale, "【终局复盘】")];
   lines.push(gameText(ctx.rules.locale, "身份：{0}。", roles.map((r) => `${seatLabel(r.seat, ctx.rules.locale)}${r.roleName}`).join('，')));
+  if (s.lovers || s.admirer) {
+    for (const side of ['good', 'wolf', 'third_party'] as const) {
+      const members = s.players.filter(p => effectiveFaction(ctx, p.seat) === side).map(p => p.seat);
+      if (members.length) lines.push(gameText(ctx.rules.locale, '胜利归属 · {0}：{1}。', factionName(side, ctx.rules.locale), seatList(members, ctx.rules.locale)));
+    }
+  }
   for (const n of s.history.nights) lines.push(gameText(ctx.rules.locale, "第{0}夜：{1}。", n.n, n.lines.join('；')));
   if (s.history.badge.length) lines.push(gameText(ctx.rules.locale, "警徽：{0}。", s.history.badge.join('；')));
   if (s.history.shots.length) lines.push(gameText(ctx.rules.locale, "开枪：{0}。", s.history.shots.join('；')));

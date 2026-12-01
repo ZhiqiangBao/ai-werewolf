@@ -71,6 +71,8 @@ export interface NightState {
   dreamLinks?: { actor: Seat; target: Seat }[];
   feared?: Seat | null;
   fearNotified?: boolean;
+  sealedSeat?: Seat | null;
+  timeSealNotified?: boolean;
   sealedNotified?: Seat[];
 }
 
@@ -156,6 +158,9 @@ export interface GameState {
   dayState: DayState;
   night: NightState | null;
   pendingDeaths: PendingDeaths | null;
+  lovers?: { seats: [Seat, Seat]; isThirdParty: boolean; cupid: Seat } | null;
+  admirer?: { seat: Seat; target: Seat } | null;
+  crowCurse?: { day: number; target: Seat } | null;
   sealedGodsNight?: number | null;
   deferredExile?: { seat: Seat; resolveOnDay: number } | null;
   deaths: DeathRecord[];

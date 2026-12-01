@@ -33,7 +33,8 @@ export type Audience = 'public' | Seat[];
 
 export type NightRoundKind =
   | 'awakened' | 'wolf' | 'merchant' | 'lucky' | 'wolf_beauty' | 'dream_catcher'
-  | 'gargoyle' | 'nightmare' | 'demon_hunter' | 'wolf_witch' | 'pure_white';
+  | 'gargoyle' | 'nightmare' | 'demon_hunter' | 'wolf_witch' | 'pure_white'
+  | 'cupid' | 'admirer' | 'time_wolf' | 'crow';
 export type NightActionKind = 'mimic' | 'wait' | 'skill' | 'skip' | 'kill' | 'gift' | 'charm' | 'dream';
 
 /** 版本 3 写在新事件上。版本 1、2 不回填，展示时按事件类型推导。 */
@@ -269,6 +270,12 @@ export type IdentityKnowledge =
   | { seat: Seat; kind: 'alignment'; alignment: 'good' | 'wolf'; source: 'teammate' | 'inspection' | 'autopsy' | 'public' }
   | { seat: Seat; kind: 'role'; role: string; roleName: string; source: 'teammate' | 'inspection' };
 
+/** 仅记录本席获知的关系，不包含其他座位身份。 */
+export type RelationshipKnowledge =
+  | { kind: 'lover'; partner: Seat; isThirdParty: boolean }
+  | { kind: 'admirer'; target: Seat }
+  | { kind: 'cupid'; firstSeat: Seat; secondSeat: Seat; isThirdParty: boolean };
+
 export interface MeInfo {
   seat: Seat;
   name: string;
@@ -281,6 +288,9 @@ export interface MeInfo {
   canStop?: boolean;
   teammates?: Seat[];
   knownIdentities?: IdentityKnowledge[];
+  /** 本席在已公开结算的关系局中的最终归属。 */
+  personalResult?: { factionName: string; won: boolean };
+  knownRelationships?: RelationshipKnowledge[];
   appendix: string;
 }
 

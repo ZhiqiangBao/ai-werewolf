@@ -20,6 +20,8 @@ function derivedRound(day: number, roundKind: NightRoundKind, actionKind: NightA
 
 /** 版本 3 使用事件上的 round。更早的存档只在读取时推导，不回写。 */
 export function projectNightRound(event: GameEvent, actorRole?: string): NightActionRound | null {
+  // A single-target round cannot describe both endpoints of a Cupid link.
+  if (event.type === 'cupid.link') return null;
   if (event.round) return event.round;
   const actor = singleSeat(event);
   if (actor === undefined) return null;
@@ -38,6 +40,11 @@ export function projectNightRound(event: GameEvent, actorRole?: string): NightAc
     case 'wolf_witch.skip': return derivedRound(event.day, 'wolf_witch', 'skip', actor, null);
     case 'pure_white.result': return target === null ? null : derivedRound(event.day, 'pure_white', 'skill', actor, target);
     case 'pure_white.skip': return derivedRound(event.day, 'pure_white', 'skip', actor, null);
+    case 'admirer.target': return target === null ? null : derivedRound(event.day, 'admirer', 'skill', actor, target);
+    case 'time_wolf.seal': return target === null ? null : derivedRound(event.day, 'time_wolf', 'skill', actor, target);
+    case 'time_wolf.skip': return derivedRound(event.day, 'time_wolf', 'skip', actor, null);
+    case 'crow.mark': return target === null ? null : derivedRound(event.day, 'crow', 'skill', actor, target);
+    case 'crow.skip': return derivedRound(event.day, 'crow', 'skip', actor, null);
     case 'merchant.gift': return derivedRound(event.day, 'merchant', 'gift', actor, target);
     case 'merchant.wait': return derivedRound(event.day, 'merchant', 'wait', actor, null);
     case 'lucky.inspect': case 'lucky.poison': case 'lucky.guard': return derivedRound(event.day, 'lucky', 'skill', actor, target);
@@ -56,7 +63,7 @@ export function projectNightRound(event: GameEvent, actorRole?: string): NightAc
 export function nightRoundSummary(round: NightActionRound, locale?: string): string {
   const action: Record<NightActionKind, string> = { gift: '交易', mimic: '模仿', wait: '空过', skip: '空过', skill: '技能', kill: '刀人', charm: '魅惑', dream: '梦游' };
   const owner: Record<NightRoundKind, string> = {
-    awakened: '觉醒隐狼', wolf: '狼人', merchant: '奇迹商人', lucky: '幸运儿', wolf_beauty: '狼美人', dream_catcher: '摄梦人', gargoyle: '石像鬼', nightmare: '噩梦之影', demon_hunter: '猎魔人', wolf_witch: '狼巫', pure_white: '纯白之女',
+    awakened: '觉醒隐狼', wolf: '狼人', merchant: '奇迹商人', lucky: '幸运儿', wolf_beauty: '狼美人', dream_catcher: '摄梦人', gargoyle: '石像鬼', nightmare: '噩梦之影', demon_hunter: '猎魔人', wolf_witch: '狼巫', pure_white: '纯白之女', cupid: '丘比特', admirer: '暗恋者', time_wolf: '蚀时狼妃', crow: '乌鸦',
   };
   const target = round.targetSeatId === null ? gameText(locale, '无') : gameText(locale, '{0}号', round.targetSeatId);
   return gameText(locale, '轮次：{0} · 行动：{1} · 目标：{2} · 座位：{3}',
@@ -154,6 +161,13 @@ export function gameRecordEvents(events: GameEvent[], locale: string | undefined
       if (e.type === 'demon_hunter.hunt' && targetLabel) text = gameText(locale, '猎魔人（{0}）狩猎{1}。', actorLabel, targetLabel);
       if (e.type === 'demon_hunter.skip') text = gameText(locale, '猎魔人（{0}）本夜不狩猎。', actorLabel);
       if (e.type === 'blood_moon.sealed') text = gameText(locale, '{0}受到赤月封印，本夜无法使用技能。', actorLabel);
+      if (e.type === 'cupid.link' && isSeat(p.firstSeat) && isSeat(p.secondSeat)) text = gameText(locale, '丘比特（{0}）连接{1}和{2}。', actorLabel, gameText(locale, '{0}号', p.firstSeat), gameText(locale, '{0}号', p.secondSeat));
+      if (e.type === 'admirer.target' && targetLabel) text = gameText(locale, '暗恋者（{0}）暗恋{1}。', actorLabel, targetLabel);
+      if (e.type === 'time_wolf.seal' && targetLabel) text = gameText(locale, '蚀时狼妃（{0}）封锁{1}。', actorLabel, targetLabel);
+      if (e.type === 'time_wolf.skip') text = gameText(locale, '蚀时狼妃（{0}）本夜不封锁。', actorLabel);
+      if (e.type === 'time_wolf.sealed') text = gameText(locale, '{0}受到时间封锁，本夜无法使用技能。', actorLabel);
+      if (e.type === 'crow.mark' && targetLabel) text = gameText(locale, '乌鸦（{0}）标记{1}。', actorLabel, targetLabel);
+      if (e.type === 'crow.skip') text = gameText(locale, '乌鸦（{0}）本夜不标记。', actorLabel);
       if (e.type === 'gargoyle.knife') text = p.target === null ? gameText(locale, '石像鬼（{0}）今晚空刀。', actorLabel) : targetLabel ? gameText(locale, '石像鬼（{0}）选择刀{1}。', actorLabel, targetLabel) : text;
       if (e.type === 'gravekeeper.result' && targetLabel && typeof p.day === 'number' && (p.alignment === 'wolf' || p.alignment === 'good')) text = gameText(locale, '守墓人（{0}）得知第{1}天放逐的{2}属于{3}阵营。', actorLabel, p.day, targetLabel, gameText(locale, p.alignment === 'wolf' ? '狼人' : '好人'));
       if (e.type === 'gravekeeper.none' && typeof p.day === 'number') text = gameText(locale, '守墓人（{0}）得知第{1}天无人被放逐。', actorLabel, p.day);

@@ -19,7 +19,8 @@ export const weightLabel = (w: number): string => {
 };
 
 export const factionName = (f: string, locale: string | undefined = 'zh-CN'): string =>
-  f === 'wolf' ? gameText(locale, "狼人阵营") : f === 'good' ? gameText(locale, "好人阵营") : f;
+  f === 'wolf' ? gameText(locale, "狼人阵营") : f === 'good' ? gameText(locale, "好人阵营")
+    : f === 'third_party' ? gameText(locale, '第三方阵营') : f;
 
 export const categoryName = (c: string, locale: string | undefined = 'zh-CN'): string =>
   c === 'god' ? gameText(locale, "神职") : c === 'villager' ? gameText(locale, "平民") : c === 'wolf' ? gameText(locale, "狼人") : c;

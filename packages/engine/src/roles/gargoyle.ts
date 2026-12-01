@@ -1,4 +1,5 @@
 import { gameText } from '@werewolf/protocol';
+import { notifyNightBlocked } from '../night-block';
 import type { NightActionRound, Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
 import { roleData } from '../role-data';
@@ -65,8 +66,10 @@ export const gargoyle: RoleModule = {
   steps: {
     'night:gargoyle': {
       run(ctx, step) {
-        const actors = ctx.seatsOf('gargoyle').filter((seat) =>
-          roleData(ctx.player(seat), 'gargoyle').knifeFromNight === null && inspectionTargets(ctx, seat).length > 0);
+        const actors = ctx.seatsOf('gargoyle').filter((seat) => {
+          if (ctx.state.night?.sealedSeat === seat) { notifyNightBlocked(ctx, seat); return false; }
+          return roleData(ctx.player(seat), 'gargoyle').knifeFromNight === null && inspectionTargets(ctx, seat).length > 0;
+        });
         if (!actors.length) return;
         ctx.ask({ step, actors, tools: (seat) => [inspectTool(inspectionTargets(ctx, seat), ctx.rules.locale)],
           prompt: () => gameText(ctx.rules.locale, '请选择一名未查验的其他存活玩家，或本夜不查验。'),
@@ -100,6 +103,7 @@ export const gargoyle: RoleModule = {
       run(ctx, step) {
         const seat = step.seat as Seat;
         if (!ctx.isAlive(seat) || ctx.wolfTeam().length) return;
+        if (ctx.state.night?.sealedSeat === seat) { notifyNightBlocked(ctx, seat); return; }
         const targets = wolfKillTargets(ctx, seat);
         const allowEmpty = ctx.opt<boolean>('wolf.allowEmpty');
         if (!targets.length && !allowEmpty) return;

@@ -233,6 +233,23 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
 
   const spec = tools[0];
   switch (spec.name) {
+    case 'cupid_link': {
+      const firstOptions = optionsOf(spec, 'firstSeat');
+      const secondOptions = optionsOf(spec, 'secondSeat');
+      const eligible = firstOptions.filter((seat) => secondOptions.some((second) => second !== seat));
+      const firstSeat = pick(r, eligible);
+      return { tool: spec.name, args: { firstSeat, secondSeat: pick(r, secondOptions.filter((seat) => seat !== firstSeat)) } };
+    }
+    case 'admirer_choose': {
+      const options = optionsOf(spec, 'targetSeat');
+      return { tool: spec.name, args: { targetSeat: pick(r, options) } };
+    }
+    case 'time_wolf_seal':
+    case 'crow_curse': {
+      const options = optionsOf(spec, 'targetSeat');
+      const targets = spec.name === 'time_wolf_seal' ? options.filter((seat) => !k.wolves.includes(seat)) : options;
+      return { tool: spec.name, args: { targetSeat: targets.length ? pick(r, targets) : null } };
+    }
     case 'merchant_gift': {
       const targets = optionsOf(spec, 'target');
       const skill = spec.params.find((param) => param.name === 'skill');

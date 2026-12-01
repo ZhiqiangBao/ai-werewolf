@@ -51,7 +51,7 @@ export function buildRuleCard(rules: RuleSet): string {
     v['sheriff.timing'] === 'before_announcement';
   const has = (id: string) => rules.roles.includes(id);
   const hasWhiteWolfKing = has('white_wolf_king');
-  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare') || has('blood_moon_apostle') || has('wolf_witch');
+  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare') || has('blood_moon_apostle') || has('wolf_witch') || has('time_wolf_queen');
   const nightOrderNames = rules.nightOrder.map((id) => {
     if (unifiedAwakenedNight && (id === 'awakened_mimic' || id === 'awakened')) return gameText(rules.locale, "觉醒隐狼模仿或发动已学技能");
     if (id === 'werewolf' && hasSharedWolfTeam) return gameText(rules.locale, '狼队');
@@ -104,6 +104,7 @@ export function buildRuleCard(rules: RuleSet): string {
   if (has('dream_catcher') && hasGuardAndSaveOut) causes.push(gameText(rules.locale, '若同一刀口另有守卫或本局适用的守护与解药同时作用，仍按同守同救规则出局；连梦不提供梦游保护。'));
   if (has('wolf_witch')) causes.push(gameText(rules.locale, '从第2夜起，狼巫查验纯白之女时令其出局；守护和解药不能阻止。'));
   if (has('pure_white_maiden')) causes.push(gameText(rules.locale, '从第2夜起，纯白之女查验狼人阵营时令目标出局；守护和解药不能阻止。'));
+  if (has('cupid')) causes.push(gameText(rules.locale, '胜负未分时，情侣一方出局会令存活的另一方殉情出局。'));
   if (has('demon_hunter')) causes.push(gameText(rules.locale, '猎魔人狩猎狼人阵营时目标出局，狩猎好人阵营时猎魔人反噬出局。'));
   if (has('knight')) causes.push(gameText(rules.locale, '骑士发起决斗时，狼人目标或决斗失败的骑士出局。'));
   if (canHunterCauseShot) causes.push(gameText(rules.locale, "猎人获准并实际开枪后，被击中的玩家出局。"));
@@ -139,10 +140,13 @@ export function buildRuleCard(rules: RuleSet): string {
 
   L.push(gameText(rules.locale, "## 胜负与结算"));
   L.push(
-    v.winCondition === 'side'
+    has('cupid') || has('admirer')
+      ? gameText(rules.locale, '· 同阵营情侣维持原阵营，暗恋者个人胜负随对象归属；没有第三方时按本局普通规则判定阵营胜负。')
+      : v.winCondition === 'side'
       ? gameText(rules.locale, "· 好人阵营：所有狼人阵营成员出局即获胜。狼人阵营：所有平民出局，或所有神职（{0}）出局即获胜（屠边）。", naturalList(gods, rules.locale, 'or'))
       : gameText(rules.locale, "· 好人阵营：所有狼人阵营成员出局即获胜。狼人阵营：所有好人出局即获胜（屠城）。"),
   );
+  if (has('cupid')) L.push(gameText(rules.locale, '· 人狼恋成立时，只要第三方仍有存活者，好人和狼人都不能获胜；仅剩第三方存活时第三方获胜。第三方全部出局后按好人、狼人存活情况判胜；同时满足时依次为好人、第三方、狼人优先。'));
    L.push(gameText(rules.locale, rules.deathResolutionVersion === 2
      ? sheriff
        ? "· 每次确认新的出局后，先判定胜负；同一时点确认多人出局时，先让这些出局一并生效，再统一判定胜负。胜负已分则立即结束，不再处理出局技能、警徽或遗言；胜负未分才处理符合条件的出局技能。若技能造成新的出局，先判定胜负，胜负未分再继续结算；仍未分才处理警徽，最后由有遗言资格者发表遗言。双方同时满足胜利条件时，好人优先。"
@@ -193,6 +197,7 @@ export function buildRuleCard(rules: RuleSet): string {
     L.push(gameText(rules.locale, '· 同一玩家同夜的本职和获赐查验不能选同一目标；两次毒药不能选同一目标；两次守护不能选同一目标。不同玩家的选择互不公开，也可以选择同一目标。'));
     if (v['guard.noConsecutive']) L.push(gameText(rules.locale, '· 守卫获赐守护时，两次守护都不能选择本人前一夜实际守过的目标；前一夜空守或跳过不产生禁守目标。'));
   }
+  if (has('time_wolf_queen')) L.push(gameText(rules.locale, '· 蚀时封锁狼队成员时，该成员当夜不能参与密谈或落刀；其他未被封锁的狼队成员仍可行动。'));
   if (has('gargoyle')) L.push(gameText(rules.locale, '· 普通狼队与石像鬼互不知晓身份；石像鬼接刀前不参与普通狼队行动。'));
   if (has('blood_moon_apostle')) for (const line of getRole('blood_moon_apostle').ruleCard?.(rules) ?? []) L.push(`· ${line}`);
   if (has('wolf_beauty')) L.push(gameText(rules.locale, '· 狼美人参与狼队行动，但不能自爆。'));

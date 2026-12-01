@@ -22,6 +22,13 @@ export function actionCardForClip(script: Script, clip: TimedClip) {
 }
 
 export function actionCardLabel(kind: SkillEffectKind, locale: string, eventType?: string): string {
+  const index = locale.startsWith('en') ? 1 : locale.startsWith('ja') ? 2 : 0;
+  const special: Record<string, [string, string, string]> = {
+    'cupid.lovers': ['情侣', 'Lover', '恋人'], 'cupid.lover_death': ['情侣殉情', 'Lovers', '恋人の道連れ'],
+    'admirer.target': ['暗恋', 'Admire', '片想い'], 'time_wolf.seal': ['封锁', 'Seal', '封鎖'],
+    'crow.mark': ['标记', 'Mark', '印'], 'crow.curse': ['标记', 'Mark', '印'],
+  };
+  if (eventType && special[eventType]) return special[eventType][index];
   if (eventType === 'demon_hunter.hunt') return locale.startsWith('en') ? 'Hunt' : locale.startsWith('ja') ? '狩猟' : '狩猎';
   if (eventType === 'blood_moon.defer' || eventType === 'vote.result') return locale.startsWith('en') ? 'Blood Moon' : locale.startsWith('ja') ? '赤月の加護' : '赤月庇佑';
   if (eventType === 'nightmare.fear') return locale.startsWith('en') ? 'Fear' : locale.startsWith('ja') ? '恐怖' : '恐惧';

@@ -59,7 +59,7 @@ export interface DerivedResources {
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|猎魔人|赤月使徒|狼巫|纯白之女|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|\bdemon hunter\b|\bblood moon apostle\b|\bpure white maiden\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア|悪魔狩人|赤月の使徒|純白の乙女/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|猎魔人|赤月使徒|狼巫|纯白之女|丘比特|暗恋者|蚀时狼妃|乌鸦|第三方|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|\bdemon hunter\b|\bblood moon apostle\b|\bpure white maiden\b|\bcupid\b|\badmirer\b|\btime wolf queen\b|\bcrow\b|\bthird party\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア|悪魔狩人|赤月の使徒|純白の乙女|キューピッド|片想いの人|時蝕の狼妃|カラス/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -115,6 +115,17 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
     case 'pure_white.result':
     case 'pure_white.skip':
       return 'pure_white_maiden';
+    case 'cupid.link':
+      return 'cupid';
+    case 'admirer.target':
+      return 'admirer';
+    case 'time_wolf.seal':
+    case 'time_wolf.skip':
+      return 'time_wolf_queen';
+    case 'crow.mark':
+    case 'crow.skip':
+    case 'crow.curse':
+      return 'crow';
     case 'gravekeeper.result':
     case 'gravekeeper.none':
       return 'gravekeeper';

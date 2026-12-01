@@ -150,7 +150,7 @@ export function hunterCanShootOnShot(rules: RuleSet): boolean {
 /** 迁移和实际死亡职责共用当局的死因规则，不能把所有已处理死亡都当作开过枪。 */
 export function canHunterShoot(rules: RuleSet, death: DeathRecord): boolean {
   const causes = death.causes;
-  if (death.via === 'night' && death.shotBlocked) return false;
+  if (death.causes.includes('lover') || (death.via === 'night' && death.shotBlocked)) return false;
   if (causes.includes('white_wolf_king') || causes.includes('dream_repeat') || causes.includes('dream_link')) return false;
   const allowed = (key: string) => rules.values[key] === true;
   if (causes.includes('poison') && !allowed('hunter.shootOnPoison')) return false;

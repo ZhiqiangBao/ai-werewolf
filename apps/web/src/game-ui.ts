@@ -7,6 +7,22 @@ export interface VisibleIdentity {
   source?: 'self' | 'god' | 'teammate' | 'inspection' | 'autopsy' | 'public';
 }
 
+/** Relationships come only from the selected player's authorized projection. */
+export function seatRelationships(p: Pick<Projection, 'viewer' | 'me'>, seat: number, locale?: string): string[] {
+  if (p.viewer.kind !== 'seat' || p.me?.seat !== p.viewer.seat) return [];
+  return (p.me.knownRelationships ?? []).flatMap((relationship) => {
+    if (relationship.kind === 'lover' && relationship.partner === seat) {
+      return [gameText(locale, relationship.isThirdParty ? '你的恋人（第三方阵营）' : '你的恋人（非第三方阵营）')];
+    }
+    if (relationship.kind === 'admirer' && relationship.target === seat) return [gameText(locale, '你的暗恋对象')];
+    if (relationship.kind === 'cupid' && (relationship.firstSeat === seat || relationship.secondSeat === seat)) {
+      const partner = relationship.firstSeat === seat ? relationship.secondSeat : relationship.firstSeat;
+      return [gameText(locale, relationship.isThirdParty ? '与{0}号是情侣（第三方阵营）' : '与{0}号是情侣（非第三方阵营）', partner)];
+    }
+    return [];
+  });
+}
+
 /** Alignment-only knowledge is not a revealed role and cannot create a role badge. */
 export function concreteIdentity(identity: VisibleIdentity | null | undefined): (VisibleIdentity & { role: string; name: string }) | null {
   if (!identity?.role || identity.role === 'unknown' || !identity.name?.trim()) return null;

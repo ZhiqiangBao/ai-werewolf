@@ -123,6 +123,7 @@ const deathShortLabels = [
   ['hunt', '猎魔', 'Hunt', '悪魔狩り'],
   ['wolf_witch', '狼巫', 'Wolf Witch', '狼の魔女'],
   ['pure_white', '纯白', 'Pure White', '純白'],
+  ['lover', '殉情', 'Lovers', '後追い'],
   ['merchant_backfire', '反噬', 'Backfire', '反動'],
   ['night', '夜晚', 'Night', '夜間'], ['other', '其他', 'Other', 'その他'],
 ] as const;

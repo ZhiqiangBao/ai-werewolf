@@ -1,4 +1,4 @@
-export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'dream' | 'hunt' | 'wolf_witch' | 'pure_white' | 'night' | 'other';
+export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'lover' | 'duel' | 'dream' | 'hunt' | 'wolf_witch' | 'pure_white' | 'night' | 'other';
 /** 只供页面展示，与模型使用的 Projection 分开传输。 */
 export interface SeatDeathView { seat: number; day: number; causes: DeathCause[] }
 
@@ -14,7 +14,7 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
     const known = causes.map(knownCause);
     return [...new Set([...known, 'white_wolf_king' as const])];
   }
-  if (via !== 'night') return [via === 'exile' || via === 'shot' || via === 'explode' || via === 'charm' || via === 'duel' ? via : 'other'];
+  if (via !== 'night') return [via === 'exile' || via === 'shot' || via === 'explode' || via === 'charm' || via === 'lover' || via === 'duel' ? via : 'other'];
   if (!god) return ['night'];
   const known = causes.map(knownCause);
   return [...new Set(known.length ? known : ['night' as const])];
@@ -23,6 +23,10 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
 export interface DeathGlyphLayer { path: string; fill?: string; stroke?: string; width?: number }
 /** 原创具象图标：人物出门、毒瓶、狼头、猎枪、炸弹和月亮。 */
 export const DEATH_GLYPHS: Record<DeathCause, { label: string; shortLabel: string; layers: readonly DeathGlyphLayer[] }> = {
+  lover: { label: '情侣殉情出局', shortLabel: '情侣殉情', layers: [
+    { path: 'M12 21 3 12C-1 7 5 2 9 5l3 3 3-3c4-3 10 2 6 7Z', fill: '#9b4267', stroke: '#ffd4e1', width: 1.3 },
+    { path: 'm12 7-2 4 3 2-2 4', stroke: '#fff1db', width: 1.6 },
+  ] },
   wolf_witch: { label: '狼巫查杀出局', shortLabel: '狼巫', layers: [
     { path: 'M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7Z', stroke: '#e6c7ef', width: 1.5 },
     { path: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z', fill: '#ab638e', stroke: '#f9d4eb', width: 1 },

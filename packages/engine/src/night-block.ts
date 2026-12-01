@@ -11,7 +11,7 @@ export function isNightSealed(ctx: Ctx, seat: Seat): boolean {
   return !!ctx.state.night && ctx.state.sealedGodsNight === ctx.state.day && role.faction === 'good' && role.category === 'god';
 }
 export function isNightBlocked(ctx: Ctx, seat: Seat): boolean {
-  return isNightFeared(ctx, seat) || isNightSealed(ctx, seat);
+  return isNightFeared(ctx, seat) || isNightSealed(ctx, seat) || ctx.state.night?.sealedSeat === seat;
 }
 
 /** 只向对应席位通知，每种封锁每晚最多通知一次。 */
@@ -22,6 +22,11 @@ export function notifyNightBlocked(ctx: Ctx, seat: Seat, includeSeal = true): vo
     night.fearNotified = true;
     ctx.priv([seat], 'nightmare.feared', gameText(ctx.rules.locale, '你今晚被噩梦之影恐惧，无法使用技能。'), {});
     night.lines.push(gameText(ctx.rules.locale, '{0}受到恐惧，无法使用夜间技能', seatLabel(seat, ctx.rules.locale)));
+  }
+  if (night.sealedSeat === seat && !night.timeSealNotified) {
+    night.timeSealNotified = true;
+    ctx.priv([seat], 'time_wolf.sealed', gameText(ctx.rules.locale, '你今晚受到蚀时封锁，无法使用主动夜间技能。'), {});
+    night.lines.push(gameText(ctx.rules.locale, '{0}受到蚀时封锁，无法使用夜间技能', seatLabel(seat, ctx.rules.locale)));
   }
   if (includeSeal && isNightSealed(ctx, seat) && !night.sealedNotified?.includes(seat)) {
     (night.sealedNotified ??= []).push(seat);

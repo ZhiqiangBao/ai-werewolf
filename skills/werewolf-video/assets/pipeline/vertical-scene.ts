@@ -37,14 +37,17 @@ export function verticalVoteRows(vote: Record<string, any>, locale: string): str
   const rows = Array.isArray(vote.rows) ? vote.rows : [];
   const weights = new Map<number, number>();
   for (const ballot of Array.isArray(vote.ballots) ? vote.ballots : [])
-    if (Number.isInteger(ballot?.voter) && typeof ballot.weight === 'number' && Number.isFinite(ballot.weight) && ballot.weight >= 0) weights.set(ballot.voter, ballot.weight);
-  return rows.filter((row: any) => Number.isInteger(row?.target)).map((row: any) => {
+    if (Number.isInteger(ballot?.voter) && ballot.voter > 0 && typeof ballot.weight === 'number' && Number.isFinite(ballot.weight) && ballot.weight >= 0) weights.set(ballot.voter, ballot.weight);
+  return rows.filter((row: any) => Number.isInteger(row?.target) && row.target > 0).map((row: any) => {
     const total = typeof row.weight === 'number' && Number.isFinite(row.weight) && row.weight >= 0 ? row.weight : '—';
-    const voters = (Array.isArray(row.voters) ? row.voters : []).filter((n: unknown) => Number.isInteger(n)).map((seat: number) => {
+    const voters = (Array.isArray(row.voters) ? row.voters : []).filter((n: unknown) => Number.isInteger(n) && (n as number) > 0).map((seat: number) => {
       const weight = weights.get(seat), suffix = weight !== undefined && weight !== 1 ? `(${weight})` : '';
       return `${seat}${seat === vote.sheriff ? '★' : ''}${suffix}`;
-    }).join(', ') || '—';
-    return `${row.target} · ${videoText(locale, '{0} 票', total)}   ${videoText(locale, '投票者')}：${voters}`;
+    });
+    for (const bonus of Array.isArray(vote.bonusVotes) ? vote.bonusVotes : []) {
+      if (bonus?.source === 'crow' && bonus.target === row.target && typeof bonus.weight === 'number' && Number.isFinite(bonus.weight) && bonus.weight > 0) voters.push(videoText(locale, '乌鸦额外票 {0}', bonus.weight));
+    }
+    return `${row.target} · ${videoText(locale, '{0} 票', total)}   ${videoText(locale, '投票者')}：${voters.join(', ') || '—'}`;
   });
 }
 
@@ -235,7 +238,9 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       rows.forEach((row: any, i: number) => {
         const player = script.cast.find(c => c.seat === row.target), y = 765 + i * spacing;
         at(`${row.target}${player?.name ? ` · ${player.name}` : ''}   ${t('{0} 票', row.weight)}`, 540, y, Math.min(31, spacing * .55), 460);
-        at(`${t('投票者')}：${(row.voters ?? []).join(', ') || '—'}`, 540, y + spacing * .38, Math.min(22, spacing * .36), 450);
+        const voters = (row.voters ?? []).filter((seat: unknown) => Number.isInteger(seat) && (seat as number) > 0).map(String);
+        for (const bonus of recordedVote?.bonusVotes ?? []) if (bonus?.source === 'crow' && bonus.target === row.target && typeof bonus.weight === 'number' && Number.isFinite(bonus.weight) && bonus.weight > 0) voters.push(t('乌鸦额外票 {0}', bonus.weight));
+        at(`${t('投票者')}：${voters.join(', ') || '—'}`, 540, y + spacing * .38, Math.min(22, spacing * .36), 450);
       });
     } else {
       // Compact center emblem identifies the host while leaving the table visible.

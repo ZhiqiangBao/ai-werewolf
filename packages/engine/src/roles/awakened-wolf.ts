@@ -1,3 +1,4 @@
+import { notifyNightBlocked } from '../night-block';
 import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
@@ -19,6 +20,10 @@ const learnedAbility = (ctx: Ctx, seat: Seat) => {
   return learned ? findAbility(ctx, seat, learned.abilityId) : undefined;
 };
 const holders = (ctx: Ctx) => ctx.seatsOf('awakened_wolf');
+const canMimicTonight = (ctx: Ctx, seat: Seat) => {
+  if (ctx.state.night?.sealedSeat === seat) { notifyNightBlocked(ctx, seat); return false; }
+  return !data(ctx, seat).learned && ctx.alive().some((target) => target !== seat);
+};
 const action = (name: string, title: string, description: string, seats?: Seat[], locale: string | undefined = 'zh-CN'): ToolSpec => ({
   name, title, description, params: seats ? [seatParam('targetSeat', gameText(locale, "目标玩家"), seats, undefined)] : [],
 });
@@ -142,7 +147,7 @@ export const awakenedWolf: RoleModule = {
     'night:awakened_mimic': {
       run(ctx, step) {
         if (ctx.rules.awakenedNightVersion === 2) ctx.pushFront({ type: 'night:awakened_skill' });
-        const actors = holders(ctx).filter((s) => !data(ctx, s).learned && ctx.alive().some((x) => x !== s));
+        const actors = holders(ctx).filter((seat) => canMimicTonight(ctx, seat));
         if (!actors.length) return;
         ctx.ask({ step, actors, tools: (seat) => [mimicTool(ctx.alive().filter((s) => s !== seat), ctx.rules.locale), waitTool(ctx.rules.locale)],
           prompt: () => gameText(ctx.rules.locale, "选择一名其他存活玩家模仿，或本夜暂不模仿。模仿身份立即生效，技能在当夜结束后获得。"),
@@ -177,7 +182,7 @@ export const awakenedWolf: RoleModule = {
     },
     'night:awakened': {
       run(ctx, step) {
-        const actors = holders(ctx).filter((seat) => !data(ctx, seat).learned && ctx.alive().some((other) => other !== seat));
+        const actors = holders(ctx).filter((seat) => canMimicTonight(ctx, seat));
         if (actors.length) {
           ctx.ask({ step, actors, tools: (seat) => [mimicTool(ctx.alive().filter((other) => other !== seat), ctx.rules.locale), waitTool(ctx.rules.locale)],
             prompt: () => gameText(ctx.rules.locale, "选择一名其他存活玩家模仿，或本夜暂不模仿。模仿身份立即生效，技能在当夜结束后获得。"),

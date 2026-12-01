@@ -327,6 +327,9 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
   // These are receipts for the submitted action, not claims about its outcome.
   // Keep tool names and arguments unchanged in the assistant's native call.
   const seat = (target: number) => gameText(locale, '{0}号', target);
+  if (tool === 'cupid_link' && typeof args.firstSeat === 'number' && typeof args.secondSeat === 'number') {
+    return gameText(locale, '已提交将{0}与{1}连为情侣。', seat(args.firstSeat), seat(args.secondSeat));
+  }
   const gifts: Record<string, string> = {
     merchant_gift_inspect: '已提交向 {0} 赠予查验。',
     merchant_gift_poison: '已提交向 {0} 赠予毒药。',
@@ -355,6 +358,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     nightmare_skip: '已提交本夜不恐惧。',
     demon_hunter_skip: '已提交本夜不狩猎。',
     wolf_witch_skip: '已提交本夜不查验。', pure_white_skip: '已提交本夜不查验。',
+    time_wolf_skip: '已提交本夜不封锁。', crow_skip: '已提交本夜不标记。',
   };
   if (Object.hasOwn(noTarget, tool)) return gameText(locale, noTarget[tool]);
   if (tool === 'witch_act') {
@@ -375,6 +379,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
       nightmare_fear: '已提交本夜不恐惧。',
       demon_hunter_hunt: '已提交本夜不狩猎。',
       wolf_witch_inspect: '已提交本夜不查验。', pure_white_inspect: '已提交本夜不查验。',
+      time_wolf_seal: '已提交本夜不封锁。', crow_curse: '已提交本夜不标记。',
     };
     if (Object.hasOwn(legacySkip, tool)) return gameText(locale, legacySkip[tool]);
   }
@@ -394,6 +399,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     nightmare_fear: '已提交恐惧 {0}。',
     demon_hunter_hunt: '已提交狩猎 {0}。',
     wolf_witch_inspect: '已提交查验 {0}。', pure_white_inspect: '已提交查验 {0}。',
+    admirer_choose: '已提交暗恋 {0}。', time_wolf_seal: '已提交封锁 {0}。', crow_curse: '已提交标记 {0}。',
     knight_duel: '已提交向 {0} 发起决斗。',
   };
   const target = args.targetSeat ?? args.candidateSeat ?? args.recipientSeat ?? args.target;

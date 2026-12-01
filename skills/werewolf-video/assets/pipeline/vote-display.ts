@@ -9,6 +9,7 @@ export interface NormalizedVoteRow {
   target: number;
   weight: number;
   voters: NormalizedVoter[];
+  bonusVotes?: { source: 'crow'; weight: number }[];
   isTop: boolean;
 }
 
@@ -46,6 +47,12 @@ export function normalizeVoteResult(payload: Record<string, unknown> | undefined
   const rawRows = Array.isArray(p.rows) ? p.rows : null;
   const rawBallots = Array.isArray(p.ballots) ? p.ballots : null;
   const rawAbstain = Array.isArray(p.abstain) ? p.abstain : null;
+  const bonusVotes = (Array.isArray(p.bonusVotes) ? p.bonusVotes : []).flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const bonus = item as Record<string, unknown>;
+    return bonus.source === 'crow' && isPositiveInt(bonus.target) && isFiniteNonNeg(bonus.weight) && bonus.weight > 0
+      ? [{ source: 'crow' as const, target: bonus.target, weight: bonus.weight }] : [];
+  });
   const hasDetails = rawRows !== null;
 
   const ballotWeightByVoter = new Map<number, number>();
@@ -60,7 +67,7 @@ export function normalizeVoteResult(payload: Record<string, unknown> | undefined
     }
   }
 
-  const parsedRows: { target: number; weight: number; voters: NormalizedVoter[] }[] = [];
+  const parsedRows: { target: number; weight: number; voters: NormalizedVoter[]; bonusVotes?: { source: 'crow'; weight: number }[] }[] = [];
   if (rawRows) {
     for (const r of rawRows) {
       if (!r || typeof r !== 'object') continue;
@@ -70,8 +77,9 @@ export function normalizeVoteResult(payload: Record<string, unknown> | undefined
         ? [...new Set(rec.voters.filter(isPositiveInt))].sort((a, b) => a - b)
         : [];
       const rowWeight = isFiniteNonNeg(rec.weight) ? rec.weight : voterNums.length;
+      const rowBonuses = bonusVotes.filter((bonus) => bonus.target === rec.target).map(({ source, weight }) => ({ source, weight }));
       const voters: NormalizedVoter[] = voterNums.map((seat) => {
-        const w = ballotWeightByVoter.get(seat) ?? (voterNums.length === 1 && isFiniteNonNeg(rec.weight) ? rec.weight : null);
+        const w = ballotWeightByVoter.get(seat) ?? (!rowBonuses.length && voterNums.length === 1 && isFiniteNonNeg(rec.weight) ? rec.weight : null);
         const isSheriff = sheriff !== null && sheriff === seat;
         return {
           seat,
@@ -80,7 +88,7 @@ export function normalizeVoteResult(payload: Record<string, unknown> | undefined
           nonDefaultWeight: w !== null && Math.abs(w - 1) > 1e-6,
         };
       });
-      parsedRows.push({ target: rec.target, weight: rowWeight, voters });
+      parsedRows.push({ target: rec.target, weight: rowWeight, voters, ...(rowBonuses.length ? { bonusVotes: rowBonuses } : {}) });
     }
   }
 

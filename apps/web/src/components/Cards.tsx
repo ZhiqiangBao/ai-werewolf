@@ -44,10 +44,17 @@ export function RuleCard({ text, open = false, locale }: { text: string; open?: 
   );
 }
 
-export function ResultBanner({ result, locale }: { result: GameResult; locale?: string }) {
+export function ResultBanner({ result, personalResult, locale }: {
+  result: GameResult;
+  personalResult?: MeInfo['personalResult'];
+  locale?: string;
+}) {
   return (
     <div className="result-banner">
       <h2>{result.winner === 'draw' ? gameText(locale, '流局') : gameText(locale, '{0}获胜', result.winnerName)}</h2>
+      {personalResult && <p>{personalResult.won
+        ? gameText(locale, '你随{0}获胜。', personalResult.factionName)
+        : gameText(locale, '你归属的{0}落败。', personalResult.factionName)}</p>}
       <div className="muted" style={{ marginTop: 6 }}>
         {result.reason}
       </div>

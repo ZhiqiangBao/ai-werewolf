@@ -65,13 +65,19 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       return [operation(tool, 'mirror_inspect', tool.title, tool.description, {}, { targetSeat: 'targetSeat' }, rules.locale),
         operation(tool, 'mirror_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '本夜不查验。无参数，填写 {}。'), { targetSeat: null }, undefined, rules.locale)];
     }
-    if (tool.name === 'wolf_witch_inspect' || tool.name === 'pure_white_inspect') {
+    if (tool.name === 'wolf_witch_inspect' || tool.name === 'pure_white_inspect' || tool.name === 'time_wolf_seal' || tool.name === 'crow_curse') {
       const target = tool.params.find((p) => p.name === 'targetSeat');
       if (!target || target.kind !== 'seat') throw new Error(gameText(rules.locale, '{0} 缺少座位参数', tool.name));
-      const skip = tool.name === 'wolf_witch_inspect' ? 'wolf_witch_skip' : 'pure_white_skip';
+      const skip: Record<string, [string, string, string]> = {
+        wolf_witch_inspect: ['wolf_witch_skip', '本夜不查验', '本夜不查验。无参数，填写 {}。'],
+        pure_white_inspect: ['pure_white_skip', '本夜不查验', '本夜不查验。无参数，填写 {}。'],
+        time_wolf_seal: ['time_wolf_skip', '本夜不封锁', '本夜不封锁。无参数，填写 {}。'],
+        crow_curse: ['crow_skip', '本夜不标记', '本夜不标记。无参数，填写 {}。'],
+      };
+      const [skipName, skipTitle, skipDescription] = skip[tool.name];
       return [
         ...(target.options.length ? [operation(tool, tool.name, tool.title, tool.description, {}, { targetSeat: 'targetSeat' }, rules.locale)] : []),
-        ...(target.nullable ? [operation(tool, skip, gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '本夜不查验。无参数，填写 {}。'), { targetSeat: null }, undefined, rules.locale)] : []),
+        ...(target.nullable ? [operation(tool, skipName, gameText(rules.locale, skipTitle), gameText(rules.locale, skipDescription), { targetSeat: null }, undefined, rules.locale)] : []),
       ];
     }
     if (tool.name === 'wolf_beauty_charm' || tool.name === 'knight_duel' || tool.name === 'dream_catch') {

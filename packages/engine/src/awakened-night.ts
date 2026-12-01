@@ -1,3 +1,4 @@
+import { notifyNightBlocked } from './night-block';
 import { gameText } from '@werewolf/protocol';
 import type { NightActionKind, NightActionRound, Seat, ToolCall, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from './context';
@@ -39,7 +40,10 @@ export function askAwakenedKnife(ctx: Ctx, step: Step): void {
   if (feared !== null && feared !== undefined && ctx.roleOf(feared).faction === 'wolf') return;
   const version = ctx.rules.awakenedNightVersion;
   const actors = (version === 3 ? awakenedKnifeSeats(ctx) : ctx.seatsOf('awakened_wolf'))
-    .filter((seat) => roleData(ctx.player(seat), 'awakened_wolf').awakened.knifeFromNight !== null);
+    .filter((seat) => {
+      if (ctx.state.night?.sealedSeat === seat) { notifyNightBlocked(ctx, seat); return false; }
+      return roleData(ctx.player(seat), 'awakened_wolf').awakened.knifeFromNight !== null;
+    });
   if (!actors.length) return;
   ctx.ask({
     step, actors, tools: (seat) => {

@@ -20,6 +20,10 @@ const roleRelicFallback: Record<string, string> = {
   demon_hunter: 'hunter',
   wolf_witch: 'witch',
   pure_white_maiden: 'mirror_maiden',
+  cupid: 'miracle_merchant',
+  admirer: 'villager',
+  time_wolf_queen: 'wolf_king',
+  crow: 'seer',
 };
 export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(roleRelicFallback[visibleRole] ?? visibleRole));
 export const skillRelicCell = (kind: SkillEffectKind) => skillCells[kind];
@@ -106,13 +110,15 @@ export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq
   switch (event.type) {
     case 'witch.save': kind = 'heal'; break;
     case 'merchant.gift': kind = 'gift'; break;
+    case 'cupid.lovers': kind = 'gift'; target = p.partner; break;
+    case 'admirer.target': kind = 'gift'; break;
     case 'badge.transfer': kind = 'badge'; target = p.to; break;
     case 'lucky.poison': case 'witch.poison': kind = 'poison'; break;
     case 'wolf_king.shot': case 'hunter.shot': case 'knight.duel': case 'demon_hunter.hunt': kind = 'shot'; break;
-    case 'lucky.inspect': case 'seer.result': case 'mirror.result': case 'gargoyle.result': case 'wolf_witch.result': case 'pure_white.result': kind = 'inspect'; break;
-    case 'lucky.guard': case 'guard.protect': case 'dream_catcher.dream': case 'awakened.dream': kind = 'guard'; break;
+    case 'lucky.inspect': case 'seer.result': case 'mirror.result': case 'gargoyle.result': case 'wolf_witch.result': case 'pure_white.result': case 'crow.mark': case 'crow.curse': kind = 'inspect'; break;
+    case 'lucky.guard': case 'guard.protect': case 'dream_catcher.dream': case 'awakened.dream': case 'time_wolf.seal': kind = 'guard'; break;
     case 'wolf.kill.result': kind = 'wolf'; target = p.knife; break;
-    case 'white_wolf_king.take': case 'wolf_beauty.charm': case 'nightmare.fear': kind = 'wolf'; break;
+    case 'white_wolf_king.take': case 'wolf_beauty.charm': case 'nightmare.fear': case 'cupid.lover_death': kind = 'wolf'; break;
     case 'blood_moon.defer': if (p.announced === true) return null; kind = 'wolf'; target = p.seat; break;
     case 'vote.result':
       if (p.kind === 'exile' && p.outcome === 'deferred' && p.role === 'blood_moon_apostle') { kind = 'wolf'; target = p.seat; }

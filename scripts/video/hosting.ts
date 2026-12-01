@@ -2,10 +2,10 @@ import type { Entry, Script } from './project';
 import { replay } from './replay';
 import { videoText } from './video-locale';
 
-export const hostingRevision = 'recorded-seat-choices-v8-pure-white';
+export const hostingRevision = 'recorded-seat-choices-v9-cupid';
 const witchFirst = new Set(['witch.save', 'witch.no_save']);
 const witchLast = new Set(['witch.poison', 'witch.no_poison']);
-const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel', 'dream_catcher.dream', 'gargoyle.result', 'gargoyle.skip', 'gargoyle.knife', 'gravekeeper.result', 'gravekeeper.none', 'nightmare.fear', 'nightmare.skip', 'nightmare.feared', 'nightmare.wolf_feared', 'demon_hunter.hunt', 'demon_hunter.skip', 'blood_moon.sealed', 'blood_moon.defer', 'wolf_witch.result', 'wolf_witch.skip', 'pure_white.result', 'pure_white.skip']);
+const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel', 'dream_catcher.dream', 'gargoyle.result', 'gargoyle.skip', 'gargoyle.knife', 'gravekeeper.result', 'gravekeeper.none', 'nightmare.fear', 'nightmare.skip', 'nightmare.feared', 'nightmare.wolf_feared', 'demon_hunter.hunt', 'demon_hunter.skip', 'blood_moon.sealed', 'blood_moon.defer', 'wolf_witch.result', 'wolf_witch.skip', 'pure_white.result', 'pure_white.skip', 'cupid.link', 'cupid.lovers', 'cupid.lover_death', 'admirer.target', 'time_wolf.seal', 'time_wolf.skip', 'time_wolf.sealed', 'crow.mark', 'crow.skip', 'crow.curse']);
 const merchantActions = new Set(['merchant.gift', 'merchant.wait']);
 const luckyActions = new Set(['lucky.inspect', 'lucky.poison', 'lucky.guard', 'lucky.skip']);
 const giftSkillName: Record<string, string> = { seer: '查验', poison: '毒药', guard: '守护' };
@@ -50,6 +50,12 @@ export function hostingChoice(locale: string, type: string, data: Record<string,
     case 'nightmare.skip': return t('今晚不恐惧。');
     case 'demon_hunter.hunt': return typeof data.target === 'number' ? t('我狩猎{0}号。', data.target) : undefined;
     case 'demon_hunter.skip': return t('今晚不狩猎。');
+    case 'cupid.link': return typeof data.firstSeat === 'number' && typeof data.secondSeat === 'number' ? t('我将{0}号和{1}号连成情侣。', data.firstSeat, data.secondSeat) : undefined;
+    case 'admirer.target': return typeof data.target === 'number' ? t('我暗恋{0}号。', data.target) : undefined;
+    case 'time_wolf.seal': return typeof data.target === 'number' ? t('我封锁{0}号。', data.target) : undefined;
+    case 'time_wolf.skip': return t('今晚不封锁。');
+    case 'crow.mark': return typeof data.target === 'number' ? t('我标记{0}号。', data.target) : undefined;
+    case 'crow.skip': return t('今晚不标记。');
     case 'knight.duel': return typeof data.target === 'number' ? t('我向{0}号发起决斗。', data.target) : undefined;
     case 'speech.order': return t('我选{0}，从{1}号开始。', t(data.direction === 'counterclockwise' ? '逆时针' : '顺时针'), data.order?.[0]);
     case 'awakened.mimic': return typeof data.target === 'number' ? t('我模仿{0}号。', data.target) : undefined;
@@ -274,6 +280,26 @@ export function completeHosting(source: Script, edited: Script): Script {
         cue(original, 'demon-hunter-open', t('猎魔人请睁眼，请选择狩猎目标或跳过。'));
         choice('demon-hunter-choice', roleSeat);
         judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('猎魔人请闭眼。'));
+      }
+      if (e.type === 'cupid.link' && roleSeat !== undefined) {
+        cue(original, 'cupid-open', t('丘比特请睁眼，请选择两名情侣。'));
+        choice('cupid-choice', roleSeat, hostingChoice(locale, e.type, d), { firstSeat: d.firstSeat, secondSeat: d.secondSeat });
+        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('丘比特请闭眼。'));
+      }
+      if (e.type === 'admirer.target' && roleSeat !== undefined) {
+        cue(original, 'admirer-open', t('暗恋者请睁眼，请选择暗恋对象。'));
+        choice('admirer-choice', roleSeat);
+        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('暗恋者请闭眼。'));
+      }
+      if ((e.type === 'time_wolf.seal' || e.type === 'time_wolf.skip') && roleSeat !== undefined) {
+        cue(original, 'time-wolf-open', t('蚀时狼妃请睁眼，请选择封锁目标或跳过。'));
+        choice('time-wolf-choice', roleSeat);
+        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('蚀时狼妃请闭眼。'));
+      }
+      if ((e.type === 'crow.mark' || e.type === 'crow.skip') && roleSeat !== undefined) {
+        cue(original, 'crow-open', t('乌鸦请睁眼，请选择标记目标或跳过。'));
+        choice('crow-choice', roleSeat);
+        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('乌鸦请闭眼。'));
       }
       let skipOrderRepeat = false;
       if (e.type === 'speech.order') {

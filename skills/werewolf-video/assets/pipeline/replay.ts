@@ -110,6 +110,10 @@ export function replay(script: Script, seq: number): ReplayState {
       if (typeof p.target === 'number') { state.alive.delete(p.target); state.deaths.set(p.target, ['charm']); }
       if (typeof p.actor === 'number') state.revealed.set(p.actor, 'wolf_beauty');
     }
+    if (e.audience === 'public' && e.type === 'cupid.lover_death' && typeof p.target === 'number') {
+      state.alive.delete(p.target);
+      state.deaths.set(p.target, ['lover']);
+    }
     if (e.audience === 'public' && e.type === 'knight.duel' && typeof p.actor === 'number') state.revealed.set(p.actor, 'knight');
     if (e.audience === 'public' && e.type === 'blood_moon.defer' && typeof p.seat === 'number') state.revealed.set(p.seat, 'blood_moon_apostle');
     if (e.audience === 'public' && (e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.seat === 'number') {

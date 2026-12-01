@@ -247,6 +247,7 @@ export function lastWordsFor(ctx: Ctx, d: DeathRecord): boolean {
     case 'explode':
       return ctx.opt<boolean>('lastWords.explode');
     case 'charm':
+    case 'lover':
     case 'duel':
       return false;
     case 'shot':

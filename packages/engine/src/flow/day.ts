@@ -242,6 +242,9 @@ export const daySteps: Record<string, StepHandler> = {
       const round = step.round as number;
       const candidates = (step.candidates as Seat[] | undefined) ?? null;
       s.stage = gameText(ctx.rules.locale, "第{0}天 · {1}", s.day, round === 1 ? gameText(ctx.rules.locale, "放逐投票") : gameText(ctx.rules.locale, "PK 投票"));
+      const curse = round === 1 && s.crowCurse?.day === s.day && ctx.isAlive(s.crowCurse.target) ? s.crowCurse : null;
+      if (curse) ctx.pub('crow.curse', gameText(ctx.rules.locale, '乌鸦标记了{0}，本轮放逐投票额外计入一张普通票。', seatLabel(curse.target, ctx.rules.locale)),
+        { target: curse.target, weight: ctx.opt<number>('vote.normalWeight') / 2 });
       const voters = ctx.alive().filter((x) => ctx.canVote(x) && !(candidates ?? []).includes(x));
       if (!voters.length) {
         ctx.pub('vote.none', gameText(ctx.rules.locale, "没有可以投票的玩家，今天无人出局。"), {});
@@ -286,7 +289,8 @@ export const daySteps: Record<string, StepHandler> = {
           return { voter: v, target, weight: target === null ? 0 : v === s.sheriff ? sheriffW : normal };
         })
         .sort((a, b) => a.voter - b.voter);
-      const t = tally(ballots);
+      const curse = round === 1 && s.crowCurse?.day === s.day && ctx.isAlive(s.crowCurse.target) ? s.crowCurse : null;
+      const t = tally(ballots, curse ? [{ source: 'crow', target: curse.target, weight: normal }] : []);
       const result = ctx.pub(
         'vote.result',
         gameText(ctx.rules.locale, "{0}结果：{1}。", round === 1 ? gameText(ctx.rules.locale, "放逐投票") : gameText(ctx.rules.locale, "PK 投票"), describeTally(t, s.sheriff, ctx.rules.locale)),

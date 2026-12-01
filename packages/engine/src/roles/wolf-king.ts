@@ -40,7 +40,7 @@ export const wolfKing: RoleModule = {
   },
   onDeath(ctx, death) {
     const causes = death.causes;
-    if (death.via === 'night' && death.shotBlocked) return [];
+    if (causes.includes('lover') || (death.via === 'night' && death.shotBlocked)) return [];
     if (causes.includes('poison') || causes.includes('explode') || causes.includes('dream_repeat') || causes.includes('dream_link')) return [];
     const canShoot = causes.includes('wolf') || causes.includes('guard_and_save') || causes.includes('exile') ||
       (causes.includes('shot') && hunterCanShootOnShot(ctx.rules));

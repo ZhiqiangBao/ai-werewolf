@@ -5,6 +5,18 @@ const times = (role: string, n: number) => Array.from({ length: n }, () => role)
 /** 版型只是数据：人数由身份列表长度决定，流程差异只来自身份列表和规则开关。 */
 export const BUILTIN_PRESETS: PresetDef[] = [
   {
+    id: 'cupid12', version: 1, name: '十二人丘比特奇缘',
+    description: '狼王、噩梦之影、蚀时狼妃、狼巫，预言家、女巫、猎人、白痴、摄梦人、乌鸦、丘比特、暗恋者。屠城，有警长。',
+    roles: ['wolf_king', 'nightmare', 'time_wolf_queen', 'wolf_witch', 'seer', 'witch', 'hunter', 'idiot', 'dream_catcher', 'crow', 'cupid', 'admirer'],
+    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+  },
+  {
+    id: 'cupid10', version: 1, name: '十人丘比特奇缘',
+    description: '狼王、噩梦之影、蚀时狼妃，预言家、女巫、猎人、摄梦人、乌鸦、丘比特、暗恋者。屠城，有警长。',
+    roles: ['wolf_king', 'nightmare', 'time_wolf_queen', 'seer', 'witch', 'hunter', 'dream_catcher', 'crow', 'cupid', 'admirer'],
+    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+  },
+  {
     id: 'pure_white_shadow12', version: 1, name: '十二人纯白夜影',
     description: '狼人 ×3、狼巫、平民 ×4，纯白之女、女巫、猎人、守卫。精准查验与互相查杀，屠边，有警长。',
     roles: [...times('werewolf', 3), 'wolf_witch', 'pure_white_maiden', 'witch', 'hunter', 'guard', ...times('villager', 4)],

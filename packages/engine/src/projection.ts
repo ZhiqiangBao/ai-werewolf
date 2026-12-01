@@ -1,9 +1,10 @@
 import { gameText, localizeTool } from '@werewolf/protocol';
-import type { GameEvent, GodProjection, Projection, Seat, SeatInfo, Viewer } from '@werewolf/protocol';
+import type { GameEvent, GodProjection, MeInfo, Projection, Seat, SeatInfo, Viewer } from '@werewolf/protocol';
 import { Ctx } from './context';
+import { effectiveFaction } from './flow/win';
 import { getRole, interruptsIn } from './registry';
 import { buildRuleCard } from './rulecard';
-import { categoryName, factionName } from './text';
+import { categoryName, factionName, seatLabel } from './text';
 import type { GameState } from './types';
 import { migrateGameState, UnsupportedRoleDataVersion } from './role-data';
 import { getAbility } from './abilities';
@@ -79,12 +80,36 @@ export function buildAppendix(state: GameState, seat: Seat): string {
     gameText(state.rules.locale, "技能：{0}", gameText(state.rules.locale, mod.summary)),
     ...(mod.appendix?.(ctx, seat) ?? []),
   ];
+  const lovers = state.lovers;
+  if (lovers?.seats.includes(seat)) {
+    const [first, second] = lovers.seats;
+    lines.push(gameText(state.rules.locale, '你的情侣是{0}；{1}。', seatLabel(seat === first ? second : first, state.rules.locale),
+      lovers.isThirdParty ? gameText(state.rules.locale, '你们组成第三方阵营') : gameText(state.rules.locale, '你们不组成第三方阵营')));
+  }
   for (const instance of p.abilities ?? []) {
     for (const line of getAbility(instance.definition).appendix?.(ctx, seat, instance) ?? []) if (!lines.includes(line)) lines.push(line);
   }
   if (state.sheriff === seat) lines.push(gameText(state.rules.locale, "你是警长：放逐投票记 1.5 票，白天由你选择发言方向并最后发言。"));
   if (!p.alive) lines.push(gameText(state.rules.locale, "你已出局。除了法官单独询问的出局职责（遗言、开枪、警徽），你只接收公开信息。"));
   return lines.join('\n');
+}
+
+function knownRelationships(state: GameState, seat: Seat): NonNullable<MeInfo['knownRelationships']> {
+  const facts: NonNullable<MeInfo['knownRelationships']> = [];
+  const lovers = state.lovers;
+  if (lovers) {
+    const [firstSeat, secondSeat] = lovers.seats;
+    if (seat === lovers.cupid) {
+      facts.push({ kind: 'cupid', firstSeat, secondSeat, isThirdParty: lovers.isThirdParty });
+    }
+    if (seat === firstSeat || seat === secondSeat) {
+      facts.push({ kind: 'lover', partner: seat === firstSeat ? secondSeat : firstSeat, isThirdParty: lovers.isThirdParty });
+    }
+  }
+  if (state.admirer?.seat === seat) {
+    facts.push({ kind: 'admirer', target: state.admirer.target });
+  }
+  return facts;
 }
 
 export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): Projection {
@@ -101,6 +126,7 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
   const teammates =
     mod.wolfTeam && ctx.opt<boolean>('wolf.knowTeammates') ? ctx.wolfTeam(false).filter((x) => x !== seat) : undefined;
   const knowledge = dataReadable ? mod.knowledge?.(ctx, seat) ?? [] : [];
+  const relationships = dataReadable ? knownRelationships(state, seat) : [];
   const abilityKnowledge = dataReadable ? (p.abilities ?? []).flatMap((a) => getAbility(a.definition).knowledge?.(ctx, seat, a) ?? []) : [];
   // 仅消费公开决斗结果，不从终局复盘推导其他身份。
   const publicAlignments = events.flatMap((event) => {
@@ -120,6 +146,7 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
     alive: p.alive,
     ...(dataReadable ? { canStop: seatTasksComplete(state, seat) } : {}),
     ...(teammates ? { teammates } : {}),
+    ...(relationships.length ? { knownRelationships: relationships } : {}),
     knownIdentities: [
       ...(teammates ?? []).map((teammate) => ({ seat: teammate, kind: 'alignment' as const, alignment: 'wolf' as const, source: 'teammate' as const })),
       ...knowledge,
@@ -128,6 +155,14 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
     ],
     appendix: buildAppendix(state, seat),
   };
+  if (dataReadable && state.result && state.result.reveal !== false && state.result.winner !== 'draw'
+      && (state.lovers || state.admirer)) {
+    const faction = effectiveFaction(ctx, seat);
+    proj.me.personalResult = {
+      factionName: factionName(faction, state.rules.locale),
+      won: faction === state.result.winner,
+    };
+  }
   const d = state.pending;
   if (dataReadable && d && d.actors.includes(seat)) {
     proj.task = {

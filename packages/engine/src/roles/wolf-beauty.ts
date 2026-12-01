@@ -1,3 +1,4 @@
+import { notifyNightBlocked } from '../night-block';
 import { gameText } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import { roleData } from '../role-data';
@@ -65,7 +66,10 @@ export const wolfBeauty: RoleModule = {
     'night:wolf_beauty': {
       run(ctx, step) {
         const alive = ctx.alive();
-        const actors = ctx.seatsOf('wolf_beauty').filter((seat) => alive.some((target) => target !== seat));
+        const actors = ctx.seatsOf('wolf_beauty').filter((seat) => {
+          if (ctx.state.night?.sealedSeat === seat) { notifyNightBlocked(ctx, seat); return false; }
+          return alive.some((target) => target !== seat);
+        });
         if (!actors.length) return;
         ctx.ask({
           step,

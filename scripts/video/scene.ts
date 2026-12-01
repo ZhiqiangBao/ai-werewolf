@@ -29,6 +29,7 @@ const H = 1080;
 const wolfRoles = new Set(allRoles().filter((role) => role.faction === 'wolf').map((role) => role.id));
 const powerRoles = new Set(allRoles().filter((role) => role.faction === 'good' && role.id !== 'villager').map((role) => role.id));
 const colors: Record<string, string> = {
+  cupid: '#f0aabb', admirer: '#cba4cd', time_wolf_queen: '#d89baf', crow: '#a6c0c7',
   wolf_witch: '#c793bd',
   pure_white_maiden: '#c8e4ef',
   blood_moon_apostle: '#ed8996',
@@ -49,6 +50,7 @@ const colors: Record<string, string> = {
   villager: '#b1d4bd',
 };
 const roleIcons: Record<string, string> = {
+  cupid: 'cupid', admirer: 'admirer', time_wolf_queen: 'timeWolfQueen', crow: 'crow',
   wolf_witch: 'wolfWitch',
   pure_white_maiden: 'pureWhiteMaiden',
   blood_moon_apostle: 'bloodMoonApostle',
@@ -69,6 +71,10 @@ const roleIcons: Record<string, string> = {
   mirror_maiden: 'eye',
 };
 const paths: Record<string, string> = {
+  cupid: 'M12 21 4 13C0 9 5 4 9 7l3 3 3-3c4-3 9 2 5 6Z M3 4l18 15 M18 18l3 1-1-3',
+  admirer: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M4 21v-2a8 8 0 0 1 16 0v2 M17 4l2 2 2-2 M19 6v4',
+  timeWolfQueen: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M8 3l4 2 4-2 M9 12l3 2 3-2 M12 8v3l2 2',
+  crow: 'M3 15c2-6 6-9 11-8l5-3-1 5 4 2-4 1c-1 4-5 7-10 6Z M8 18l-1 3 M13 18v3 M15 10h.1',
   wolfWitch: 'M4 8 8 4l4 3 4-3 4 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M9 17l3-2 3 2 M12 1v4',
   pureWhiteMaiden: 'M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7Z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 1v3 M10.5 2.5h3',
   bloodMoonApostle: 'M19 5a8 8 0 1 0 1 12 7 7 0 1 1-1-12Z M6 8l3 3 M18 8l-3 3 M9 16l3-2 3 2',
@@ -96,7 +102,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v22-pure-white';
+export const sceneVersion = 'moon-village-video-v23-cupid';
 
 export interface SceneStoryCard {
   headline: string;
@@ -357,7 +363,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
         const y = top + 67 + idx * 52;
         text(t('{0}号', r.target), left + 20, y, 24, legacyUi.text, true);
         text(t('{0} 票', r.weight), left + width - 20, y, 24, legacyUi.accent, true, 'right');
-        text((r.voters ?? []).map((n: number) => `${n}`).join(' · '), left + 20, y + 27, 23, legacyUi.text, true, 'left', width - 40);
+        const voters = (r.voters ?? []).filter((n: unknown) => Number.isInteger(n) && (n as number) > 0).map((n: number) => `${n}`);
+        for (const bonus of event.data.bonusVotes ?? []) if (bonus?.source === 'crow' && bonus.target === r.target && typeof bonus.weight === 'number' && Number.isFinite(bonus.weight) && bonus.weight > 0) voters.push(t('乌鸦额外票 {0}', bonus.weight));
+        text(voters.join(' · '), left + 20, y + 27, 23, legacyUi.text, true, 'left', width - 40);
       });
       text(event.data.conclusion ?? '', cx, top + h - 20, 20, legacyUi.text, false, 'center', width - 36);
     } else {
@@ -414,7 +422,8 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     text(locale === (script.locale ?? 'zh-CN') ? t('来自本局规则 · 连续滚动不随发言重置') : t('规则正文原语言：{0}', script.locale ?? 'zh-CN'), 1458, 842, 15, legacyUi.muted, false, 'left', 405);
     const aliveWolves = script.cast.filter((c) => wolfRoles.has(c.role) && state.alive.has(c.seat)).length;
     round(1456, 866, 408, 35, 12, legacyUi.chip);
-    text(script.perspective === 'player' ? t('存活 {0} 人', state.alive.size) : t('存活 {0} 人     狼人 {1}     好人 {2}', state.alive.size, aliveWolves, state.alive.size - aliveWolves), 1660, 883, 17, legacyUi.muted, false, 'center', 396);
+    const dynamicFactions = (script.publicRoles ?? script.cast.map((c) => c.role)).some((role) => role === 'cupid' || role === 'admirer');
+    text(script.perspective === 'player' || dynamicFactions ? t('存活 {0} 人', state.alive.size) : t('存活 {0} 人     狼人 {1}     好人 {2}', state.alive.size, aliveWolves, state.alive.size - aliveWolves), 1660, 883, 17, legacyUi.muted, false, 'center', 396);
     drawLegacySpeakerPanel(clip, state);
     text(t(script.sample ? 'AI 配音 · 画面修改样品' : 'AI 配音 · 对局实录'), 1888, 1071, 12, '#c7d7d6', false, 'right');
   }
@@ -552,6 +561,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
           round(rx, ry + 21, fillW, 5, 4, row.isTop ? warUi.accent : '#6ea895');
           const voterStr = row.voters
             .map(v => `${v.isSheriff ? '★' : ''}${v.seat}${v.nonDefaultWeight && v.weight !== null ? `(×${v.weight})` : ''}`)
+            .concat((row.bonusVotes ?? []).map((bonus) => t('乌鸦额外票 {0}', bonus.weight)))
             .join(' · ');
           text(voterStr, rx, ry + 33, vl.compact ? 15 : 18, warUi.muted, 'mono', 'left', barW);
         });
@@ -602,7 +612,8 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
 
     text(t('存活 {0} 人', state.alive.size), innerX, cursorY + 17, 29, warUi.text, true, 'left', innerW);
     cursorY += 42;
-    if (script.perspective === 'god') {
+    const dynamicFactions = (script.publicRoles ?? script.cast.map((c) => c.role)).some((role) => role === 'cupid' || role === 'admirer');
+    if (script.perspective === 'god' && !dynamicFactions) {
       const total = Math.max(state.alive.size, 1);
       let x = innerX;
       for (const [count, color] of [[wolves, '#df8997'], [power, '#95b8df'], [villagers, '#8dd0af']] as const) {

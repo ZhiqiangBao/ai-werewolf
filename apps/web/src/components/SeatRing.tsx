@@ -3,7 +3,7 @@ import { useI18n } from '../i18n';
 import { DeathMark } from './DeathMark';
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Catalog, GodSeatInfo, Projection, RoomBrief, SeatInfo } from '@werewolf/protocol';
-import { concreteIdentity, publicActivity, publicElection, seatIdentity, seatPosition, type VisibleIdentity } from '../game-ui';
+import { concreteIdentity, publicActivity, publicElection, seatIdentity, seatPosition, seatRelationships, type VisibleIdentity } from '../game-ui';
 import { phaseLabel, roleTone, seatStyle } from '../util';
 import { Icon, PhaseIcon, RoleIcon } from './Icons';
 import { Avatar } from './Avatar';
@@ -52,6 +52,11 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
       : effectType === 'nightmare.fear' ? ['恐惧', 'Fear', '恐怖']
       : effectType === 'demon_hunter.hunt' ? ['狩猎', 'Hunt', '狩猟']
       : effectType === 'blood_moon.defer' || effectType === 'vote.result' ? ['赤月庇佑', 'Blood Moon', '赤月の加護']
+      : effectType === 'cupid.lovers' ? ['情侣', 'Lover', '恋人']
+      : effectType === 'cupid.lover_death' ? ['情侣殉情', 'Lovers', '恋人の道連れ']
+      : effectType === 'admirer.target' ? ['暗恋', 'Admire', '片想い']
+      : effectType === 'time_wolf.seal' ? ['封锁', 'Seal', '封鎖']
+      : effectType === 'crow.mark' || effectType === 'crow.curse' ? ['标记', 'Mark', '印']
       : effect ? actionLabels[effect.kind] : null;
   const actionLabel = labels?.[uiLocale === 'en' ? 1 : uiLocale === 'ja' ? 2 : 0] ?? '';
   const deathFor = (seat: number) => deaths.find((d) => d.seat === seat)?.causes ?? ['other' as const];
@@ -105,15 +110,15 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
           );
         })}
       </div>
-      {selected && <SeatInspector selected={selected} identity={selectedRole} room={room} locale={locale} deathCauses={deathFor(selected.seat)} onClose={() => setPicked(null)} />}
+      {selected && <SeatInspector selected={selected} identity={selectedRole} relationships={seatRelationships(p, selected.seat, locale)} room={room} locale={locale} deathCauses={deathFor(selected.seat)} onClose={() => setPicked(null)} />}
       <footer className="scene-footer"><span><i className="live-dot" />{gt('存活')} <b>{alive}</b><span className="dim"> / {n}</span></span><span className="scene-legend"><Icon name="mic" size={12} />{gt('普通发言')}<Icon name="flag" size={12} />{gt('上警')}<Icon name="sheriff" size={14} />{gt('警长')}</span><span className="scene-hint">{t('点按座位查看详情')}</span></footer>
     </section>
   );
 }
 
 /** The same permission-scoped identity is used for the selected-seat details. */
-export function SeatInspector({ selected, identity, room, locale, deathCauses = ['other'], onClose }: {
-  selected: SeatInfo; identity?: VisibleIdentity | null; room: RoomBrief; locale?: string; deathCauses?: SeatDeathView['causes']; onClose: () => void;
+export function SeatInspector({ selected, identity, relationships = [], room, locale, deathCauses = ['other'], onClose }: {
+  selected: SeatInfo; identity?: VisibleIdentity | null; relationships?: string[]; room: RoomBrief; locale?: string; deathCauses?: SeatDeathView['causes']; onClose: () => void;
 }) {
   const { t } = useI18n();
   const gt = (source: string, ...args: unknown[]) => gameText(locale, source, ...args);
@@ -121,7 +126,7 @@ export function SeatInspector({ selected, identity, room, locale, deathCauses = 
   const brief = room.seats.find((seat) => seat.seat === selected.seat);
   return <div className="seat-inspector" aria-label={t('{0}座位详情', gt('{0}号', selected.seat))}>
     {visible && <RoleIcon role={visible.role} size={24} />}
-    <div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathCauses, locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''}{visible ? ` · ${visible.name}` : (identity?.source === 'public' || identity?.source === 'autopsy') && identity.name ? ` · ${identity.name}` : ''} · {brief?.modelLabel || (brief?.controller === 'human' ? t('真人操作') : t('AI 控制'))}</span></div>
+    <div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathCauses, locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''}{visible ? ` · ${visible.name}` : (identity?.source === 'public' || identity?.source === 'autopsy') && identity.name ? ` · ${identity.name}` : ''} · {brief?.modelLabel || (brief?.controller === 'human' ? t('真人操作') : t('AI 控制'))}</span>{relationships.map((relationship) => <span key={relationship}>{relationship}</span>)}</div>
     <button className="icon-button" aria-label={t('关闭座位详情')} onClick={onClose}><Icon name="close" size={17} /></button>
   </div>;
 }

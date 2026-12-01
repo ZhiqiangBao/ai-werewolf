@@ -296,7 +296,7 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
         <StaleView error={error} disconnected={disconnected} />
         <div className="game">
           <div className="game-left">
-            {p.result && <ResultBanner result={p.result} locale={p.locale ?? room.locale} />}
+            {p.result && <ResultBanner result={p.result} personalResult={p.me?.personalResult} locale={p.locale ?? room.locale} />}
             <div className="panel">
               <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>

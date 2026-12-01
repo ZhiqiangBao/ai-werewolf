@@ -26,6 +26,7 @@ export function VoteChart({ event, locale }: { event: GameEvent; locale?: string
                 </span>
               );
             })}
+            {r.bonusVotes?.map((bonus, index) => <span key={`crow-${index}`} className="voter">{gameText(locale, '乌鸦额外票 {0}', bonus.weight)}</span>)}
             <span className="weight">{r.weight === 1 ? gameText(locale, '1 票') : gameText(locale, '{0} 票', r.weight)}</span>
           </div>
         </div>

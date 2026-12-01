@@ -88,7 +88,7 @@ export const nightSteps: Record<string, StepHandler> = {
       }
       const deaths = [...byTarget.entries()]
         .filter(([seat]) => ctx.isAlive(seat))
-        .map(([seat, causes]) => ({ seat, causes: [...causes], ...(night.feared === seat ? { shotBlocked: true } : {}) }))
+        .map(([seat, causes]) => ({ seat, causes: [...causes], ...(night.feared === seat || night.sealedSeat === seat ? { shotBlocked: true } : {}) }))
         .sort((a, b) => a.seat - b.seat);
 
       s.pendingDeaths = { night: night.n, deaths, knife: night.knife ?? null };

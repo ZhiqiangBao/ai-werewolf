@@ -10,6 +10,9 @@ import { askAwakenedKnife, decideAwakenedKnife, fallbackAwakenedKnife } from '..
 
 type Pick = [Seat, Seat | null];
 
+/** 蚀时只移除被封锁的当夜参与者，不改变队伍成员或触发接刀。 */
+const activeWolfTeam = (ctx: Ctx): Seat[] => ctx.wolfTeam().filter((seat) => ctx.state.night?.sealedSeat !== seat);
+
 const pickText = (picks: Pick[], locale: string | undefined = 'zh-CN') =>
   picks.map(([w, t]) => `${seatLabel(w, locale)}→${t === null ? gameText(locale, "空刀") : seatLabel(t, locale)}`).join(gameText(locale, '，'));
 
@@ -94,7 +97,7 @@ export const werewolf: RoleModule = {
   steps: {
     'night:werewolf': {
       run(ctx, step) {
-        const wolves = ctx.wolfTeam();
+        const wolves = activeWolfTeam(ctx);
         const feared = ctx.state.night?.feared;
         if (feared !== null && feared !== undefined && ctx.roleOf(feared).faction === 'wolf') {
           ctx.state.night!.knife = null;
@@ -104,6 +107,7 @@ export const werewolf: RoleModule = {
         }
         if (step.awakenedKnife) { askAwakenedKnife(ctx, step); return; }
         if (!wolves.length) {
+          if (ctx.wolfTeam().length) return;
           ctx.pushFront(...ctx.modulesInGame().flatMap((role) => role.soloWolfKnife?.(ctx) ?? []));
           return;
         }
@@ -127,7 +131,7 @@ export const werewolf: RoleModule = {
     'wolf.discuss': {
       run(ctx, step) {
         const seat = step.seat as Seat;
-        if (!ctx.isAlive(seat)) return;
+        if (!ctx.isAlive(seat) || !activeWolfTeam(ctx).includes(seat)) return;
         ctx.ask({
           step,
           actors: [seat],
@@ -147,14 +151,14 @@ export const werewolf: RoleModule = {
       decide(ctx, step, subs) {
         const seat = step.seat as Seat;
         const content = String(subs[seat].args.content);
-        ctx.priv(ctx.wolfTeam(), 'wolf.chat', gameText(ctx.rules.locale, "{0}（狼队密谈）：{1}", seatLabel(seat, ctx.rules.locale), content), { seat, content });
+        ctx.priv(activeWolfTeam(ctx), 'wolf.chat', gameText(ctx.rules.locale, "{0}（狼队密谈）：{1}", seatLabel(seat, ctx.rules.locale), content), { seat, content });
       },
       fallback: (ctx) => ({ tool: 'wolf_discuss', args: { content: gameText(ctx.rules.locale, "过。") } }),
     },
 
     'wolf.kill': {
       run(ctx, step) {
-        const wolves = ctx.wolfTeam();
+        const wolves = activeWolfTeam(ctx);
         if (!wolves.length) return;
         const targets = wolfKillTargets(ctx);
         const allowEmpty = ctx.opt<boolean>('wolf.allowEmpty');

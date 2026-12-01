@@ -3,7 +3,7 @@ import type { GameState, PlayerState } from './types';
 import type { AbilityInstance, GiftSkill } from './abilities';
 import { getAbility } from './abilities';
 import { canHunterShoot } from './roles/hunter';
-import { hasRole } from './registry';
+import { getRole, hasRole } from './registry';
 
 export interface RoleCheck { night: number; target: Seat; role: string }
 export interface LearnedAbility {
@@ -11,6 +11,10 @@ export interface LearnedAbility {
 }
 /** 可由外部角色通过 declaration merging 扩展，扩展字段不在迁移中删除。 */
 export interface RoleDataMap {
+  cupid: Record<string, unknown>;
+  admirer: Record<string, unknown>;
+  time_wolf_queen: { log: { night: number; target: Seat | null }[] };
+  crow: { log: { night: number; target: Seat | null }[] };
   villager: Record<string, unknown>;
   werewolf: Record<string, unknown>;
   hunter: Record<string, unknown>;
@@ -55,6 +59,7 @@ export function roleData<K extends keyof RoleDataMap>(player: PlayerState, role:
 }
 
 const defaults: Record<string, () => Record<string, unknown>> = {
+  time_wolf_queen: () => ({ log: [] }), crow: () => ({ log: [] }),
   witch: () => ({ antidote: true, poison: true }), guard: () => ({ last: null, log: [] }),
   seer: () => ({ checks: [] }), idiot: () => ({ flipped: false }), mirror_maiden: () => ({ roleChecks: [] }),
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
@@ -74,6 +79,17 @@ function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, 
     (record.target as number) <= state.players.length && record.target !== player.seat;
 }
 
+function validateConsecutiveTargets(player: PlayerState, state: GameState): void {
+  const log = player.data.log;
+  if (!Array.isArray(log) || !log.every((entry, index) => entry && Number.isInteger(entry.night) &&
+      entry.night >= 1 && entry.night <= state.day &&
+      (entry.target === null || validRecord(entry, 'night', player, state)) &&
+      (index === 0 || (entry.night > log[index - 1].night &&
+        !(entry.night === log[index - 1].night + 1 && entry.target !== null && entry.target === log[index - 1].target))))) {
+    throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+  }
+}
+
 function validateShadowChecks(player: PlayerState, state: GameState): void {
   const checks = player.data.roleChecks;
   if (!Array.isArray(checks) || !checks.every((entry, index) =>
@@ -85,6 +101,8 @@ function validateShadowChecks(player: PlayerState, state: GameState): void {
 }
 
 const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
+  time_wolf_queen: validateConsecutiveTargets,
+  crow: validateConsecutiveTargets,
   blood_moon_apostle(player) {
     if (typeof player.data.deferUsed !== 'boolean') throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
   },
@@ -161,7 +179,7 @@ const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
   },
 };
 
-for (const role of ['villager', 'werewolf', 'hunter', 'wolf_king', 'white_wolf_king', ...Object.keys(defaults)]) {
+for (const role of ['cupid', 'admirer', 'villager', 'werewolf', 'hunter', 'wolf_king', 'white_wolf_king', ...Object.keys(defaults)]) {
   registerRoleDataSchema(role, {
     version: 1,
     validate: validators[role],
@@ -221,6 +239,34 @@ function validateBloodMoonState(state: GameState): void {
   }
 }
 
+function validateCupidState(state: GameState): void {
+  const validSeat = (seat: unknown): seat is Seat => Number.isInteger(seat) && (seat as number) >= 1 && (seat as number) <= state.players.length;
+  const lovers = state.lovers;
+  if (lovers != null && (typeof lovers !== 'object' || !Array.isArray(lovers.seats) || lovers.seats.length !== 2 ||
+      !lovers.seats.every(validSeat) || lovers.seats[0] === lovers.seats[1] || !validSeat(lovers.cupid) ||
+      lovers.seats.includes(lovers.cupid) || state.players[lovers.cupid - 1].role !== 'cupid' ||
+      typeof lovers.isThirdParty !== 'boolean' || lovers.isThirdParty !==
+        (getRole(state.players[lovers.seats[0] - 1].role).faction !== getRole(state.players[lovers.seats[1] - 1].role).faction))) {
+    throw new UnsupportedRoleDataVersion('不支持情侣状态');
+  }
+  const admirer = state.admirer;
+  if (admirer != null && (typeof admirer !== 'object' || !validSeat(admirer.seat) || !validSeat(admirer.target) ||
+      admirer.seat === admirer.target || state.players[admirer.seat - 1].role !== 'admirer')) {
+    throw new UnsupportedRoleDataVersion('不支持暗恋者状态');
+  }
+  const curse = state.crowCurse;
+  if (curse != null && (typeof curse !== 'object' || !validSeat(curse.target) || !Number.isInteger(curse.day) ||
+      curse.day < 1 || curse.day > state.day || !state.players.some((player) => player.role === 'crow' &&
+        roleData(player, 'crow').log.some((entry) => entry.night === curse.day && entry.target === curse.target)))) {
+    throw new UnsupportedRoleDataVersion('不支持乌鸦标记状态');
+  }
+  const sealed = state.night?.sealedSeat;
+  if (sealed != null && (!validSeat(sealed) || !state.players.some((player) => player.role === 'time_wolf_queen' &&
+      roleData(player, 'time_wolf_queen').log.some((entry) => entry.night === state.day && entry.target === sealed)))) {
+    throw new UnsupportedRoleDataVersion('不支持蚀时封锁状态');
+  }
+}
+
 /** 无版本旧数据按 v0 处理。迁移发生时复制；不会改写传入存档、规则、事件或行动。 */
 export function migrateGameState(state: GameState): GameState {
   let result = state;
@@ -244,6 +290,7 @@ export function migrateGameState(state: GameState): GameState {
     schema.validate?.(player, result);
   }
   validateBloodMoonState(result);
+  validateCupidState(result);
   for (const player of result.players) {
     const ids = new Set<string>();
     for (const instance of player.abilities ?? []) {
