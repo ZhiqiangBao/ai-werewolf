@@ -1,6 +1,7 @@
 import { gameLanguages, gameText, isGameLocale } from '@werewolf/protocol';
 import { useI18n } from '../i18n';
 import { TimingSettings } from '../components/TimingSettings';
+import { PresetDirectory } from '../components/PresetDirectory';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { thinkingOptions, defaultThinkingMode, API_PROTOCOLS, API_PROTOCOL_LABELS, type ApiProtocol } from '@werewolf/protocol';
 import type {
@@ -267,39 +268,17 @@ export function Setup({ roomId, token, onStarted }: { roomId: string; token: str
 
 function PresetPicker({ catalog, value, onChange, locale }: { catalog: Catalog; value: string; onChange: (id: string) => void; locale?: string }) {
   const { t } = useI18n();
-  const roleName = (id: string) => catalog.roles.find((r) => r.id === id)?.name ? gameText(locale, catalog.roles.find((r) => r.id === id)!.name) : id;
-  return (
-    <div className="panel">
-      <h3>{t('版型')}</h3>
-      <div className="preset-cards">
-        {catalog.presets.map((p) => {
-          const counts = new Map<string, number>();
-          for (const r of p.roles) counts.set(r, (counts.get(r) ?? 0) + 1);
-          return (
-            <button key={p.id} className={`preset-card ${p.id === value ? 'on' : ''}`} onClick={() => p.id !== value && onChange(p.id)}>
-              <div className="row" style={{ gap: 6 }}>
-                <b>{gameText(locale, p.name)}</b>
-                {p.tag && <span className="tag gold">{gameText(locale, p.tag)}</span>}
-                <span className="spacer" />
-                <span className="small muted">{t('{0} 人', p.playerCount)}</span>
-              </div>
-              <div className="small muted" style={{ marginTop: 4 }}>
-                {gameText(locale, p.description)}
-              </div>
-              <div className="roles">
-                {[...counts].map(([id, n]) => (
-                  <span key={id} className="tag">
-                    {roleName(id)}
-                    {n > 1 ? ` ×${n}` : ''}
-                  </span>
-                ))}
-              </div>
-            </button>
-          );
-        })}
+  const current = catalog.presets.find(preset => preset.id === value);
+  return <section className="panel setup-preset" aria-label={t('版型')}>
+    <h3>{t('版型')}</h3>
+    {current && <div aria-live="polite">
+      <div className="preset-option-title"><b>{gameText(locale, current.name)}</b>
+        <span>{current.tag && `${gameText(locale, current.tag)} · `}{t('{0} 人', current.playerCount)}</span>
       </div>
-    </div>
-  );
+      <p className="small muted">{gameText(locale, current.description)}</p>
+    </div>}
+    <PresetDirectory presets={catalog.presets} locale={locale} selected={value} onSelect={onChange} />
+  </section>;
 }
 
 function OptionInput({ o, value, onChange, locale }: { o: RuleOptionInfo; value: RuleValue; onChange: (v: RuleValue) => void; locale?: string }) {

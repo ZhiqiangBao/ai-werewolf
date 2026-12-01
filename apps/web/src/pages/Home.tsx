@@ -10,11 +10,15 @@ import { currentAvatarStyle } from '../avatar-style';
 import { ModelLibrary } from '../components/ModelLibrary';
 import { SpeechSettings } from '../components/SpeechSettings';
 import { RecentRooms } from '../components/RecentRooms';
+import { PresetDirectory } from '../components/PresetDirectory';
 import { UiLanguagePicker, useI18n } from '../i18n';
 
 export function Home({ returnHash = '' }: { returnHash?: string }) {
   const { t, locale } = useI18n();
   const catalog = useCatalog();
+  const presets = catalog?.presets ?? [];
+  const recommended = ['classic9', 'standard12'].flatMap(id => presets.filter(preset => preset.id === id));
+  const morePresets = presets.filter(preset => !recommended.includes(preset));
   const [settingsOpen, setSettingsOpen] = useState(() => location.hash === '#/settings');
   const settings = useRef<HTMLDialogElement>(null);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
@@ -60,8 +64,10 @@ export function Home({ returnHash = '' }: { returnHash?: string }) {
         </section>
         <div className="home-content">
           <section className="home-presets" aria-label={t('推荐版型')}>
-            <div className="section-heading"><div><h2>{t('推荐版型')}</h2><p className="small muted">{t('选择版型后继续配置房间')}</p></div></div>
-            <div className="home-preset-list">{catalog?.presets.map((preset) => <button className="btn" key={preset.id} disabled={busy} onClick={() => void create(preset.id)}><b>{gameText(locale, preset.name)}</b><span>{t('{0} 人', preset.playerCount)}</span></button>)}</div>
+            <div className="section-heading"><h2>{t('推荐版型')}</h2></div>
+            <div className="home-preset-list">{recommended.map(preset =>
+              <button type="button" className="btn" key={preset.id} disabled={busy} onClick={() => void create(preset.id)}>{gameText(locale, preset.name)}</button>)}</div>
+            <PresetDirectory presets={morePresets} locale={locale} disabled={busy} onSelect={id => void create(id)} />
           </section>
           <dialog ref={settings} className="home-settings" aria-labelledby="home-settings-title" onCancel={(event) => { event.preventDefault(); closeSettings(); }}>
             <div className="section-heading"><div><h2 id="home-settings-title">{t('模型与语音')}</h2><span className="muted small">{t('统一配置 · 各房间复用')}</span></div><button className="btn sm" onClick={closeSettings}>{t('关闭')}</button></div>
