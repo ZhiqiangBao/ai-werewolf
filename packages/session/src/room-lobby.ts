@@ -139,6 +139,11 @@ export class RoomLobbyService {
       rec.ruleValues = {};
       rec.seats = roles.map((_, i) => rec.seats[i] ?? defaultSeat(i + 1, rec.avatarStyle));
       rec.seatTokens = roles.map((_, i) => rec.seatTokens[i] ?? token());
+      if (rec.participants) {
+        for (const seat of Object.keys(rec.participants).map(Number)) {
+          if (seat > roles.length) delete rec.participants[seat];
+        }
+      }
     }
     if (input.avatarStyle !== undefined) {
       rec.avatarStyle = input.avatarStyle;

@@ -188,4 +188,6 @@ export const gameAdditions: [string, string, string][] = [
   ["商人反噬", "Merchant backfire", "商人の反動"],
   ["保留交易机会", "Save the gift", "贈与を温存"],
   ["保留幸运儿技能", "Save the Lucky ability", "幸運者の能力を温存"],
+  ['· 白天发言顺序：法官随机选择并公布顺时针或逆时针方向。昨夜有人出局时，{0}；法官沿所选方向从发言依据座位之后寻找第一名存活玩家作为起点。昨夜无人出局时，法官从存活玩家中随机选择起点。', '· Daytime speaking order: The moderator randomly chooses and announces clockwise or counterclockwise. If someone was eliminated last night, {0}. The moderator follows that direction to the first living player after the reference seat. After a peaceful night, the moderator randomly chooses a living player to start.', '· 昼の発言順：司会が時計回りか反時計回りを無作為に選び、発表する。昨夜脱落者がいた場合は{0}。司会はその方向で基準席の次にいる最初の生存者から始める。昨夜脱落者がいなければ、生存者から開始位置を無作為に選ぶ。'],
+  ['· 白天普通讨论按法官公布顺序逐一进行；玩家说完自己的发言后，法官立即点名下一名玩家；全部玩家各说完一次后进入投票；平票补充发言和遗言另由法官点名。', '· Daytime discussion follows the moderator’s announced order. The moderator calls the next speaker as each player finishes. Voting begins after everyone has spoken once. The moderator calls runoff speeches and last words separately.', '· 昼の通常討論は司会が告知した順に一人ずつ進む。発言が終わると司会はすぐに次の発言者を指名する。全員が一度発言したら投票に入る。平票後の追加発言と遺言は司会が別に指名する。'],
 ];

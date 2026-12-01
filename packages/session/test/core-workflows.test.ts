@@ -27,6 +27,26 @@ function chooseAction(projection: Projection) {
   return { decisionId: task!.decisionId, ...mockDecision(projection, task!.tools) };
 }
 
+it('缩席删除被移除席位的参与者状态和凭证，扩回时分配新席位', () => {
+  const store = new MemoryStore();
+  const manager = new RoomManager({ store, secrets: SecretBox.ephemeral(), tickMs: 0 });
+  const { roomId, hostToken } = manager.createRoom();
+  const initial = manager.updateSetup(roomId, hostToken, { seats: [{ seat: 1, controller: 'human' }, { seat: 12, controller: 'human' }] });
+  const removedToken = initial.tokens.seats[11].token;
+  manager.participate(roomId, initial.tokens.seats[0].token, { ready: true });
+  manager.participate(roomId, removedToken, { ready: true });
+  const smaller = manager.updateSetup(roomId, hostToken, { presetId: 'dark6' });
+  expect(smaller.seats).toHaveLength(6);
+  expect(smaller.tokens.seats).toEqual(initial.tokens.seats.slice(0, 6));
+  expect(smaller.participants).toEqual([{ seat: 1, joined: true, ready: false, online: false }]);
+  expect(() => manager.view(roomId, removedToken)).toThrow();
+  const larger = manager.updateSetup(roomId, hostToken, { presetId: 'standard12' });
+  expect(larger.seats).toHaveLength(12);
+  expect(larger.tokens.seats[11].token).not.toBe(removedToken);
+  manager.dispose();
+  expect(store.rooms.get(roomId)?.participants).toEqual({ 1: { joined: true, ready: false } });
+});
+
 it('从 HTTP 建房和候场到真人夜间行动，按凭证隔离投影、订阅和房主接口', async () => {
   const dir = mkdtempSync(join(tempRoot, tempPrefix));
   const secrets = SecretBox.ephemeral();

@@ -1,5 +1,7 @@
 /** [中文目录模板, English, 日本語]；只补齐 catalog 中尚未有译文的展示字符串。 */
 export const catalogMessages: readonly (readonly [string, string, string])[] = [
+  ['六人暗牌场', '6-player Hidden Roles', '6人・役職非公開'],
+  ['狼人 ×2、平民 ×2，预言家、守卫。无警长，屠城，暗牌局。', '2 Werewolves, 2 Villagers, a Seer, and a Guard. No Sheriff. The wolves must eliminate all good players. Roles stay hidden on ordinary eliminations.', '人狼×2、村人×2、占い師、騎士。警長なし。人狼は善良陣営を全員脱落させると勝利。通常の脱落では役職非公開。'],
   ["狼人 ×3、觉醒隐狼、平民 ×4，魔镜少女、女巫、猎人、守卫。精确查验与延迟模仿，屠边，有警长。", "3 Werewolves, 1 Awakened Hidden Wolf, 4 Villagers, 1 Mirror Maiden, 1 Witch, 1 Hunter, and 1 Guard. Includes precise role inspections and delayed mimicry; the wolf team wins by eliminating all Villagers or all special roles. A Sheriff is included.", "人狼×3、覚醒隠狼、村人×4、鏡の少女、魔女、猟師、騎士。具体的な役職占いと遅延模倣があり、人狼は村人または能力者を全員脱落させると勝利。警長あり。"],
   ["进阶", "Advanced", "上級"],
   ["狼人 ×4、平民 ×4，预言家、女巫、猎人、守卫。屠边，有警长。", "4 Werewolves, 4 Villagers, a Seer, a Witch, a Hunter, and a Guard. The wolf team wins by eliminating all Villagers or all special roles. A Sheriff is included.", "人狼×4、村人×4、占い師、魔女、猟師、騎士。人狼は村人または能力者を全員脱落させると勝利。警長あり。"],

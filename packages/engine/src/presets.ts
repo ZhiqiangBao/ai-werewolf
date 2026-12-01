@@ -43,6 +43,15 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     roles: [...times('werewolf', 4), 'seer', 'witch', 'hunter', 'idiot', ...times('villager', 4)],
     tag: '标准',
   },
+  {
+    id: 'dark6',
+    version: 1,
+    name: '六人暗牌场',
+    description: '狼人 ×2、平民 ×2，预言家、守卫。无警长，屠城，暗牌局。',
+    roles: [...times('werewolf', 2), 'seer', 'guard', ...times('villager', 2)],
+    overrides: { winCondition: 'city', 'sheriff.enabled': false, 'guard.allowSelf': true, 'guard.noConsecutive': true },
+    tag: '标准',
+  },
 ];
 
 export const DEFAULT_PRESET = 'standard12';
