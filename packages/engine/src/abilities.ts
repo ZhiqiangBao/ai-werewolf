@@ -4,6 +4,7 @@ import type { Ctx } from './context';
 import type { DeathRecord, GameState, PlayerState, RuleError, Step, StepHandler, ToolCatalogContext } from './types';
 import type { RoleCheck } from './role-data';
 import { getRole } from './registry';
+import { isNightBlocked, notifyNightBlocked } from './night-block';
 
 export const merchantAbilities = { seer: 'lucky_seer', poison: 'lucky_poison', guard: 'lucky_guard' } as const;
 export type GiftSkill = keyof typeof merchantAbilities;
@@ -111,6 +112,7 @@ export const abilityAction: StepHandler = {
     const def = getAbility(instance.definition);
     const tools = def.tools?.(ctx, seat, instance) ?? [];
     if (!tools.length) return;
+    if (ctx.roleOf(seat).faction === 'good' && isNightBlocked(ctx, seat)) { notifyNightBlocked(ctx, seat); return; }
     const { prompt, title } = def.decisionText?.(ctx) ?? {
       prompt: gameText(ctx.rules.locale, "你的模仿技能已经启用，请从本轮合法工具中选择。继承狼刀是另一独立决策。"),
       title: gameText(ctx.rules.locale, "第{0}夜 · 模仿技能", ctx.state.day),

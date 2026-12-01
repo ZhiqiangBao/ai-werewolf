@@ -1,3 +1,4 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
 import { roleData } from '../role-data';
 import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
 import type { RuleSet, ToolSpec } from '@werewolf/protocol';
@@ -86,7 +87,12 @@ export const guard: RoleModule = {
   steps: {
     'night:guard': {
       run(ctx, step) {
-        const guards = ctx.seatsOf('guard');
+        const guards = ctx.seatsOf('guard').filter((seat) => {
+          if (!isNightBlocked(ctx, seat)) return true;
+          roleData(ctx.player(seat), 'guard').last = null;
+          notifyNightBlocked(ctx, seat);
+          return false;
+        });
         if (!guards.length) return;
         ctx.ask({
           step,

@@ -15,6 +15,7 @@ export interface RoleDataMap {
   werewolf: Record<string, unknown>;
   hunter: Record<string, unknown>;
   wolf_king: Record<string, unknown>;
+  nightmare: { last: Seat | null; log: { night: number; target: Seat | null }[] };
   gargoyle: { knifeFromNight: number | null; roleChecks: RoleCheck[] };
   gravekeeper: { records: { day: number; target: Seat; alignment: 'good' | 'wolf' }[]; noExileDays?: number[] };
   wolf_beauty: { charmed: { night: number; target: Seat } | null; history: { night: number; target: Seat }[] };
@@ -54,6 +55,7 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   seer: () => ({ checks: [] }), idiot: () => ({ flipped: false }), mirror_maiden: () => ({ roleChecks: [] }),
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
   miracle_merchant: () => ({ gift: null }),
+  nightmare: () => ({ last: null, log: [] }),
   gargoyle: () => ({ knifeFromNight: null, roleChecks: [] }), gravekeeper: () => ({ records: [], noExileDays: [] }),
   dream_catcher: () => ({ lastTarget: null, prevTarget: null, log: [] }),
   wolf_beauty: () => ({ charmed: null, history: [] }), knight: () => ({ used: false, duel: null }),
@@ -67,6 +69,20 @@ function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, 
 }
 
 const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
+  nightmare(player, state) {
+    const { last, log } = player.data;
+    const validTarget = (target: unknown) => target === null || (Number.isInteger(target) &&
+      (target as number) >= 1 && (target as number) <= state.players.length);
+    if (!validTarget(last) || !Array.isArray(log) || !log.every((entry) => entry &&
+      Number.isInteger(entry.night) && entry.night >= 1 && entry.night <= state.day && validTarget(entry.target)) ||
+      log.some((entry, index) => {
+        const previous = log[index - 1];
+        return previous && (entry.night <= previous.night ||
+          (entry.night === previous.night + 1 && entry.target !== null && entry.target === previous.target));
+      }) || (log.at(-1)?.target ?? null) !== last) {
+      throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+    }
+  },
   gargoyle(player, state) {
     const { knifeFromNight, roleChecks } = player.data;
     const validNight = knifeFromNight === null || (Number.isInteger(knifeFromNight) &&

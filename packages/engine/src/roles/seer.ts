@@ -1,3 +1,4 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
 import { roleData } from '../role-data';
 import { gameText } from '@werewolf/protocol';
 import type { ToolSpec } from '@werewolf/protocol';
@@ -64,7 +65,11 @@ export const seer: RoleModule = {
   steps: {
     'night:seer': {
       run(ctx, step) {
-        const seers = ctx.seatsOf('seer');
+        const seers = ctx.seatsOf('seer').filter((seat) => {
+          if (!isNightBlocked(ctx, seat)) return true;
+          notifyNightBlocked(ctx, seat);
+          return false;
+        });
         if (!seers.length) return;
         ctx.ask({
           step,

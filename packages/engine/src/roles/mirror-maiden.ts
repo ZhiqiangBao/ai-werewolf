@@ -1,3 +1,4 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
 import { roleData } from '../role-data';
 import { gameText } from '@werewolf/protocol';
 import type { RoleModule } from '../types';
@@ -23,7 +24,10 @@ export const mirrorMaiden: RoleModule = {
   steps: {
     'night:mirror_maiden': {
       run(ctx, step) {
-        const actors = ctx.seatsOf('mirror_maiden').filter((s) => inspectionTargets(ctx, s).length);
+        const actors = ctx.seatsOf('mirror_maiden').filter((seat) => {
+          if (isNightBlocked(ctx, seat)) { notifyNightBlocked(ctx, seat); return false; }
+          return inspectionTargets(ctx, seat).length > 0;
+        });
         if (!actors.length) return;
         ctx.ask({
           step, actors, tools: (seat) => [mirrorTool(inspectionTargets(ctx, seat), ctx.rules.locale, ctx.rules.inspectionVersion === 2)],

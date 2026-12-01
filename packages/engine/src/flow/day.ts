@@ -102,7 +102,7 @@ export const daySteps: Record<string, StepHandler> = {
       }
       const batch = typeof step.batch === 'number' ? step.batch : ctx.newBatch();
       const seats = pd.deaths.map((d) => d.seat);
-      for (const d of pd.deaths) ctx.kill(d.seat, { via: 'night', causes: d.causes, batch, day: pd.night });
+      for (const d of pd.deaths) ctx.kill(d.seat, { via: 'night', causes: d.causes, batch, day: pd.night, ...(d.shotBlocked ? { shotBlocked: true } : {}) });
       s.dayState.anchor = pickAnchor(ctx, pd);
       const locale = ctx.rules.locale;
       const revealedRoles = ctx.opt<boolean>('death.revealRole') ? seats.map((seat) => ({ seat, ...revealedIdentity(ctx, seat) })) : undefined;

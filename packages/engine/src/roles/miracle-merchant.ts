@@ -1,3 +1,4 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
 import { gameText } from '@werewolf/protocol';
 import type { NightActionRound, Seat, ToolSpec } from '@werewolf/protocol';
 import { grantAbility, merchantAbilities } from '../abilities';
@@ -47,7 +48,9 @@ export const miracleMerchant: RoleModule = {
     'night:miracle_merchant': {
       run(ctx, step) {
         const seat = ctx.seatsOf('miracle_merchant')[0];
-        if (seat === undefined || roleData(ctx.player(seat), 'miracle_merchant').gift) return;
+        if (seat === undefined) return;
+        if (isNightBlocked(ctx, seat)) { notifyNightBlocked(ctx, seat); return; }
+        if (roleData(ctx.player(seat), 'miracle_merchant').gift) return;
         const locale = ctx.rules.locale;
         ctx.ask({
           step, actors: [seat],

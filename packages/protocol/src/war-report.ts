@@ -53,11 +53,12 @@ export interface DerivedResources {
   }[];
   charm?: { day: number; target: number };
   dream?: { day: number; target: number };
+  fear?: { day: number; target: number };
   duel?: { target: number; outcome?: 'wolf' | 'good' };
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -92,6 +93,9 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
       return 'wolf_beauty';
     case 'dream_catcher.dream':
       return 'dream_catcher';
+    case 'nightmare.fear':
+    case 'nightmare.skip':
+      return 'nightmare';
     case 'gargoyle.result':
     case 'gargoyle.skip':
     case 'gargoyle.inherit':
@@ -157,6 +161,7 @@ export function deriveWarReportAndResources(
   const inspections: DerivedResources['inspections'] = [];
   let charm: DerivedResources['charm'];
   let dream: DerivedResources['dream'];
+  let fear: DerivedResources['fear'];
   let duel: DerivedResources['duel'];
   const firstRoleTriggers = new Map<string, number>();
   const warReport: WarReportItem[] = [];
@@ -193,6 +198,8 @@ export function deriveWarReportAndResources(
     if (e.type === 'merchant.wait') waitedNights++;
     if (e.type === 'wolf_beauty.charm.pick' && typeof p.target === 'number') charm = { day: e.day, target: p.target };
     if ((e.type === 'dream_catcher.dream' || e.type === 'awakened.dream') && typeof p.target === 'number') dream = { day: e.day, target: p.target };
+    if (e.type === 'nightmare.fear' && typeof p.target === 'number') fear = { day: e.day, target: p.target };
+    if (e.type === 'nightmare.skip') fear = undefined;
     if (e.type === 'knight.duel' && typeof p.target === 'number') duel = { target: p.target };
     if ((e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.target === 'number') {
       duel = { target: p.target, outcome: e.type === 'knight.duel.wolf' ? 'wolf' : 'good' };
@@ -251,6 +258,7 @@ export function deriveWarReportAndResources(
       inspections,
       ...(charm ? { charm } : {}),
       ...(dream ? { dream } : {}),
+      ...(fear ? { fear } : {}),
       ...(duel ? { duel } : {}),
       firstRoleTriggers,
     },

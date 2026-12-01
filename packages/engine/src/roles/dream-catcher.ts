@@ -1,3 +1,4 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
 import { gameText } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
@@ -74,7 +75,16 @@ export const dreamCatcher: RoleModule = {
     'night:dream_catcher': {
       run(ctx, step) {
         const alive = ctx.alive();
-        const actors = ctx.seatsOf('dream_catcher').filter((seat) => alive.some((target) => target !== seat));
+        const actors = ctx.seatsOf('dream_catcher').filter((seat) => {
+          if (isNightBlocked(ctx, seat)) {
+            const data = roleData(ctx.player(seat), 'dream_catcher');
+            data.lastTarget = null;
+            data.prevTarget = null;
+            notifyNightBlocked(ctx, seat);
+            return false;
+          }
+          return alive.some((target) => target !== seat);
+        });
         if (!actors.length) return;
         ctx.ask({
           step, actors,

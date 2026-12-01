@@ -35,6 +35,8 @@ export function awakenedKnifeSeats(ctx: Ctx): Seat[] {
 }
 
 export function askAwakenedKnife(ctx: Ctx, step: Step): void {
+  const feared = ctx.state.night?.feared;
+  if (feared !== null && feared !== undefined && ctx.roleOf(feared).faction === 'wolf') return;
   const version = ctx.rules.awakenedNightVersion;
   const actors = (version === 3 ? awakenedKnifeSeats(ctx) : ctx.seatsOf('awakened_wolf'))
     .filter((seat) => roleData(ctx.player(seat), 'awakened_wolf').awakened.knifeFromNight !== null);

@@ -31,7 +31,10 @@ export const nightSteps: Record<string, StepHandler> = {
       ctx.pub('phase', gameText(ctx.rules.locale, "第{0}夜，天黑请闭眼。", s.day), { phase: 'night' });
       for (const mod of ctx.modulesInGame()) mod.nightStart?.(ctx);
       ctx.pushFront(
-        ...s.rules.nightOrder.map((id) => ({ type: `night:${id}` })),
+        ...s.rules.nightOrder.flatMap((id) => [
+          { type: `night:${id}` },
+          ...(id === 'nightmare' && s.rules.roles.includes('gravekeeper') ? [{ type: 'gravekeeper.notice' }] : []),
+        ]),
         { type: 'night:abilities' },
         { type: 'night.resolve' },
         { type: 'day.start' },
@@ -80,7 +83,7 @@ export const nightSteps: Record<string, StepHandler> = {
       }
       const deaths = [...byTarget.entries()]
         .filter(([seat]) => ctx.isAlive(seat))
-        .map(([seat, causes]) => ({ seat, causes: [...causes] }))
+        .map(([seat, causes]) => ({ seat, causes: [...causes], ...(night.feared === seat ? { shotBlocked: true } : {}) }))
         .sort((a, b) => a.seat - b.seat);
 
       s.pendingDeaths = { night: night.n, deaths, knife: night.knife ?? null };

@@ -35,10 +35,12 @@ export const wolfKing: RoleModule = {
       gameText(ctx.rules.locale, ctx.rules.roles.includes('dream_catcher')
         ? '胜负未分且符合本局死因条件时，法官会私下询问你是否开枪。死因包含毒药、自爆、连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。'
         : '胜负未分且符合本局死因条件时，法官会私下询问你是否开枪。中毒或自爆出局时不能开枪。'),
+      ...(ctx.rules.roles.includes('nightmare') ? [gameText(ctx.rules.locale, '被恐惧的当夜出局时不能开枪；白天被放逐不受当夜恐惧影响。')] : []),
     ];
   },
   onDeath(ctx, death) {
     const causes = death.causes;
+    if (death.via === 'night' && death.shotBlocked) return [];
     if (causes.includes('poison') || causes.includes('explode') || causes.includes('dream_repeat') || causes.includes('dream_link')) return [];
     const canShoot = causes.includes('wolf') || causes.includes('guard_and_save') || causes.includes('exile') ||
       (causes.includes('shot') && hunterCanShootOnShot(ctx.rules));

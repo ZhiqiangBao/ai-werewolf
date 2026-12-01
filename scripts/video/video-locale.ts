@@ -48,12 +48,13 @@ export function videoChapter(locale: string, day: number, phase: string, fallbac
 }
 const roles: Record<string, string> = {
   werewolf: '狼人', wolf_king: '狼王', white_wolf_king: '白狼王', wolf_beauty: '狼美人',
-  knight: '骑士', dream_catcher: '摄梦人', gargoyle: '石像鬼', gravekeeper: '守墓人', miracle_merchant: '奇迹商人', seer: '预言家', witch: '女巫', guard: '守卫',
+  knight: '骑士', dream_catcher: '摄梦人', gargoyle: '石像鬼', gravekeeper: '守墓人', nightmare: '噩梦之影', miracle_merchant: '奇迹商人', seer: '预言家', witch: '女巫', guard: '守卫',
   hunter: '猎人', villager: '平民', idiot: '白痴', awakened_wolf: '觉醒隐狼', mirror_maiden: '魔镜少女',
 };
 export function videoRole(locale: string, role: string, fallback: string): string { return Object.hasOwn(roles, role) ? videoText(locale, roles[role]) : fallback; }
 registerVideoLanguage({ id: 'zh-CN', messages: { '查验结果：狼人': '狼人', '查验结果：好人': '好人' } });
 registerVideoLanguage({ id: 'en', fallback: 'zh-CN', messages: {
+  '噩梦之影':'Nightmare', '恐惧目标':'Fear target', '我恐惧{0}号。':'I frighten seat {0}.', '今晚不恐惧。':'I do not frighten anyone tonight.', '噩梦之影请睁眼，请选择恐惧目标或跳过。':'Nightmare, open your eyes and choose someone to frighten, or pass.', '噩梦之影请闭眼。':'Nightmare, close your eyes.',
   '石像鬼':'Gargoyle', '守墓人':'Gravekeeper', '验尸目标':'Autopsy target', '石像鬼请睁眼，请选择查验目标或跳过。':'Gargoyle, open your eyes and choose someone to inspect, or pass.', '石像鬼请睁眼，请提交今晚的攻击目标。':'Gargoyle, open your eyes and choose tonight’s attack.', '石像鬼请闭眼。':'Gargoyle, close your eyes.',
   '摄梦人':'Dream Catcher', '梦死':'Dream death', '梦游目标':'Dream target', '我选择{0}号梦游。':'I choose seat {0} to sleepwalk.', '摄梦人请睁眼，请选择梦游目标。':'Dream Catcher, open your eyes and choose a sleepwalker.', '摄梦人请闭眼。':'Dream Catcher, close your eyes.',
   '{0}号 连带 {1}号殉情':'Seat {0} takes seat {1} down', '{0}号 决斗出局':'Seat {0} eliminated in a duel',
@@ -79,6 +80,7 @@ registerVideoLanguage({ id: 'en', fallback: 'zh-CN', messages: {
   '最近战报':'Recent report', '资源与状态':'Resources & state', '解药仍有':'Antidote ready', '解药已用':'Antidote used', '毒药仍有':'Poison ready', '毒药已用':'Poison used', '首夜尚无已公布事件':'No public events yet on Night 1', '本局身份配置':'Match roles', '规则短释':'Ability note', '角色首现说明':'Role first seen', '本轮声称':'Claim quote', '神职':'Power', '好人':'Good', '狼人 {0} · 神职 {1} · 平民 {2}':'Wolves {0} · Power {1} · Villagers {2}', '存活 {0} 人 · 狼人 {1} · 神职 {2} · 平民 {3}':'Alive {0} · Wolves {1} · Power {2} · Villagers {3}', '被提及':'Mentioned', '已有回应':'Responded', '无人投票或全员弃票':'No votes or all abstained', '全员弃票':'All abstained', '弃票：{0}':'Abstain: {0}', '并列平票':'Tied vote', '共 {0} 人得票':'{0} candidates received votes', '白痴翻牌':'Idiot revealed', '已用':'Used', '仍有':'Ready', '仅记{0}票':'{0} votes', '警长':'Sheriff', '第{0}夜 · 首夜':'Night {0}', '暂无警长':'No Sheriff', '警长 {0}号':'Sheriff #{0}', '平票 PK':'Runoff tie', '未知模型':'Model hidden', '首夜安全':'Peaceful night', '平安夜':'Peaceful night', '昨晚 {0} 人倒牌':'{0} fell last night', '昨夜 {0}号倒牌':'Seat {0} fell last night', '{0}号 被放逐':'Seat {0} exiled', '{0}号 开枪带走 {1}号':'Seat {0} shoots #{1}', '{0}号 狼人自爆':'Seat {0} explodes', '警徽移交 {0}号':'Badge passed to #{0}', '警徽撕毁':'Badge torn', '对局结束':'Match ended', '多席并列':'Multi-mention'
 } });
 registerVideoLanguage({ id: 'ja', fallback: 'zh-CN', messages: {
+  '噩梦之影':'ナイトメア', '恐惧目标':'恐怖対象', '我恐惧{0}号。':'{0}番を恐怖させます。', '今晚不恐惧。':'今夜は恐怖させません。', '噩梦之影请睁眼，请选择恐惧目标或跳过。':'ナイトメアは目を開け、恐怖させる相手を選ぶか見送ってください。', '噩梦之影请闭眼。':'ナイトメアは目を閉じてください。',
   '石像鬼':'ガーゴイル', '守墓人':'墓守', '验尸目标':'検死対象', '石像鬼请睁眼，请选择查验目标或跳过。':'ガーゴイルは目を開け、調べる相手を選ぶか見送ってください。', '石像鬼请睁眼，请提交今晚的攻击目标。':'ガーゴイルは目を開け、今夜の襲撃先を選んでください。', '石像鬼请闭眼。':'ガーゴイルは目を閉じてください。',
   '摄梦人':'夢守', '梦死':'夢死', '梦游目标':'夢遊対象', '我选择{0}号梦游。':'{0}番を夢遊させます。', '摄梦人请睁眼，请选择梦游目标。':'夢守は目を開け、夢遊させる相手を選んでください。', '摄梦人请闭眼。':'夢守は目を閉じてください。',
   '{0}号 连带 {1}号殉情':'{0}番が{1}番を道連れ', '{0}号 决斗出局':'{0}番が決闘で脱落',

@@ -30,6 +30,8 @@ export function projectNightRound(event: GameEvent, actorRole?: string): NightAc
     case 'gargoyle.result': return target === null ? null : derivedRound(event.day, 'gargoyle', 'skill', actor, target);
     case 'gargoyle.skip': return derivedRound(event.day, 'gargoyle', 'skip', actor, null);
     case 'gargoyle.knife': return derivedRound(event.day, 'gargoyle', 'kill', actor, target);
+    case 'nightmare.fear': return target === null ? null : derivedRound(event.day, 'nightmare', 'skill', actor, target);
+    case 'nightmare.skip': return derivedRound(event.day, 'nightmare', 'skip', actor, null);
     case 'merchant.gift': return derivedRound(event.day, 'merchant', 'gift', actor, target);
     case 'merchant.wait': return derivedRound(event.day, 'merchant', 'wait', actor, null);
     case 'lucky.inspect': case 'lucky.poison': case 'lucky.guard': return derivedRound(event.day, 'lucky', 'skill', actor, target);
@@ -48,7 +50,7 @@ export function projectNightRound(event: GameEvent, actorRole?: string): NightAc
 export function nightRoundSummary(round: NightActionRound, locale?: string): string {
   const action: Record<NightActionKind, string> = { gift: '交易', mimic: '模仿', wait: '空过', skip: '空过', skill: '技能', kill: '刀人', charm: '魅惑', dream: '梦游' };
   const owner: Record<NightRoundKind, string> = {
-    awakened: '觉醒隐狼', wolf: '狼人', merchant: '奇迹商人', lucky: '幸运儿', wolf_beauty: '狼美人', dream_catcher: '摄梦人', gargoyle: '石像鬼',
+    awakened: '觉醒隐狼', wolf: '狼人', merchant: '奇迹商人', lucky: '幸运儿', wolf_beauty: '狼美人', dream_catcher: '摄梦人', gargoyle: '石像鬼', nightmare: '噩梦之影',
   };
   const target = round.targetSeatId === null ? gameText(locale, '无') : gameText(locale, '{0}号', round.targetSeatId);
   return gameText(locale, '轮次：{0} · 行动：{1} · 目标：{2} · 座位：{3}',
@@ -136,6 +138,9 @@ export function gameRecordEvents(events: GameEvent[], locale: string | undefined
       const targetLabel = isSeat(p.target) ? gameText(locale, '{0}号', p.target) : '';
       if (e.type === 'gargoyle.result' && targetLabel && typeof p.roleName === 'string') text = gameText(locale, '石像鬼（{0}）查验{1}：{2}。', actorLabel, targetLabel, p.roleName);
       if (e.type === 'gargoyle.skip') text = gameText(locale, '石像鬼（{0}）本夜不查验。', actorLabel);
+      if (e.type === 'nightmare.fear' && targetLabel) text = gameText(locale, '噩梦之影（{0}）恐惧{1}。', actorLabel, targetLabel);
+      if (e.type === 'nightmare.skip') text = gameText(locale, '噩梦之影（{0}）本夜不恐惧。', actorLabel);
+      if (e.type === 'nightmare.feared') text = gameText(locale, '{0}受到恐惧，本夜无法使用技能。', actorLabel);
       if (e.type === 'gargoyle.knife') text = p.target === null ? gameText(locale, '石像鬼（{0}）今晚空刀。', actorLabel) : targetLabel ? gameText(locale, '石像鬼（{0}）选择刀{1}。', actorLabel, targetLabel) : text;
       if (e.type === 'gravekeeper.result' && targetLabel && typeof p.day === 'number' && (p.alignment === 'wolf' || p.alignment === 'good')) text = gameText(locale, '守墓人（{0}）得知第{1}天放逐的{2}属于{3}阵营。', actorLabel, p.day, targetLabel, gameText(locale, p.alignment === 'wolf' ? '狼人' : '好人'));
       if (e.type === 'gravekeeper.none' && typeof p.day === 'number') text = gameText(locale, '守墓人（{0}）得知第{1}天无人被放逐。', actorLabel, p.day);

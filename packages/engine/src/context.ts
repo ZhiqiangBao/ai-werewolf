@@ -29,6 +29,7 @@ export interface KillInfo {
   batch: number;
   by?: Seat;
   shooterVia?: DeathVia;
+  shotBlocked?: boolean;
   /** 死亡所属的天数，夜间出局用夜晚编号。默认当前天数。 */
   day?: number;
 }
@@ -229,6 +230,7 @@ export class Ctx {
       batch: info.batch,
       lastWords: false,
       hooked: false,
+      ...(info.shotBlocked ? { shotBlocked: true } : {}),
     };
     rec.lastWords = lastWordsFor(this, rec);
     this.state.deaths.push(rec);

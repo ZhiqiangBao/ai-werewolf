@@ -49,6 +49,7 @@ export const hunter: RoleModule = {
 
   appendix: (ctx) => [[gameText(ctx.rules.locale, "是否可开枪由本局配置的出局原因决定；符合条件时，法官才会私下询问。你可以选择开枪或放弃。开枪会公开你的身份。"),
     (ctx.rules.roles.includes('dream_catcher') ? gameText(ctx.rules.locale, '出局原因包含连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。') : ''),
+    (ctx.rules.roles.includes('nightmare') ? gameText(ctx.rules.locale, '被恐惧的当夜出局时不能开枪；白天被放逐不受当夜恐惧影响。') : ''),
     (ctx.rules.deathResolutionVersion === 2 ? gameText(ctx.rules.locale, "若胜负已分，不再发动开枪技能。") : '')].filter(Boolean).join(isEnglishGameLocale(ctx.rules.locale) ? ' ' : '')],
 
   onDeath(ctx, death: DeathRecord) {
@@ -149,6 +150,7 @@ export function hunterCanShootOnShot(rules: RuleSet): boolean {
 /** 迁移和实际死亡职责共用当局的死因规则，不能把所有已处理死亡都当作开过枪。 */
 export function canHunterShoot(rules: RuleSet, death: DeathRecord): boolean {
   const causes = death.causes;
+  if (death.via === 'night' && death.shotBlocked) return false;
   if (causes.includes('white_wolf_king') || causes.includes('dream_repeat') || causes.includes('dream_link')) return false;
   const allowed = (key: string) => rules.values[key] === true;
   if (causes.includes('poison') && !allowed('hunter.shootOnPoison')) return false;

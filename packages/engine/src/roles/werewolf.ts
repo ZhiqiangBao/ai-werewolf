@@ -94,8 +94,15 @@ export const werewolf: RoleModule = {
   steps: {
     'night:werewolf': {
       run(ctx, step) {
-        if (step.awakenedKnife) { askAwakenedKnife(ctx, step); return; }
         const wolves = ctx.wolfTeam();
+        const feared = ctx.state.night?.feared;
+        if (feared !== null && feared !== undefined && ctx.roleOf(feared).faction === 'wolf') {
+          ctx.state.night!.knife = null;
+          if (wolves.length) ctx.priv(wolves, 'nightmare.wolf_feared', gameText(ctx.rules.locale, '狼队今晚受到恐惧，无法密谈或落刀。'), {});
+          ctx.state.night!.lines.push(gameText(ctx.rules.locale, '狼队受到恐惧，本夜失去狼刀'));
+          return;
+        }
+        if (step.awakenedKnife) { askAwakenedKnife(ctx, step); return; }
         if (!wolves.length) {
           ctx.pushFront(...ctx.modulesInGame().flatMap((role) => role.soloWolfKnife?.(ctx) ?? []));
           return;

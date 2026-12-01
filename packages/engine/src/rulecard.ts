@@ -51,7 +51,7 @@ export function buildRuleCard(rules: RuleSet): string {
     v['sheriff.timing'] === 'before_announcement';
   const has = (id: string) => rules.roles.includes(id);
   const hasWhiteWolfKing = has('white_wolf_king');
-  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty');
+  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare');
   const nightOrderNames = rules.nightOrder.map((id) => {
     if (unifiedAwakenedNight && (id === 'awakened_mimic' || id === 'awakened')) return gameText(rules.locale, "觉醒隐狼模仿或发动已学技能");
     if (id === 'werewolf' && hasSharedWolfTeam) return gameText(rules.locale, '狼队');
@@ -152,7 +152,9 @@ export function buildRuleCard(rules: RuleSet): string {
     gameText(rules.locale, "· 夜间行动顺序：{0}。某身份没有可以行动的玩家时，法官不再询问该身份。", nightOrderNames.join(' → ')),
   );
   if (hasWolfAttack) L.push(gameText(rules.locale, "· 狼人的攻击不会取消目标当夜尚未完成的行动。"));
-  if (has('gravekeeper')) L.push(gameText(rules.locale, '· 从第2夜起，守墓人的上一日放逐阵营通知在开夜时自动发送，先于夜间主动行动，无需提交。'));
+  if (has('gravekeeper')) L.push(gameText(rules.locale, has('nightmare')
+    ? '· 从第2夜起，守墓人于恐惧结算后自动收到上一日放逐阵营通知，无需提交；被恐惧时不会收到验尸结果。'
+    : '· 从第2夜起，守墓人的上一日放逐阵营通知在开夜时自动发送，先于夜间主动行动，无需提交。'));
   if (has('witch')) L.push(gameText(rules.locale, has('awakened_wolf')
     ? "· 女巫或模仿女巫的毒药不会取消目标当夜尚未完成的行动。"
     : "· 女巫的毒药不会取消目标当夜尚未完成的行动。"));

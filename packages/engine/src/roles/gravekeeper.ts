@@ -1,7 +1,28 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import type { Ctx } from '../context';
 import { gameText } from '@werewolf/protocol';
 import { roleData } from '../role-data';
 import { seatLabel } from '../text';
 import type { RoleModule } from '../types';
+
+function notifyGravekeepers(ctx: Ctx): void {
+  const day = ctx.state.day - 1;
+  if (day < 1) return;
+  const exile = ctx.state.deaths.find((death) => death.day === day && death.via === 'exile');
+  for (const seat of ctx.seatsOf('gravekeeper')) {
+    if (isNightBlocked(ctx, seat)) { notifyNightBlocked(ctx, seat); continue; }
+    if (!exile) {
+      (roleData(ctx.player(seat), 'gravekeeper').noExileDays ??= []).push(day);
+      ctx.priv([seat], 'gravekeeper.none', gameText(ctx.rules.locale, '第{0}天没有玩家被放逐出局。', day), { day });
+      continue;
+    }
+    const alignment = ctx.roleOf(exile.seat).faction;
+    const label = gameText(ctx.rules.locale, alignment === 'wolf' ? '狼人阵营' : '好人阵营');
+    roleData(ctx.player(seat), 'gravekeeper').records.push({ day, target: exile.seat, alignment });
+    ctx.priv([seat], 'gravekeeper.result', gameText(ctx.rules.locale, '第{0}天被放逐的{1}属于{2}。', day, seatLabel(exile.seat, ctx.rules.locale), label),
+      { day, target: exile.seat, alignment });
+  }
+}
 
 export const gravekeeper: RoleModule = {
   id: 'gravekeeper', name: '守墓人', faction: 'good', category: 'god', maxPerGame: 1,
@@ -10,22 +31,9 @@ export const gravekeeper: RoleModule = {
     for (const seat of seats) Object.assign(roleData(ctx.player(seat), 'gravekeeper'), { records: [], noExileDays: [] });
   },
   nightStart(ctx) {
-    const day = ctx.state.day - 1;
-    if (day < 1) return;
-    const exile = ctx.state.deaths.find((death) => death.day === day && death.via === 'exile');
-    for (const seat of ctx.seatsOf('gravekeeper')) {
-      if (!exile) {
-        (roleData(ctx.player(seat), 'gravekeeper').noExileDays ??= []).push(day);
-        ctx.priv([seat], 'gravekeeper.none', gameText(ctx.rules.locale, '第{0}天没有玩家被放逐出局。', day), { day });
-        continue;
-      }
-      const alignment = ctx.roleOf(exile.seat).faction;
-      const label = gameText(ctx.rules.locale, alignment === 'wolf' ? '狼人阵营' : '好人阵营');
-      roleData(ctx.player(seat), 'gravekeeper').records.push({ day, target: exile.seat, alignment });
-      ctx.priv([seat], 'gravekeeper.result', gameText(ctx.rules.locale, '第{0}天被放逐的{1}属于{2}。', day, seatLabel(exile.seat, ctx.rules.locale), label),
-        { day, target: exile.seat, alignment });
-    }
+    if (!ctx.rules.roles.includes('nightmare')) notifyGravekeepers(ctx);
   },
+  steps: { 'gravekeeper.notice': { run: notifyGravekeepers } },
   knowledge(ctx, seat) {
     return roleData(ctx.player(seat), 'gravekeeper').records.map((record) => ({ seat: record.target, kind: 'alignment', alignment: record.alignment, source: 'autopsy' }));
   },

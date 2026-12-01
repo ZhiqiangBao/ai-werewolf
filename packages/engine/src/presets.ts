@@ -5,6 +5,12 @@ const times = (role: string, n: number) => Array.from({ length: n }, () => role)
 /** 版型只是数据：人数由身份列表长度决定，流程差异只来自身份列表和规则开关。 */
 export const BUILTIN_PRESETS: PresetDef[] = [
   {
+    id: 'nightmare12', version: 1, name: '十二人噩梦之影',
+    description: '狼人 ×3、噩梦之影、平民 ×4，预言家、女巫、猎人、摄梦人。恐惧封锁与梦游连带，屠边，有警长。',
+    roles: [...times('werewolf', 3), 'nightmare', 'seer', 'witch', 'hunter', 'dream_catcher', ...times('villager', 4)],
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+  },
+  {
     id: 'gargoyle_gravekeeper12', version: 1, name: '十二人石像鬼守墓人',
     description: '狼人 ×3、石像鬼、平民 ×4，预言家、女巫、猎人、守墓人。独立查验接刀与放逐验尸，屠边，有警长。',
     roles: [...times('werewolf', 3), 'gargoyle', 'seer', 'witch', 'hunter', 'gravekeeper', ...times('villager', 4)],

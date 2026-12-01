@@ -41,6 +41,8 @@ export interface DeathRecord {
   batch: number;
   lastWords: boolean;
   hooked: boolean;
+  /** 夜间受恐惧导致本次死亡职责不可开枪。 */
+  shotBlocked?: boolean;
 }
 
 export interface Attack {
@@ -67,11 +69,13 @@ export interface NightState {
   dreamTarget?: Seat;
   /** 复制能力本夜已生效的摄梦关系；旧存档可缺省。 */
   dreamLinks?: { actor: Seat; target: Seat }[];
+  feared?: Seat | null;
+  fearNotified?: boolean;
 }
 
 export interface PendingDeaths {
   night: number;
-  deaths: { seat: Seat; causes: string[] }[];
+  deaths: { seat: Seat; causes: string[]; shotBlocked?: boolean }[];
   knife: Seat | null;
 }
 
@@ -171,6 +175,8 @@ export interface StepHandler {
   run(ctx: Ctx, step: Step): void;
   /** 决策的全部行动者都提交后调用。 */
   decide?(ctx: Ctx, step: Step, submissions: Record<number, ToolCall>): void;
+  /** 该步骤需要在 v2 的严格菜单校验前报告专用错误。 */
+  validateBeforeStrict?: boolean;
   /** 在通用参数校验之前执行，用来返回更具体的错误码。 */
   validate?(ctx: Ctx, step: Step, seat: Seat, call: ToolCall): RuleError | null;
   /** 超时或多次非法后的托管行动。 */

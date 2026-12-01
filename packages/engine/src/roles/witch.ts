@@ -1,3 +1,4 @@
+import { isNightBlocked, notifyNightBlocked } from '../night-block';
 import { roleData } from '../role-data';
 import { isUnifiedAwakenedNight } from '../rules';
 import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
@@ -133,7 +134,10 @@ export const witch: RoleModule = {
   steps: {
     'night:witch': {
       run(ctx, step) {
-        const witches = ctx.seatsOf('witch').filter((w) => potions(ctx, w).antidote || potions(ctx, w).poison);
+        const witches = ctx.seatsOf('witch').filter((seat) => {
+          if (isNightBlocked(ctx, seat)) { notifyNightBlocked(ctx, seat); return false; }
+          return potions(ctx, seat).antidote || potions(ctx, seat).poison;
+        });
         if (!witches.length) return;
         const knife = knifeOf(ctx);
         for (const w of witches) {

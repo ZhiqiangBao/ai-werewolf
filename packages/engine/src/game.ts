@@ -45,6 +45,7 @@ export class RulesError extends Error {
 const FALLBACK_TEXT: Record<string, string> = {
   mirror_inspect: '本夜不查验',
   gargoyle_inspect: '本夜不查验',
+  nightmare_fear: '本夜不恐惧',
   gargoyle_kill: '你的落刀记为空刀',
   awakened_wait: '保留模仿机会',
   awakened_empty_kill: '继承狼刀记为空刀',
@@ -206,13 +207,20 @@ function apply(ctx: Ctx, input: SubmitInput): RuleError | null {
       return err('TOOL_NOT_LEGAL', gameText(ctx.rules.locale, "当前不能使用「{0}」，可用工具：{1}", call.tool || gameText(ctx.rules.locale, "空"), tools.map((t) => t.name).join('、')));
     }
     final = normalizeCall(spec, call);
+    const canonical = canonicalAction(spec, final);
+    const validationCall = spec.operation ? canonical : { tool: final.tool, args: { ...call.args, ...final.args } };
+    if (handler.validateBeforeStrict) {
+      const error = handler.validate?.(ctx, d.step, input.seat, validationCall);
+      if (error) return error;
+    }
     if (s.rules.toolsetVersion === 2) {
       const rawError = strictArguments(ctx, spec, call, input.seat);
       if (rawError) return rawError;
     }
-    const canonical = canonicalAction(spec, final);
-    const e1 = handler.validate?.(ctx, d.step, input.seat, spec.operation ? canonical : { tool: final.tool, args: { ...call.args, ...final.args } });
-    if (e1) return e1;
+    if (!handler.validateBeforeStrict) {
+      const error = handler.validate?.(ctx, d.step, input.seat, validationCall);
+      if (error) return error;
+    }
     const e2 = validateArgs(ctx, spec, final.args, input.seat);
     if (e2) return e2;
     final = canonical;
