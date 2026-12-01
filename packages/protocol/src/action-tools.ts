@@ -14,6 +14,7 @@ function operation(base: ToolSpec, name: string, title: string, description: str
 /** 一个模型工具表示一个明确动作。阶段和资源只裁剪本轮菜单，不改整局固定目录。 */
 export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[] {
   if (rules.toolsetVersion !== 2) return tools;
+  const exactSeer = rules.values['seer.inspectMode'] === 'role';
   const out = tools.flatMap((tool): ToolSpec[] => {
     if (tool.operation) return [tool];
     if (tool.name === 'witch_act') {
@@ -67,7 +68,7 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       hunter_shoot: ['hunter_shoot', gameText(rules.locale, "开枪带走玩家"), 'targetSeat', 'hunter_hold_fire', gameText(rules.locale, "放弃开枪"), gameText(rules.locale, "开枪带走目标")],
       wolf_king_shoot: ['wolf_king_shoot', gameText(rules.locale, "开枪带走玩家"), 'targetSeat', 'wolf_king_hold_fire', gameText(rules.locale, "放弃开枪"), gameText(rules.locale, "开枪带走目标并公开狼王身份")],
       wolf_kill: ['wolf_kill', gameText(rules.locale, "提交狼刀目标"), 'targetSeat', 'wolf_empty_kill', gameText(rules.locale, "提交空刀"), gameText(rules.locale, "提交今晚的狼刀目标")],
-      seer_inspect: ['seer_inspect', gameText(rules.locale, "查验阵营"), 'targetSeat', 'seer_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, "查验目标的阵营")],
+      seer_inspect: ['seer_inspect', gameText(rules.locale, exactSeer ? '查验具体身份' : "查验阵营"), 'targetSeat', 'seer_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, exactSeer ? '查验目标的具体身份' : "查验目标的阵营")],
     };
     const kind = targets[tool.name];
     if (!kind) return [tool];

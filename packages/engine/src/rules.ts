@@ -22,7 +22,7 @@ export function defaultValues(): Record<string, RuleValue> {
   return values;
 }
 
-export function deriveNightOrder(roles: string[], awakenedNightVersion: RuleSet['awakenedNightVersion'] = 1): string[] {
+export function deriveNightOrder(roles: string[], awakenedNightVersion: RuleSet['awakenedNightVersion'] = 1, values?: RuleSet['values']): string[] {
   const phases = new Map<string, number>();
   for (const id of new Set(roles)) {
     if (!hasRole(id)) continue;
@@ -38,6 +38,7 @@ export function deriveNightOrder(roles: string[], awakenedNightVersion: RuleSet[
     phases.delete('awakened_mimic');
     phases.set('awakened', 5);
   }
+  if (values?.['seer.nightOrder'] === 'before_wolf' && phases.has('seer')) phases.set('seer', 15);
   return [...phases.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
 }
 
@@ -93,7 +94,7 @@ export function buildRules(
     presetName: opts.name ?? gameText(locale, preset.name),
     playerCount: roles.length,
     roles,
-    nightOrder: deriveNightOrder(roles, awakenedNightVersion),
+    nightOrder: deriveNightOrder(roles, awakenedNightVersion, values),
     values,
   };
 }
@@ -136,8 +137,11 @@ export function validateRules(rules: RuleSet, locale: string | undefined = rules
   } else if (mods.length - wolves < 1) errors.push(gameText(language, '至少需要 1 名好人'));
   for (const o of allOptions()) {
     const v = rules.values[o.key];
-    if (v === undefined) errors.push(gameText(language, '缺少规则选项 {0}', o.key));
-    else if (o.type === 'choice' && !o.choices?.some((c) => c.value === v)) errors.push(gameText(language, '规则选项 {0} 的值 {1} 不合法', o.key, String(v)));
+    if (v === undefined) {
+      if (!o.optionalInLegacy) errors.push(gameText(language, '缺少规则选项 {0}', o.key));
+    } else if (o.type === 'choice' && !o.choices?.some((c) => c.value === v)) {
+      errors.push(gameText(language, '规则选项 {0} 的值 {1} 不合法', o.key, String(v)));
+    }
   }
   return errors;
 }

@@ -167,7 +167,7 @@ export function deriveWarReportAndResources(
 
     if ((e.type === 'seer.result' || e.type === 'lucky.inspect') && typeof p.target === 'number' && typeof p.result === 'string') {
       const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
-      inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.result });
+      inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: e.type === 'seer.result' && typeof p.roleName === 'string' ? p.roleName : p.result });
     }
     if (e.type === 'mirror.result' && typeof p.target === 'number' && typeof p.roleName === 'string') {
       const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);

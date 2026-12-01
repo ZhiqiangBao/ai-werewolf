@@ -85,6 +85,7 @@ export function replay(script: Script, seq: number): ReplayState {
       if (p.kind === 'exile' && p.outcome === 'exile') {
         state.alive.delete(p.seat);
         state.deaths.set(p.seat, ['exile']);
+        if (e.audience === 'public' && typeof p.seat === 'number' && typeof p.role === 'string') state.revealed.set(p.seat, p.role);
       }
       if (p.kind === 'exile' && p.outcome === 'revealed' && typeof p.seat === 'number') {
         state.revealed.set(p.seat, 'idiot');
@@ -94,6 +95,7 @@ export function replay(script: Script, seq: number): ReplayState {
     if (['exile', 'explode', 'wolf.explode'].includes(e.type)) {
       state.alive.delete(p.seat);
       state.deaths.set(p.seat, [e.type === 'exile' ? 'exile' : 'explode']);
+      if (e.audience === 'public' && e.type === 'exile' && typeof p.seat === 'number' && typeof p.role === 'string') state.revealed.set(p.seat, p.role);
     }
     if (['hunter.shot', 'wolf_king.shot', 'shot'].includes(e.type)) {
       state.alive.delete(p.target);
@@ -126,6 +128,9 @@ export function replay(script: Script, seq: number): ReplayState {
       }
     }
     if (e.type === 'dawn') {
+      if (e.audience === 'public' && Array.isArray(p.revealedRoles)) {
+        for (const role of p.revealedRoles) if (role && typeof role.seat === 'number' && typeof role.role === 'string') state.revealed.set(role.seat, role.role);
+      }
       for (const seat of p.deaths ?? []) {
         state.alive.delete(seat);
         if (!state.deaths.has(seat)) state.deaths.set(seat, pendingDeaths.get(seat) ?? ['night']);

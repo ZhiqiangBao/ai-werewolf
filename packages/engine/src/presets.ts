@@ -52,6 +52,18 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     overrides: { winCondition: 'city', 'sheriff.enabled': false, 'guard.allowSelf': true, 'guard.noConsecutive': true },
     tag: '标准',
   },
+  {
+    id: 'miller8',
+    version: 1,
+    name: '八人米勒山谷基础局',
+    description: '狼人 ×2、平民 ×5，预言家。屠城，无警长、无自爆，查验和出局通报显示具体身份，放逐平票不出局。',
+    roles: [...times('werewolf', 2), 'seer', ...times('villager', 5)],
+    overrides: {
+      winCondition: 'city', 'sheriff.enabled': false, 'explode.enabled': false,
+      'seer.nightOrder': 'before_wolf', 'seer.inspectMode': 'role', 'death.revealRole': true, 'vote.tiePolicy': 'no_exile',
+    },
+    tag: '标准',
+  },
 ];
 
 export const DEFAULT_PRESET = 'standard12';

@@ -1,6 +1,18 @@
 /** [中文目录模板, English, 日本語]；只补齐 catalog 中尚未有译文的展示字符串。 */
 export const catalogMessages: readonly (readonly [string, string, string])[] = [
   ['六人暗牌场', '6-player Hidden Roles', '6人・役職非公開'],
+  ['八人米勒山谷基础局', '8-player Miller’s Hollow (Base Game)', '8人・ミラーズホロウ基本ルール'],
+  ['狼人 ×2、平民 ×5，预言家。屠城，无警长、无自爆，查验和出局通报显示具体身份，放逐平票不出局。', '2 Werewolves, 5 Villagers, and a Seer. Either side must eliminate the other. No Sheriff or wolf reveal action. The Seer learns exact roles and eliminated roles are announced. Tied exile votes eliminate nobody.', '人狼×2、村人×5、占い師。相手陣営を全員脱落させると勝利。警長と人狼の自爆なし。占い師には具体的な役職が分かり、脱落発表では役職を公開する。追放投票が同票なら誰も脱落しない。'],
+  ['放逐平票规则', 'Exile vote ties', '追放投票の同票処理'],
+  ['平票进入 PK 发言与再次投票', 'Hold runoff speeches and a second vote', '同票者の追加発言と再投票を行う'],
+  ['平票直接无人出局', 'No exile on a tie', '同票なら追放なし'],
+  ['夜间与放逐出局公开身份', 'Reveal roles on night and exile elimination', '夜間・追放の脱落時に役職を公開'],
+  ['出局', 'Elimination', '脱落'],
+  ['预言家行动顺序', 'Seer’s position in the night order', '占い師の夜の行動順'],
+  ['狼人之后行动', 'Act after the Werewolves', '人狼の後に行動'],
+  ['狼人之前行动', 'Act before the Werewolves', '人狼の前に行動'],
+  ['预言家查验方式', 'Seer’s inspection result', '占い師に伝わる結果'],
+  ['查验阵营（好人／狼人）', 'Inspect alignment (good or wolf)', '陣営を占う（善良／人狼）'],
   ['狼人 ×2、平民 ×2，预言家、守卫。无警长，屠城，暗牌局。', '2 Werewolves, 2 Villagers, a Seer, and a Guard. No Sheriff. The wolves must eliminate all good players. Roles stay hidden on ordinary eliminations.', '人狼×2、村人×2、占い師、騎士。警長なし。人狼は善良陣営を全員脱落させると勝利。通常の脱落では役職非公開。'],
   ["狼人 ×3、觉醒隐狼、平民 ×4，魔镜少女、女巫、猎人、守卫。精确查验与延迟模仿，屠边，有警长。", "3 Werewolves, 1 Awakened Hidden Wolf, 4 Villagers, 1 Mirror Maiden, 1 Witch, 1 Hunter, and 1 Guard. Includes precise role inspections and delayed mimicry; the wolf team wins by eliminating all Villagers or all special roles. A Sheriff is included.", "人狼×3、覚醒隠狼、村人×4、鏡の少女、魔女、猟師、騎士。具体的な役職占いと遅延模倣があり、人狼は村人または能力者を全員脱落させると勝利。警長あり。"],
   ["进阶", "Advanced", "上級"],

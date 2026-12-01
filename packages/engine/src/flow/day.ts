@@ -1,4 +1,4 @@
-import { gameText } from '@werewolf/protocol';
+import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
 import { directionLabel, orderList, seatLabel, seatList } from '../text';
@@ -24,6 +24,11 @@ const withdrawTool: ToolSpec = {
   description: '退出警长竞选。可以附带一段公开发言，也可以留空。',
   params: [textParam('content', '退水时的发言（可留空）', 0)],
 };
+
+function revealedIdentity(ctx: Ctx, seat: Seat) {
+  const role = ctx.roleOf(seat);
+  return { role: role.id, roleName: gameText(ctx.rules.locale, role.name) };
+}
 
 /** 一段发言及其之前的自爆询问（仅「每段发言前询问」模式）。 */
 export function speechSteps(ctx: Ctx, seat: Seat, kind: SpeechKind, extra: Record<string, unknown> = {}): Step[] {
@@ -97,7 +102,12 @@ export const daySteps: Record<string, StepHandler> = {
       const seats = pd.deaths.map((d) => d.seat);
       for (const d of pd.deaths) ctx.kill(d.seat, { via: 'night', causes: d.causes, batch, day: pd.night });
       s.dayState.anchor = pickAnchor(ctx, pd);
-      ctx.pub('dawn', gameText(ctx.rules.locale, "昨夜出局：{0}。", seatList(seats, ctx.rules.locale)), { deaths: seats });
+      const locale = ctx.rules.locale;
+      const revealedRoles = ctx.opt<boolean>('death.revealRole') ? seats.map((seat) => ({ seat, ...revealedIdentity(ctx, seat) })) : undefined;
+      const names = revealedRoles
+        ? revealedRoles.map(({ seat, roleName }) => gameText(locale, '{0}（{1}）', seatLabel(seat, locale), roleName)).join(isEnglishGameLocale(locale) ? ', ' : '、')
+        : seatList(seats, locale);
+      ctx.pub('dawn', gameText(locale, "昨夜出局：{0}。", names), { deaths: seats, ...(revealedRoles ? { revealedRoles } : {}) });
       ctx.pushFront({ type: 'deaths.batch', batch, mode: step.deathMode ?? 'standard', firstLastWords: step.firstLastWords });
     },
   },
@@ -267,7 +277,7 @@ export const daySteps: Record<string, StepHandler> = {
         ctx.pushFront({ type: 'exile.apply', seat: t.top[0], resultSeq: result.seq, cancelOnExplode: true });
         return;
       }
-      if (round === 1) {
+      if (round === 1 && ctx.opt('vote.tiePolicy') === 'pk') {
         const order = pkOrder(ctx, t.top);
         const conclusion = gameText(ctx.rules.locale, "{0}平票，进入 PK。PK 发言顺序：{1}。", seatList(t.top, ctx.rules.locale), orderList(order, ctx.rules.locale));
         result.text += conclusion;
@@ -278,7 +288,8 @@ export const daySteps: Record<string, StepHandler> = {
         );
         return;
       }
-      const conclusion = gameText(ctx.rules.locale, "{0}再次平票，今天无人出局（平安日）。", seatList(t.top, ctx.rules.locale));
+      const conclusion = gameText(ctx.rules.locale, round === 1
+        ? '{0}平票，今天无人出局（平安日）。' : "{0}再次平票，今天无人出局（平安日）。", seatList(t.top, ctx.rules.locale));
       result.text += conclusion;
       Object.assign(result.payload, { outcome: 'none', conclusion });
     },
@@ -303,11 +314,15 @@ export const daySteps: Record<string, StepHandler> = {
       }
       const batch = ctx.newBatch();
       ctx.kill(seat, { via: 'exile', causes: ['exile'], batch });
-      const conclusion = gameText(ctx.rules.locale, "{0}被投票放逐。", seatLabel(seat, ctx.rules.locale));
-      ctx.pub('exile', conclusion, { seat, ...(result ? { announced: true } : {}) });
+      const locale = ctx.rules.locale;
+      const identity = ctx.opt<boolean>('death.revealRole') ? revealedIdentity(ctx, seat) : undefined;
+      const conclusion = identity
+        ? gameText(locale, '{0}被投票放逐，身份为{1}。', seatLabel(seat, locale), identity.roleName)
+        : gameText(locale, "{0}被投票放逐。", seatLabel(seat, locale));
+      ctx.pub('exile', conclusion, { seat, ...identity, ...(result ? { announced: true } : {}) });
       if (result) {
         result.text += conclusion;
-        Object.assign(result.payload, { outcome: 'exile', conclusion, seat });
+        Object.assign(result.payload, { outcome: 'exile', conclusion, seat, ...identity });
       }
       ctx.pushFront({ type: 'deaths.batch', batch, mode: 'standard' });
     },

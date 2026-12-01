@@ -17,7 +17,7 @@ export interface RoleDataMap {
   miracle_merchant: { gift: { night: number; target: Seat; skill: GiftSkill } | null };
   witch: { antidote: boolean; poison: boolean };
   guard: { last: Seat | null; log: { night: number; target: Seat | null }[] };
-  seer: { checks: { night: number; target: Seat; result: 'good' | 'wolf' }[] };
+  seer: { checks: { night: number; target: Seat; result: 'good' | 'wolf'; role?: string }[] };
   idiot: { flipped: boolean };
   mirror_maiden: { roleChecks: RoleCheck[] };
   awakened_wolf: { awakened: { learned: LearnedAbility | null; knifeFromNight: number | null }; roleChecks: RoleCheck[] };

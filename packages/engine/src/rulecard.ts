@@ -39,6 +39,7 @@ export function buildRuleCard(rules: RuleSet): string {
   const unifiedAwakenedNight = rules.awakenedNightVersion === 2 || rules.awakenedNightVersion === 3;
   const canExplode = mods.some((m) => m.canExplode) && v['explode.enabled'] === true;
   const sheriff = v['sheriff.enabled'] === true;
+  const noExileOnTie = v['vote.tiePolicy'] === 'no_exile';
   const electionExplosionPolicy = v['sheriff.explodeInElection'];
   const electionNightCanMerge = sheriff && canExplode && electionExplosionPolicy === 'postpone_vote' &&
     (v['sheriff.timing'] === 'before_announcement' || (rules.electionVersion ?? 1) >= 2);
@@ -112,7 +113,9 @@ export function buildRuleCard(rules: RuleSet): string {
   for (const cause of causes) L.push(`  - ${cause}`);
   if (hasGuardAndSaveOut) L.push(gameText(rules.locale, "  - {0}当晚守护，且女巫同时救治同一名狼人攻击目标时（同守同救），该玩家仍会出局。", guardAndSaveActorsText));
   if (has('idiot')) L.push(gameText(rules.locale, "· 白痴例外：首次被放逐时翻牌并留在场上；之后再次被放逐才出局。"));
-  L.push(gameText(rules.locale, "· 夜间行动全部结束后，法官统一计算攻击、守护和用药结果。被狼人选为攻击目标不等于已经出局。通常在法官通报昨夜出局结算情况时确认夜间出局；公布出局名单，无人出局则宣布平安夜。通报不公开出局原因或身份，规则要求公开时除外。"));
+  L.push(gameText(rules.locale, v['death.revealRole'] === true
+    ? '· 法官在夜间行动结束后统一结算，天亮通报夜间出局时公开出局者身份。无人出局则宣布平安夜。放逐确认时也公开出局者身份。'
+    : "· 夜间行动全部结束后，法官统一计算攻击、守护和用药结果。被狼人选为攻击目标不等于已经出局。通常在法官通报昨夜出局结算情况时确认夜间出局；公布出局名单，无人出局则宣布平安夜。通报不公开出局原因或身份，规则要求公开时除外。"));
   if (electionNightCanMerge) L.push(gameText(rules.locale, "· 若警长竞选自爆时昨夜出局结算情况尚未通报，法官先通报夜间出局，再将这些出局与自爆一并纳入同一次胜负判定。"));
   if (electionNightStaysSeparate) L.push(gameText(rules.locale, "· 若警长竞选自爆时昨夜出局结算情况尚未通报，先单独结算自爆者；仅对局仍继续时才另行通报并结算夜间出局。"));
   L.push(gameText(rules.locale, "· 出局不等于所在阵营失败；玩家最终以真实身份所属阵营的胜负作为自己的胜负。"));
@@ -209,7 +212,9 @@ export function buildRuleCard(rules: RuleSet): string {
     if (explodeRule) L.push(gameText(rules.locale, "· 竞选自爆：{0}", ((rules.electionVersion ?? 1) >= 4 ? gameText(rules.locale, '以下续选规则适用于已经完成报名的竞选。') : '') + explodeRule));
   }
   L.push(gameText(rules.locale, sheriff ? "## 警徽、白天发言与放逐" : "## 白天发言与放逐"));
-  if (sheriff) L.push(gameText(rules.locale, "· 警徽：警长是竞选职务，任何阵营均可竞选，不代表阵营。放逐首轮和放逐平票后的再次投票中，警长有效票均计 1.5 票，其他玩家的有效票各计 1 票；如果警长是放逐平票后参与补充发言的并列玩家之一，则不能参加该轮投票。出局后由警长本人向存活玩家移交或撕毁警徽；移交不转移身份技能或私密记录。"));
+  if (sheriff) L.push(gameText(rules.locale, noExileOnTie
+    ? '· 警徽：任何阵营均可竞选警长。放逐投票中警长有效票计 1.5 票，其他玩家的有效票各计 1 票。警长出局后可向存活玩家移交警徽或撕毁。移交不转移身份技能或私密记录。'
+    : "· 警徽：警长是竞选职务，任何阵营均可竞选，不代表阵营。放逐首轮和放逐平票后的再次投票中，警长有效票均计 1.5 票，其他玩家的有效票各计 1 票；如果警长是放逐平票后参与补充发言的并列玩家之一，则不能参加该轮投票。出局后由警长本人向存活玩家移交或撕毁警徽；移交不转移身份技能或私密记录。"));
   L.push(gameText(rules.locale, "· 每个白天的普通讨论都在昨夜出局结算情况通报并完成相应结算后开始。") + (sheriff && canExplode && v['sheriff.explodeInElection'] === 'postpone_vote' ? sentenceSeparator + ((rules.electionVersion ?? 1) >= 2 ? gameText(rules.locale, (rules.electionVersion ?? 1) >= 4 ? '已完成报名的延期续选优先于通报：有候选人时先确认是否自爆；无人参选则直接结束，只有一人则直接当选，其他情况续投。选举结束或被自爆中断后，再通报昨夜出局结算情况。' : "延期续选时，警长选举优先于通报：先确认是否自爆并续投；选举结束或被自爆中断后，再通报昨夜出局结算情况。") : gameText(rules.locale, "延期后直接继续警长选举时，也先通报昨夜出局结算情况再续投。")) : ''));
   const anchor = v['speech.anchor'] === 'knife_first'
     ? gameText(rules.locale, "法官先检查狼人选择的攻击目标：若该目标昨夜出局，就以该目标为发言依据；若该目标没有出局，就从其他昨夜出局玩家中选择座位号最小者作为发言依据")
@@ -220,12 +225,16 @@ export function buildRuleCard(rules: RuleSet): string {
     : "· 白天发言顺序：法官随机选择并公布顺时针或逆时针方向。昨夜有人出局时，{0}；法官沿所选方向从发言依据座位之后寻找第一名存活玩家作为起点。昨夜无人出局时，法官从存活玩家中随机选择起点。", anchor));
   L.push(gameText(rules.locale, sheriff
     ? "· 白天普通讨论按法官公布顺序逐一进行；玩家说完自己的发言后，法官立即点名下一名玩家；全部玩家各说完一次后进入投票；平票补充发言、警长竞选发言和遗言另由法官点名。"
-    : "· 白天普通讨论按法官公布顺序逐一进行；玩家说完自己的发言后，法官立即点名下一名玩家；全部玩家各说完一次后进入投票；平票补充发言和遗言另由法官点名。"));
+    : noExileOnTie
+      ? '· 白天普通讨论按法官公布顺序逐一进行。全部玩家各说完一次后进入投票，遗言另由法官点名。'
+      : "· 白天普通讨论按法官公布顺序逐一进行；玩家说完自己的发言后，法官立即点名下一名玩家；全部玩家各说完一次后进入投票；平票补充发言和遗言另由法官点名。"));
   L.push(gameText(rules.locale, "· 放逐投票：存活玩家同时秘密投票，票齐后公开谁投了谁{0}{1}，超时未投记为弃票。", v['vote.allowSelf'] ? gameText(rules.locale, "，可以投自己") : gameText(rules.locale, "，不能投自己"), v['vote.allowAbstain'] ? gameText(rules.locale, "，可以弃票") : ''));
   L.push(gameText(rules.locale, has('idiot')
     ? "· 放逐结果：最高票玩家被放逐并出局；如果最高票玩家是白痴，按上文白痴例外处理。"
     : "· 放逐结果：最高票玩家被放逐并出局。"));
-  L.push(gameText(rules.locale, "· 最高票并列时，并列玩家依次补充发言，其他存活玩家在并列玩家中再投一次（正在补充发言的玩家不能投票）；再次平票、没有可投票的玩家或没有有效票时，当天无人因这次放逐投票出局。"));
+  L.push(gameText(rules.locale, noExileOnTie
+    ? '· 最高票并列时，今天无人出局，不进行补充发言或再次投票。'
+    : "· 最高票并列时，并列玩家依次补充发言，其他存活玩家在并列玩家中再投一次（正在补充发言的玩家不能投票）；再次平票、没有可投票的玩家或没有有效票时，当天无人因这次放逐投票出局。"));
   if (canExplode) {
     const electionCanPostpone = sheriff && (v['sheriff.explodeInElection'] === 'postpone_vote' || v['sheriff.explodeInElection'] === 'postpone');
     L.push(gameText(rules.locale, electionCanPostpone ? "## 自爆与延期竞选" : "## 自爆"));

@@ -188,7 +188,7 @@ export interface InterruptDef {
   apply(ctx: Ctx, seat: Seat, call: ToolCall): void;
 }
 
-export type OptionDef = RuleOptionInfo;
+export type OptionDef = RuleOptionInfo & { optionalInLegacy?: true };
 
 /** 目录构建只读取开局规则与座位，不可读取阶段、存活或私有资源，保持整局 Schema 稳定。 */
 export interface ToolCatalogContext {

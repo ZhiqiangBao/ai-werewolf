@@ -26,6 +26,8 @@ export function seatIdentity(p: Pick<Projection, 'viewer' | 'me' | 'events'> & {
     (e.type === 'hunter.shot' && e.payload.shooter === seat.seat && seat.revealedRole === 'hunter') ||
     (e.type === 'hunter.decline' && e.payload.seat === seat.seat && seat.revealedRole === 'hunter') ||
     (e.type === 'explode' && e.payload.seat === seat.seat) ||
+    (e.type === 'dawn' && Array.isArray(e.payload.revealedRoles) && e.payload.revealedRoles.some((r) => r && r.seat === seat.seat && r.role === seat.revealedRole)) ||
+    ((e.type === 'exile' || (e.type === 'vote.result' && e.payload.kind === 'exile' && e.payload.outcome === 'exile')) && e.payload.seat === seat.seat && typeof e.payload.role === 'string' && e.payload.role === seat.revealedRole) ||
     (e.type === 'idiot.flip' && e.payload.seat === seat.seat && seat.revealedRole === 'idiot') ||
     (e.type === 'review' && Array.isArray(e.payload.roles) && e.payload.roles.some((r) => r && r.seat === seat.seat && r.role === seat.revealedRole))
   ));

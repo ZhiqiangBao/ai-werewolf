@@ -113,7 +113,7 @@ export function gameRecordEvents(events: GameEvent[], locale: string | undefined
     }
     if (e.type === 'guard.protect' && actorSeat !== undefined && isSeat(p.target)) text = gameText(locale, "守卫{0}守护{1}号。", actor, p.target);
     if (e.type === 'guard.skip' && actorSeat !== undefined) text = gameText(locale, "守卫{0}选择空守。", actor);
-    if (e.type === 'seer.result' && actorSeat !== undefined && isSeat(p.target) && (p.result === 'wolf' || p.result === 'good')) text = gameText(locale, "预言家{0}查验{1}号：{2}。", actor, p.target, p.result === 'wolf' ? gameText(locale, "狼人") : gameText(locale, "好人"));
+    if (e.type === 'seer.result' && actorSeat !== undefined && isSeat(p.target) && (p.result === 'wolf' || p.result === 'good')) text = gameText(locale, "预言家{0}查验{1}号：{2}。", actor, p.target, typeof p.roleName === 'string' ? p.roleName : p.result === 'wolf' ? gameText(locale, "狼人") : gameText(locale, "好人"));
     if (e.type === 'seer.skip' && actorSeat !== undefined) text = gameText(locale, "预言家{0}本夜没有查验。", actor);
     if (e.type === 'witch.save' && actorSeat !== undefined && isSeat(p.target)) text = gameText(locale, "女巫{0}对{1}号使用解药。", actor, p.target);
     if (e.type === 'witch.poison' && actorSeat !== undefined && isSeat(p.target)) text = gameText(locale, "女巫{0}对{1}号使用毒药。", actor, p.target);

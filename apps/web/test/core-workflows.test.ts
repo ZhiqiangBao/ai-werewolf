@@ -120,6 +120,25 @@ it.each(['shoot', 'hold', 'hold-revealed', 'explode'])('狼王 %s 的亮牌及�
 });
 
 
+it('米勒山谷的公开亮牌从对应的死讯与放逐公告开始', () => {
+  const deal = ['werewolf', 'werewolf', 'seer', ...Array<string>(5).fill('villager')];
+  const game = new TestGame({ preset: 'miller8', deal });
+  game.night({ inspect: 6, kill: 4 });
+  game.toVote();
+  game.vote({ 1: 5, 2: 5 });
+  const god = projectGod(game.state, game.events);
+  const script = buildHostedVideoScript(god, { roomId: 'miller', viewer: 'host', status: 'running', paused: false,
+    presetName: god.presetName, seats: god.seats.map(({ seat, name }) => ({ seat, name, controller: 'human' })) });
+  const publicTape = { ...script, perspective: 'public', events: script.events.filter((event) => event.audience === 'public') };
+  for (const [type, seat] of [['dawn', 4], ['vote.result', 5]] as const) {
+    const event = publicTape.events.find((fact) => fact.type === type)!;
+    const viewer = game.spectator();
+    expect(seatIdentity(viewer, viewer.seats[seat - 1]).role).toBe('villager');
+    expect(replayVideo(publicTape, event.sourceSeq - 1).revealed.has(seat)).toBe(false);
+    expect(replayVideo(publicTape, event.sourceSeq).revealed.get(seat)).toBe('villager');
+  }
+});
+
 it('圆桌字幕只显示已提交公开原话，播放旧句时跟随播放项', () => {
   const event = (seq: number, audience: GameEvent['audience'], text: string): GameEvent => ({ seq, day: 1, phase: 'day', type: 'speech', audience, text, payload: { seat: seq, content: text } });
   const events = [event(1, 'public', '我说：2号，等一等。'), event(2, [1], '私密内容'), event(3, 'public', '第三席原话！')];

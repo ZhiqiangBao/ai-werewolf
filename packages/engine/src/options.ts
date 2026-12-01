@@ -54,6 +54,11 @@ export const CORE_OPTIONS: OptionDef[] = [
   },
   { key: 'vote.normalWeight', group: '投票', label: '普通票内部权重', type: 'number', default: 2, editable: false },
   { key: 'vote.sheriffWeight', group: '投票', label: '警长票内部权重', type: 'number', default: 3, editable: false },
+  {
+    key: 'vote.tiePolicy', group: '投票', label: '放逐平票规则', type: 'choice', default: 'pk', editable: true, optionalInLegacy: true,
+    choices: [{ value: 'pk', label: '平票进入 PK 发言与再次投票' }, { value: 'no_exile', label: '平票直接无人出局' }],
+  },
+  { ...bool('death.revealRole', '出局', '夜间与放逐出局公开身份', false, true), optionalInLegacy: true },
   bool('vote.allowAbstain', '投票', '可以主动弃票', true, true),
   bool('vote.allowSelf', '投票', '可以投自己', true, true),
   bool('explode.enabled', '自爆', '狼人可以自爆', true),

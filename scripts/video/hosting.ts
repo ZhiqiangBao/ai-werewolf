@@ -178,7 +178,7 @@ export function completeHosting(source: Script, edited: Script): Script {
       if (e.type === 'seer.result' || e.type === 'seer.skip') {
         cue(original, 'seer-open', t('预言家请睁眼，请选择今晚要查验的一名玩家。'));
         choice('seer-choice', roleSeat);
-        judge(e.type === 'seer.skip' ? t('本夜没有查验。预言家请闭眼。') : t('你查验的{0}号是{1}。预言家请闭眼。', d.target, t(d.result === 'wolf' ? '查验结果：狼人' : '查验结果：好人')));
+        judge(e.type === 'seer.skip' ? t('本夜没有查验。预言家请闭眼。') : t('你查验的{0}号是{1}。预言家请闭眼。', d.target, typeof d.roleName === 'string' ? d.roleName : t(d.result === 'wolf' ? '查验结果：狼人' : '查验结果：好人')));
       }
       if (e.type === 'witch.knife' || e.type === 'witch.targets') {
         // Announce only the attack information the witch actually received.

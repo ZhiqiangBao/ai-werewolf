@@ -1,7 +1,7 @@
 import { localizeTool } from '@werewolf/protocol';
 import type { Audience, GameEvent, NightActionRound, RuleValue, Seat, ToolSpec } from '@werewolf/protocol';
 import { expandActionTools } from '@werewolf/protocol';
-import { getRole, modulesIn } from './registry';
+import { getOption, getRole, modulesIn } from './registry';
 import { seatTools } from './catalog';
 import { decisionId, nextRandom } from './rng';
 import type { DeathRecord, DeathVia, GameState, PlayerState, RoleModule, Step } from './types';
@@ -45,8 +45,10 @@ export class Ctx {
 
   opt<T extends RuleValue = RuleValue>(key: string): T {
     const v = this.state.rules.values[key];
-    if (v === undefined) throw new Error(`规则对象缺少选项：${key}`);
-    return v as T;
+    if (v !== undefined) return v as T;
+    const option = getOption(key);
+    if (option?.optionalInLegacy) return option.default as T;
+    throw new Error(`规则对象缺少选项：${key}`);
   }
 
   emit(type: string, audience: Audience, text: string, payload: Record<string, unknown> = {}, round?: NightActionRound): GameEvent {
@@ -213,6 +215,10 @@ export class Ctx {
     const p = this.player(seat);
     if (!p.alive) return null;
     p.alive = false;
+    if ((info.via === 'night' || info.via === 'exile') && this.opt<boolean>('death.revealRole')) {
+      p.revealed = true;
+      p.revealedAs = p.role;
+    }
     const rec: DeathRecord = {
       seat,
       day: info.day ?? this.state.day,
