@@ -2,10 +2,10 @@ import type { Entry, Script } from './project';
 import { replay } from './replay';
 import { videoText } from './video-locale';
 
-export const hostingRevision = 'recorded-seat-choices-v7-blood-moon';
+export const hostingRevision = 'recorded-seat-choices-v8-pure-white';
 const witchFirst = new Set(['witch.save', 'witch.no_save']);
 const witchLast = new Set(['witch.poison', 'witch.no_poison']);
-const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel', 'dream_catcher.dream', 'gargoyle.result', 'gargoyle.skip', 'gargoyle.knife', 'gravekeeper.result', 'gravekeeper.none', 'nightmare.fear', 'nightmare.skip', 'nightmare.feared', 'nightmare.wolf_feared', 'demon_hunter.hunt', 'demon_hunter.skip', 'blood_moon.sealed', 'blood_moon.defer']);
+const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel', 'dream_catcher.dream', 'gargoyle.result', 'gargoyle.skip', 'gargoyle.knife', 'gravekeeper.result', 'gravekeeper.none', 'nightmare.fear', 'nightmare.skip', 'nightmare.feared', 'nightmare.wolf_feared', 'demon_hunter.hunt', 'demon_hunter.skip', 'blood_moon.sealed', 'blood_moon.defer', 'wolf_witch.result', 'wolf_witch.skip', 'pure_white.result', 'pure_white.skip']);
 const merchantActions = new Set(['merchant.gift', 'merchant.wait']);
 const luckyActions = new Set(['lucky.inspect', 'lucky.poison', 'lucky.guard', 'lucky.skip']);
 const giftSkillName: Record<string, string> = { seer: '查验', poison: '毒药', guard: '守护' };
@@ -42,6 +42,8 @@ export function hostingChoice(locale: string, type: string, data: Record<string,
     case 'wolf_beauty.charm.pick': return typeof data.target === 'number' ? t('我魅惑{0}号。', data.target) : undefined;
     case 'dream_catcher.dream': case 'awakened.dream': return typeof data.target === 'number' ? t('我选择{0}号梦游。', data.target) : undefined;
     case 'gargoyle.result': return typeof data.target === 'number' ? t('我查验{0}号。', data.target) : undefined;
+    case 'wolf_witch.result': case 'pure_white.result': return typeof data.target === 'number' ? t('我查验{0}号。', data.target) : undefined;
+    case 'wolf_witch.skip': case 'pure_white.skip': return t('本夜不查验。');
     case 'gargoyle.skip': return t('本夜不查验。');
     case 'gargoyle.knife': return wolfSeatLine(locale, data.target);
     case 'nightmare.fear': return typeof data.target === 'number' ? t('我恐惧{0}号。', data.target) : undefined;
@@ -195,6 +197,12 @@ export function completeHosting(source: Script, edited: Script): Script {
         cue(original, 'gargoyle-open', t('石像鬼请睁眼，请选择查验目标或跳过。'));
         choice('gargoyle-choice', roleSeat);
         judge([automatic(original, roleSeat) ? t('系统托管。') : '', original.text, t('石像鬼请闭眼。')].join(separator));
+      }
+      if (['wolf_witch.result', 'wolf_witch.skip', 'pure_white.result', 'pure_white.skip'].includes(e.type) && roleSeat !== undefined) {
+        const wolfWitch = e.type.startsWith('wolf_witch.');
+        cue(original, 'exact-inspect-open', t(wolfWitch ? '狼巫请睁眼，请选择查验目标或跳过。' : '纯白之女请睁眼，请选择查验目标或跳过。'));
+        choice('exact-inspect-choice', roleSeat);
+        judge([automatic(original, roleSeat) ? t('系统托管。') : '', original.text, t(wolfWitch ? '狼巫请闭眼。' : '纯白之女请闭眼。')].join(separator));
       }
       if (e.type === 'gargoyle.knife' && roleSeat !== undefined) {
         cue(original, 'gargoyle-knife-open', t('石像鬼请睁眼，请提交今晚的攻击目标。'));

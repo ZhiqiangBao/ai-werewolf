@@ -99,7 +99,7 @@ export function extractSeatMentions(
 }
 
 const ROLE_PATTERN =
-  /预言家|女巫|守卫|猎人|白痴|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|赤月使徒|猎魔人|狼人|狼王|奇迹商人|觉醒隐狼|魔镜少女|幸运儿|平民|\b(?:Awakened Hidden Wolf|Miracle Merchant|Mirror Maiden|Wolf Beauty|Wolf King|Dream Catcher|Gargoyle|Gravekeeper|Nightmare|Blood Moon Apostle|Demon Hunter|Lucky One|Werewolf|Villager|Seer|Witch|Guard|Hunter|Knight|Idiot)\b|占い師|奇跡の商人|覚醒隠狼|鏡の少女|狼美人|決闘騎士|夢守|ガーゴイル|墓守|ナイトメア|赤月の使徒|悪魔狩人|人狼王|人狼|魔女|騎士|猟師|愚者|幸運者|村人/gi;
+  /预言家|女巫|守卫|猎人|白痴|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|赤月使徒|猎魔人|狼巫|纯白之女|狼人|狼王|奇迹商人|觉醒隐狼|魔镜少女|幸运儿|平民|\b(?:Awakened Hidden Wolf|Miracle Merchant|Mirror Maiden|Wolf Beauty|Wolf King|Dream Catcher|Gargoyle|Gravekeeper|Nightmare|Blood Moon Apostle|Demon Hunter|Wolf Witch|Pure White Maiden|Lucky One|Werewolf|Villager|Seer|Witch|Guard|Hunter|Knight|Idiot)\b|占い師|奇跡の商人|覚醒隠狼|鏡の少女|狼美人|決闘騎士|夢守|ガーゴイル|墓守|ナイトメア|赤月の使徒|悪魔狩人|狼の魔女|純白の乙女|人狼王|人狼|魔女|騎士|猟師|愚者|幸運者|村人/gi;
 
 const TERM_PATTERN =
   /归票|查杀|金水|银水|警徽流|警徽|自爆|退水|上警|平安夜|放逐|双死|\b(?:exile|sheriff|badge|checked good|checked wolf|abstain)\b|追放|警長|護衛|自白|棄権/gi;

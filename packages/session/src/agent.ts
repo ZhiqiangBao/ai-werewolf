@@ -354,6 +354,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     gargoyle_skip: '已提交本夜不查验。', gargoyle_empty_kill: '已提交空刀。',
     nightmare_skip: '已提交本夜不恐惧。',
     demon_hunter_skip: '已提交本夜不狩猎。',
+    wolf_witch_skip: '已提交本夜不查验。', pure_white_skip: '已提交本夜不查验。',
   };
   if (Object.hasOwn(noTarget, tool)) return gameText(locale, noTarget[tool]);
   if (tool === 'witch_act') {
@@ -366,13 +367,14 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     if (typeof target === 'number') return gameText(locale, args.save === true ? '已提交使用解药并对 {0} 使用毒药。' : '已提交对 {0} 使用毒药。', gameText(locale, '{0}号', target));
     return gameText(locale, args.save === true ? '已提交使用解药。' : '已提交本夜不用药。');
   }
-  if (args.target === null) {
+  if (args.target === null || args.targetSeat === null) {
     const legacySkip: Record<string, string> = {
       guard_protect: '已提交本夜空守。', wolf_kill: '已提交空刀。', vote: '已提交放逐弃票。',
       sheriff_vote: '已提交警长投票弃票。', hunter_shoot: '已提交放弃开枪。', wolf_king_shoot: '已提交放弃开枪。', badge_dispose: '已提交撕毁警徽。',
       gargoyle_inspect: '已提交本夜不查验。', gargoyle_kill: '已提交空刀。',
       nightmare_fear: '已提交本夜不恐惧。',
       demon_hunter_hunt: '已提交本夜不狩猎。',
+      wolf_witch_inspect: '已提交本夜不查验。', pure_white_inspect: '已提交本夜不查验。',
     };
     if (Object.hasOwn(legacySkip, tool)) return gameText(locale, legacySkip[tool]);
   }
@@ -391,6 +393,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     gargoyle_inspect: '已提交查验 {0}。', gargoyle_kill: '已提交刀 {0}。',
     nightmare_fear: '已提交恐惧 {0}。',
     demon_hunter_hunt: '已提交狩猎 {0}。',
+    wolf_witch_inspect: '已提交查验 {0}。', pure_white_inspect: '已提交查验 {0}。',
     knight_duel: '已提交向 {0} 发起决斗。',
   };
   const target = args.targetSeat ?? args.candidateSeat ?? args.recipientSeat ?? args.target;

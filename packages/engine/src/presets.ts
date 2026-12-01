@@ -5,6 +5,12 @@ const times = (role: string, n: number) => Array.from({ length: n }, () => role)
 /** 版型只是数据：人数由身份列表长度决定，流程差异只来自身份列表和规则开关。 */
 export const BUILTIN_PRESETS: PresetDef[] = [
   {
+    id: 'pure_white_shadow12', version: 1, name: '十二人纯白夜影',
+    description: '狼人 ×3、狼巫、平民 ×4，纯白之女、女巫、猎人、守卫。精准查验与互相查杀，屠边，有警长。',
+    roles: [...times('werewolf', 3), 'wolf_witch', 'pure_white_maiden', 'witch', 'hunter', 'guard', ...times('villager', 4)],
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'resolve.guardAndSaveKills': true }, tag: '进阶',
+  },
+  {
     id: 'blood_moon_hunter12', version: 1, name: '十二人赤月猎魔人',
     description: '狼人 ×3、赤月使徒、平民 ×4，预言家、女巫、猎魔人、白痴。赤月封印与猎魔狩猎，屠边，有警长。',
     roles: [...times('werewolf', 3), 'blood_moon_apostle', 'seer', 'witch', 'demon_hunter', 'idiot', ...times('villager', 4)],

@@ -59,7 +59,7 @@ export interface DerivedResources {
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|猎魔人|赤月使徒|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|\bdemon hunter\b|\bblood moon apostle\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア|悪魔狩人|赤月の使徒/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|噩梦之影|猎魔人|赤月使徒|狼巫|纯白之女|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|\bnightmare\b|\bdemon hunter\b|\bblood moon apostle\b|\bpure white maiden\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守|ナイトメア|悪魔狩人|赤月の使徒|純白の乙女/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -109,6 +109,12 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
     case 'gargoyle.inherit':
     case 'gargoyle.knife':
       return 'gargoyle';
+    case 'wolf_witch.result':
+    case 'wolf_witch.skip':
+      return 'wolf_witch';
+    case 'pure_white.result':
+    case 'pure_white.skip':
+      return 'pure_white_maiden';
     case 'gravekeeper.result':
     case 'gravekeeper.none':
       return 'gravekeeper';
@@ -224,7 +230,7 @@ export function deriveWarReportAndResources(
       const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
       inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.roleName });
     }
-    if (e.type === 'gargoyle.result' && typeof p.target === 'number' && typeof p.roleName === 'string') {
+    if (['gargoyle.result', 'wolf_witch.result', 'pure_white.result'].includes(e.type) && typeof p.target === 'number' && typeof p.roleName === 'string') {
       const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
       inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.roleName });
     }

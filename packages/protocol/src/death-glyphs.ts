@@ -1,4 +1,4 @@
-export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'dream' | 'hunt' | 'night' | 'other';
+export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'dream' | 'hunt' | 'wolf_witch' | 'pure_white' | 'night' | 'other';
 /** 只供页面展示，与模型使用的 Projection 分开传输。 */
 export interface SeatDeathView { seat: number; day: number; causes: DeathCause[] }
 
@@ -6,6 +6,7 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
   const knownCause = (cause: string): DeathCause => {
     if (cause === 'dream_repeat' || cause === 'dream_link') return 'dream';
     if (cause === 'hunt' || cause === 'hunt_backfire') return 'hunt';
+    if (cause === 'wolf_witch' || cause === 'pure_white') return cause;
     return ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other';
   };
   if (via === 'white_wolf_king') {
@@ -22,6 +23,16 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
 export interface DeathGlyphLayer { path: string; fill?: string; stroke?: string; width?: number }
 /** 原创具象图标：人物出门、毒瓶、狼头、猎枪、炸弹和月亮。 */
 export const DEATH_GLYPHS: Record<DeathCause, { label: string; shortLabel: string; layers: readonly DeathGlyphLayer[] }> = {
+  wolf_witch: { label: '狼巫查杀出局', shortLabel: '狼巫', layers: [
+    { path: 'M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7Z', stroke: '#e6c7ef', width: 1.5 },
+    { path: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z', fill: '#ab638e', stroke: '#f9d4eb', width: 1 },
+    { path: 'M4 3l16 18', stroke: '#f6c0aa', width: 1.4 },
+  ] },
+  pure_white: { label: '纯白查杀出局', shortLabel: '纯白', layers: [
+    { path: 'M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7Z', stroke: '#d7f0ff', width: 1.5 },
+    { path: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z', fill: '#bedcf0', stroke: '#ffffff', width: 1 },
+    { path: 'M12 2v4 M10 4h4 M12 18v4', stroke: '#fff4c8', width: 1.4 },
+  ] },
   hunt: { label: '猎魔出局', shortLabel: '猎魔', layers: [
     { path: 'M12 2v20 M3 12h18 M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z', stroke: '#f4d78f', width: 1.7 },
     { path: 'm8 9 4 3 4-3-1 6-3 3-3-3Z', fill: '#795060', stroke: '#fff0d3', width: 1 },

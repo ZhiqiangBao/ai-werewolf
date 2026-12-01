@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 
-export type IconName = 'moon' | 'sun' | 'spark' | 'arrow' | 'users' | 'eye' | 'scroll' | 'flag' | 'withdraw' | 'sheriff' | 'mic' | 'bot' | 'person' | 'close' | 'check' | 'pause' | 'play' | 'crown' | 'shield' | 'potion' | 'target' | 'cards' | 'gift' | 'wolfKing' | 'whiteWolfKing' | 'wolfBeauty' | 'knight' | 'dreamCatcher' | 'gargoyle' | 'gravekeeper' | 'nightmare' | 'bloodMoonApostle' | 'demonHunter';
+export type IconName = 'moon' | 'sun' | 'spark' | 'arrow' | 'users' | 'eye' | 'scroll' | 'flag' | 'withdraw' | 'sheriff' | 'mic' | 'bot' | 'person' | 'close' | 'check' | 'pause' | 'play' | 'crown' | 'shield' | 'potion' | 'target' | 'cards' | 'gift' | 'wolfKing' | 'whiteWolfKing' | 'wolfBeauty' | 'knight' | 'dreamCatcher' | 'gargoyle' | 'gravekeeper' | 'nightmare' | 'bloodMoonApostle' | 'demonHunter' | 'wolfWitch' | 'pureWhiteMaiden';
 
 const paths: Record<IconName, string> = {
   moon: 'M20.4 14.2A8.6 8.6 0 0 1 9.8 3.6 8.6 8.6 0 1 0 20.4 14.2Z M17.5 3v4 M15.5 5h4',
@@ -35,6 +35,8 @@ const paths: Record<IconName, string> = {
   nightmare: 'M4 7 8 4l4 3 4-3 4 3-1 9-7 6-7-6Z M7 11l3 2 M17 11l-3 2 M9 17l3-2 3 2 M12 1v3 M10.5 2.5h3',
   bloodMoonApostle: 'M19 5a8 8 0 1 0 1 12 7 7 0 1 1-1-12Z M6 8l3 3 M18 8l-3 3 M9 16l3-2 3 2',
   demonHunter: 'M12 2v20 M3 12h18 M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M9 10l3 2 3-2 M10 15l2-1 2 1',
+  wolfWitch: 'M4 8 8 4l4 3 4-3 4 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M9 17l3-2 3 2 M12 1v4',
+  pureWhiteMaiden: 'M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7Z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 1v3 M10.5 2.5h3',
   cards: 'M7 3h13v17H7V3Z M4 6H2v16h14 M13.5 7l3 4-3 4-3-4 3-4Z',
 };
 
@@ -52,11 +54,11 @@ export function Logo({ size = 36 }: { size?: number }) {
 export function RoleIcon({ role, size = 24 }: { role?: string; size?: number }) {
   if (role === 'werewolf' || role === 'awakened_wolf') return <Logo size={size} />;
   const roleIcons: Record<string, IconName> = {
-    wolf_beauty: 'wolfBeauty', knight: 'knight', dream_catcher: 'dreamCatcher', gargoyle: 'gargoyle', gravekeeper: 'gravekeeper', nightmare: 'nightmare', blood_moon_apostle: 'bloodMoonApostle', demon_hunter: 'demonHunter', miracle_merchant: 'gift',
+    wolf_beauty: 'wolfBeauty', knight: 'knight', dream_catcher: 'dreamCatcher', gargoyle: 'gargoyle', gravekeeper: 'gravekeeper', nightmare: 'nightmare', blood_moon_apostle: 'bloodMoonApostle', demon_hunter: 'demonHunter', wolf_witch: 'wolfWitch', pure_white_maiden: 'pureWhiteMaiden', miracle_merchant: 'gift',
     white_wolf_king: 'whiteWolfKing', wolf_king: 'wolfKing', seer: 'eye',
     mirror_maiden: 'eye', witch: 'potion', hunter: 'target', guard: 'shield', idiot: 'spark',
   };
-  const roleColors: Record<string, string> = { dream_catcher: '#b9a3e5', wolf_beauty: '#d987a4', knight: '#f2c57c', gargoyle: '#a9a6bf', gravekeeper: '#91c5ad', nightmare: '#bc8bcf', blood_moon_apostle: '#ed8996', demon_hunter: '#e7c489' };
+  const roleColors: Record<string, string> = { dream_catcher: '#b9a3e5', wolf_beauty: '#d987a4', knight: '#f2c57c', gargoyle: '#a9a6bf', gravekeeper: '#91c5ad', nightmare: '#bc8bcf', blood_moon_apostle: '#ed8996', demon_hunter: '#e7c489', wolf_witch: '#c793bd', pure_white_maiden: '#c8e4ef' };
   const name = role ? roleIcons[role] ?? 'person' : 'person';
   const color = role ? roleColors[role] : undefined;
   return <Icon name={name} size={size} style={color ? { color } : undefined} />;

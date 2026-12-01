@@ -20,10 +20,12 @@ import { nightmare } from './roles/nightmare';
 import { gargoyle } from './roles/gargoyle';
 import { gravekeeper } from './roles/gravekeeper';
 import { dreamCatcher } from './roles/dream-catcher';
+import { wolfWitch } from './roles/wolf-witch';
+import { pureWhiteMaiden } from './roles/pure-white-maiden';
 import { knight } from './roles/knight';
 import { registerLuckyAbilities } from './lucky-abilities';
 
-export const BUILTIN_ROLES = [werewolf, villager, seer, witch, hunter, guard, idiot, mirrorMaiden, awakenedWolf, miracleMerchant, wolfKing, whiteWolfKing, wolfBeauty, knight, dreamCatcher, gargoyle, gravekeeper, nightmare, demonHunter, bloodMoonApostle];
+export const BUILTIN_ROLES = [werewolf, villager, seer, witch, hunter, guard, idiot, mirrorMaiden, awakenedWolf, miracleMerchant, wolfKing, whiteWolfKing, wolfBeauty, knight, dreamCatcher, gargoyle, gravekeeper, nightmare, demonHunter, bloodMoonApostle, wolfWitch, pureWhiteMaiden];
 
 let registered = false;
 

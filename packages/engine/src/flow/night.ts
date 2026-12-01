@@ -7,6 +7,8 @@ import { resolveGuardAndSave } from '../roles/guard';
 
 const CAUSE_LABEL: Record<string, string> = {
   wolf: '狼刀',
+  wolf_witch: '狼巫查杀',
+  pure_white: '纯白查杀',
   poison: '毒药',
   guard_and_save: '同守同救',
   merchant_backfire: '商人反噬',

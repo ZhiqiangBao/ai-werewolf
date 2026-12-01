@@ -129,6 +129,12 @@ function speech(k: Knowledge, p: Projection, r: Rand): string {
     return pool.length ? pick(r, pool) : null;
   };
   if (k.role === 'seer') return kind === 'pk' ? `${seerReport(k)}我是真预言家，请不要出我。` : seerReport(k);
+  if (k.role === 'pure_white_maiden') {
+    const result = p.events.findLast((event) => event.type === 'pure_white.result' && Array.isArray(event.audience) && event.audience.includes(k.me));
+    if (result && typeof result.payload.target === 'number' && typeof result.payload.roleName === 'string') {
+      return gameText(p.locale, '我是纯白之女。第{0}夜查验{1}号，身份表现是{2}。', result.day, result.payload.target, result.payload.roleName);
+    }
+  }
   if (k.role === 'gravekeeper') {
     const result = p.events.findLast((event) =>
       (event.type === 'gravekeeper.result' || event.type === 'gravekeeper.none') &&
@@ -251,6 +257,14 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
     case 'gargoyle_inspect': {
       const options = optionsOf(spec, 'target');
       return { tool: spec.name, args: { target: options.length ? pick(r, options) : null } };
+    }
+    case 'wolf_witch_inspect':
+    case 'pure_white_inspect': {
+      const options = optionsOf(spec, 'targetSeat');
+      const resultType = spec.name === 'wolf_witch_inspect' ? 'wolf_witch.result' : 'pure_white.result';
+      const checked = new Set(p.events.filter((event) => event.type === resultType && Array.isArray(event.audience) && event.audience.includes(k.me)).map((event) => event.payload.target));
+      const fresh = options.filter((seat) => !checked.has(seat));
+      return { tool: spec.name, args: { targetSeat: options.length ? pick(r, fresh.length ? fresh : options) : null } };
     }
     case 'wolf_beauty_charm': {
       const options = optionsOf(spec, 'target');

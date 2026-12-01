@@ -18,6 +18,8 @@ export interface RoleDataMap {
   blood_moon_apostle: { deferUsed: boolean };
   demon_hunter: { log: { night: number; target: Seat | null }[] };
   nightmare: { last: Seat | null; log: { night: number; target: Seat | null }[] };
+  wolf_witch: { roleChecks: RoleCheck[] };
+  pure_white_maiden: { roleChecks: RoleCheck[] };
   gargoyle: { knifeFromNight: number | null; roleChecks: RoleCheck[] };
   gravekeeper: { records: { day: number; target: Seat; alignment: 'good' | 'wolf' }[]; noExileDays?: number[] };
   wolf_beauty: { charmed: { night: number; target: Seat } | null; history: { night: number; target: Seat }[] };
@@ -59,6 +61,7 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   miracle_merchant: () => ({ gift: null }),
   nightmare: () => ({ last: null, log: [] }),
   blood_moon_apostle: () => ({ deferUsed: false }), demon_hunter: () => ({ log: [] }),
+  wolf_witch: () => ({ roleChecks: [] }), pure_white_maiden: () => ({ roleChecks: [] }),
   gargoyle: () => ({ knifeFromNight: null, roleChecks: [] }), gravekeeper: () => ({ records: [], noExileDays: [] }),
   dream_catcher: () => ({ lastTarget: null, prevTarget: null, log: [] }),
   wolf_beauty: () => ({ charmed: null, history: [] }), knight: () => ({ used: false, duel: null }),
@@ -69,6 +72,16 @@ function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, 
   return Number.isInteger(record[key]) && (record[key] as number) >= 1 &&
     Number.isInteger(record.target) && (record.target as number) >= 1 &&
     (record.target as number) <= state.players.length && record.target !== player.seat;
+}
+
+function validateShadowChecks(player: PlayerState, state: GameState): void {
+  const checks = player.data.roleChecks;
+  if (!Array.isArray(checks) || !checks.every((entry, index) =>
+    validRecord(entry, 'night', player, state) && entry.night <= state.day &&
+    typeof entry.role === 'string' && hasRole(entry.role) &&
+    (index === 0 || entry.night > checks[index - 1].night))) {
+    throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+  }
 }
 
 const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
@@ -97,6 +110,8 @@ const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
       throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
     }
   },
+  wolf_witch: validateShadowChecks,
+  pure_white_maiden: validateShadowChecks,
   gargoyle(player, state) {
     const { knifeFromNight, roleChecks } = player.data;
     const validNight = knifeFromNight === null || (Number.isInteger(knifeFromNight) &&

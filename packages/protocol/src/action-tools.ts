@@ -65,6 +65,15 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       return [operation(tool, 'mirror_inspect', tool.title, tool.description, {}, { targetSeat: 'targetSeat' }, rules.locale),
         operation(tool, 'mirror_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '本夜不查验。无参数，填写 {}。'), { targetSeat: null }, undefined, rules.locale)];
     }
+    if (tool.name === 'wolf_witch_inspect' || tool.name === 'pure_white_inspect') {
+      const target = tool.params.find((p) => p.name === 'targetSeat');
+      if (!target || target.kind !== 'seat') throw new Error(gameText(rules.locale, '{0} 缺少座位参数', tool.name));
+      const skip = tool.name === 'wolf_witch_inspect' ? 'wolf_witch_skip' : 'pure_white_skip';
+      return [
+        ...(target.options.length ? [operation(tool, tool.name, tool.title, tool.description, {}, { targetSeat: 'targetSeat' }, rules.locale)] : []),
+        ...(target.nullable ? [operation(tool, skip, gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '本夜不查验。无参数，填写 {}。'), { targetSeat: null }, undefined, rules.locale)] : []),
+      ];
+    }
     if (tool.name === 'wolf_beauty_charm' || tool.name === 'knight_duel' || tool.name === 'dream_catch') {
       return [operation(tool, tool.name, tool.title, gameText(rules.locale, '{0}。{1} 填目标座位号，例如 {2}。', tool.title, 'targetSeat', JSON.stringify({ targetSeat: 3 })), {}, { targetSeat: 'target' }, rules.locale)];
     }

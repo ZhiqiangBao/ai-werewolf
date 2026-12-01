@@ -120,7 +120,7 @@ export function replay(script: Script, seq: number): ReplayState {
     }
     const ownPrivate = script.perspective === 'player' && typeof script.playerSeat === 'number' &&
       Array.isArray(e.audience) && e.audience.includes(script.playerSeat);
-    if (ownPrivate && e.type === 'gargoyle.result' && typeof p.target === 'number' && typeof p.role === 'string') {
+    if (ownPrivate && ['gargoyle.result', 'wolf_witch.result', 'pure_white.result'].includes(e.type) && typeof p.target === 'number' && typeof p.role === 'string') {
       state.revealed.set(p.target, p.role);
     }
     if (ownPrivate && e.type === 'gravekeeper.result' && typeof p.target === 'number' && (p.alignment === 'wolf' || p.alignment === 'good')) {

@@ -51,7 +51,7 @@ export function buildRuleCard(rules: RuleSet): string {
     v['sheriff.timing'] === 'before_announcement';
   const has = (id: string) => rules.roles.includes(id);
   const hasWhiteWolfKing = has('white_wolf_king');
-  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare') || has('blood_moon_apostle');
+  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing || has('wolf_beauty') || has('nightmare') || has('blood_moon_apostle') || has('wolf_witch');
   const nightOrderNames = rules.nightOrder.map((id) => {
     if (unifiedAwakenedNight && (id === 'awakened_mimic' || id === 'awakened')) return gameText(rules.locale, "觉醒隐狼模仿或发动已学技能");
     if (id === 'werewolf' && hasSharedWolfTeam) return gameText(rules.locale, '狼队');
@@ -102,6 +102,8 @@ export function buildRuleCard(rules: RuleSet): string {
   if (has('dream_catcher')) causes.push(gameText(rules.locale, '摄梦人连续两夜选择同一梦游者，或摄梦人夜间出局时，其当夜梦游者出局。'));
   if (has('dream_catcher') && has('witch')) causes.push(gameText(rules.locale, '梦游保护与女巫解药同时作用于刀口时，解药照常消耗，梦游保护本身不触发同守同救。'));
   if (has('dream_catcher') && hasGuardAndSaveOut) causes.push(gameText(rules.locale, '若同一刀口另有守卫或本局适用的守护与解药同时作用，仍按同守同救规则出局；连梦不提供梦游保护。'));
+  if (has('wolf_witch')) causes.push(gameText(rules.locale, '从第2夜起，狼巫查验纯白之女时令其出局；守护和解药不能阻止。'));
+  if (has('pure_white_maiden')) causes.push(gameText(rules.locale, '从第2夜起，纯白之女查验狼人阵营时令目标出局；守护和解药不能阻止。'));
   if (has('demon_hunter')) causes.push(gameText(rules.locale, '猎魔人狩猎狼人阵营时目标出局，狩猎好人阵营时猎魔人反噬出局。'));
   if (has('knight')) causes.push(gameText(rules.locale, '骑士发起决斗时，狼人目标或决斗失败的骑士出局。'));
   if (canHunterCauseShot) causes.push(gameText(rules.locale, "猎人获准并实际开枪后，被击中的玩家出局。"));
@@ -159,6 +161,7 @@ export function buildRuleCard(rules: RuleSet): string {
   if (has('witch')) L.push(gameText(rules.locale, has('awakened_wolf')
     ? "· 女巫或模仿女巫的毒药不会取消目标当夜尚未完成的行动。"
     : "· 女巫的毒药不会取消目标当夜尚未完成的行动。"));
+  if (has('wolf_witch') && has('pure_white_maiden')) L.push(gameText(rules.locale, '· 狼巫与纯白之女同夜互验时，查杀不取消对方当夜行动，统一结算出局。'));
   const describedNightRoles = new Set<RoleModule>();
   for (const phaseId of rules.nightOrder) {
     const mod = phaseOwner.get(phaseId);
