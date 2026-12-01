@@ -1,7 +1,7 @@
 import { gameText } from '@werewolf/protocol';
 import type { IdentityKnowledge, RuleSet, Seat, ToolCall, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from './context';
-import type { DeathRecord, RuleError, Step, StepHandler, ToolCatalogContext } from './types';
+import type { DeathRecord, GameState, PlayerState, RuleError, Step, StepHandler, ToolCatalogContext } from './types';
 import type { RoleCheck } from './role-data';
 import { getRole } from './registry';
 
@@ -16,6 +16,7 @@ export interface AbilityStateMap {
   guard: { last: Seat | null };
   wolf: { claw: boolean };
   hunter: { spent: boolean };
+  dream: { last: { night: number; target: Seat } | null };
   lucky_seer: { used: (LuckyUse & { result: 'good' | 'wolf' }) | null };
   lucky_poison: { used: LuckyUse | null };
   lucky_guard: { used: LuckyUse | null };
@@ -35,6 +36,8 @@ export interface AbilityDefinition {
   id: string;
   version: number;
   initialState(): Record<string, unknown>;
+  /** 对有特殊结构要求的能力校验已保存的实例状态。 */
+  validateState?(instance: AbilityInstance, player: PlayerState, state: GameState): boolean;
   catalog?(context: ToolCatalogContext): ToolSpec[];
   tools?(ctx: Ctx, seat: Seat, instance: AbilityInstance): ToolSpec[];
   validate?(ctx: Ctx, seat: Seat, instance: AbilityInstance, call: ToolCall): RuleError | null;
@@ -67,7 +70,7 @@ export function findAbility(ctx: Ctx, seat: Seat, id: string): AbilityInstance {
 }
 export function abilityCatalog(rules: RuleSet, role: string): string[] {
   const mod = getRole(role);
-  const declared = mod.abilityCatalog ?? [];
+  const declared = (mod.abilityCatalog ?? []).filter((id) => id !== 'dream' || rules.roles.includes('dream_catcher'));
   if (mod.faction !== 'good' || role === 'miracle_merchant' || !rules.roles.includes('miracle_merchant')) return declared;
   return [...new Set([...declared, ...Object.values(merchantAbilities)])];
 }

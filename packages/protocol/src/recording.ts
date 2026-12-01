@@ -26,6 +26,7 @@ export function projectNightRound(event: GameEvent, actorRole?: string): NightAc
   const target = recordedTarget(event.payload.target);
   switch (event.type) {
     case 'wolf_beauty.charm.pick': return target === null ? null : derivedRound(event.day, 'wolf_beauty', 'charm', actor, target);
+    case 'dream_catcher.dream': return target === null ? null : derivedRound(event.day, 'dream_catcher', 'dream', actor, target);
     case 'merchant.gift': return derivedRound(event.day, 'merchant', 'gift', actor, target);
     case 'merchant.wait': return derivedRound(event.day, 'merchant', 'wait', actor, null);
     case 'lucky.inspect': case 'lucky.poison': case 'lucky.guard': return derivedRound(event.day, 'lucky', 'skill', actor, target);
@@ -42,9 +43,9 @@ export function projectNightRound(event: GameEvent, actorRole?: string): NightAc
 }
 
 export function nightRoundSummary(round: NightActionRound, locale?: string): string {
-  const action: Record<NightActionKind, string> = { gift: '交易', mimic: '模仿', wait: '空过', skip: '空过', skill: '技能', kill: '刀人', charm: '魅惑' };
+  const action: Record<NightActionKind, string> = { gift: '交易', mimic: '模仿', wait: '空过', skip: '空过', skill: '技能', kill: '刀人', charm: '魅惑', dream: '梦游' };
   const owner: Record<NightRoundKind, string> = {
-    awakened: '觉醒隐狼', wolf: '狼人', merchant: '奇迹商人', lucky: '幸运儿', wolf_beauty: '狼美人',
+    awakened: '觉醒隐狼', wolf: '狼人', merchant: '奇迹商人', lucky: '幸运儿', wolf_beauty: '狼美人', dream_catcher: '摄梦人',
   };
   const target = round.targetSeatId === null ? gameText(locale, '无') : gameText(locale, '{0}号', round.targetSeatId);
   return gameText(locale, '轮次：{0} · 行动：{1} · 目标：{2} · 座位：{3}',
@@ -120,6 +121,12 @@ export function gameRecordEvents(events: GameEvent[], locale: string | undefined
     if (e.type === 'guard.skip' && actorSeat !== undefined) text = gameText(locale, "守卫{0}选择空守。", actor);
     if (e.type === 'wolf_beauty.charm.pick' && actorSeat !== undefined && isSeat(p.target)) {
       text = gameText(locale, '狼美人（{0}）魅惑{1}', gameText(locale, '{0}号', actorSeat), gameText(locale, '{0}号', p.target));
+    }
+    if (e.type === 'dream_catcher.dream' && actorSeat !== undefined && isSeat(p.target)) {
+      text = gameText(locale, '摄梦人（{0}）选择{1}梦游。', gameText(locale, '{0}号', actorSeat), gameText(locale, '{0}号', p.target));
+    }
+    if (e.type === 'awakened.dream' && actorSeat !== undefined && isSeat(p.target)) {
+      text = gameText(locale, '觉醒隐狼（{0}）选择{1}梦游', gameText(locale, '{0}号', actorSeat), gameText(locale, '{0}号', p.target));
     }
     if (e.type === 'seer.result' && actorSeat !== undefined && isSeat(p.target) && (p.result === 'wolf' || p.result === 'good')) text = gameText(locale, "预言家{0}查验{1}号：{2}。", actor, p.target, typeof p.roleName === 'string' ? p.roleName : p.result === 'wolf' ? gameText(locale, "狼人") : gameText(locale, "好人"));
     if (e.type === 'seer.skip' && actorSeat !== undefined) text = gameText(locale, "预言家{0}本夜没有查验。", actor);

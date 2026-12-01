@@ -2,10 +2,10 @@ import type { Entry, Script } from './project';
 import { replay } from './replay';
 import { videoText } from './video-locale';
 
-export const hostingRevision = 'recorded-seat-choices-v3-wolf-beauty-knight';
+export const hostingRevision = 'recorded-seat-choices-v4-dream-catcher';
 const witchFirst = new Set(['witch.save', 'witch.no_save']);
 const witchLast = new Set(['witch.poison', 'witch.no_poison']);
-const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel']);
+const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel', 'dream_catcher.dream']);
 const merchantActions = new Set(['merchant.gift', 'merchant.wait']);
 const luckyActions = new Set(['lucky.inspect', 'lucky.poison', 'lucky.guard', 'lucky.skip']);
 const giftSkillName: Record<string, string> = { seer: '查验', poison: '毒药', guard: '守护' };
@@ -40,6 +40,7 @@ export function hostingChoice(locale: string, type: string, data: Record<string,
     case 'explode': return t('我自爆。');
     case 'white_wolf_king.take': return typeof data.target === 'number' ? t('我带走{0}号。', data.target) : undefined;
     case 'wolf_beauty.charm.pick': return typeof data.target === 'number' ? t('我魅惑{0}号。', data.target) : undefined;
+    case 'dream_catcher.dream': case 'awakened.dream': return typeof data.target === 'number' ? t('我选择{0}号梦游。', data.target) : undefined;
     case 'knight.duel': return typeof data.target === 'number' ? t('我向{0}号发起决斗。', data.target) : undefined;
     case 'speech.order': return t('我选{0}，从{1}号开始。', t(data.direction === 'counterclockwise' ? '逆时针' : '顺时针'), data.order?.[0]);
     case 'awakened.mimic': return typeof data.target === 'number' ? t('我模仿{0}号。', data.target) : undefined;
@@ -148,13 +149,13 @@ export function completeHosting(source: Script, edited: Script): Script {
         }
         if (e.type !== 'wolf.kill.split') judge(t('狼人请闭眼。'));
       }
-      if (d.round?.roundKind === 'awakened' && ['awakened.mimic', 'awakened.wait', 'awakened.skill', 'awakened.skip', 'mirror.result', 'mirror.skip'].includes(e.type)) {
+      if (d.round?.roundKind === 'awakened' && ['awakened.mimic', 'awakened.wait', 'awakened.skill', 'awakened.dream', 'awakened.skip', 'mirror.result', 'mirror.skip'].includes(e.type)) {
         const backed = roleSeat !== undefined && automatic(original, roleSeat);
         cue(original, 'awakened-open', t('觉醒隐狼请睁眼。'));
         cue(original, 'awakened-prompt', t('觉醒隐狼请提交本夜行动。'));
         const line = hostingChoice(locale, e.type, d);
         if (backed && roleSeat !== undefined) {
-          const text = summary(roleSeat, 'pass');
+          const text = e.type === 'awakened.dream' ? original.text : summary(roleSeat, 'pass');
           if (text) cue(original, 'awakened-summary', text, undefined, { actionSummary: true });
         } else choice('awakened-choice', roleSeat, line, { target: d.target }, t('觉醒隐狼'));
         judge(t('觉醒隐狼请闭眼。'));
@@ -233,6 +234,11 @@ export function completeHosting(source: Script, edited: Script): Script {
         cue(original, 'charm-open', t('狼美人请睁眼，请选择魅惑目标。'));
         choice('charm-choice', roleSeat);
         judge(t('狼美人请闭眼。'));
+      }
+      if (e.type === 'dream_catcher.dream' && roleSeat !== undefined) {
+        cue(original, 'dream-open', t('摄梦人请睁眼，请选择梦游目标。'));
+        choice('dream-choice', roleSeat);
+        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('摄梦人请闭眼。'));
       }
       let skipOrderRepeat = false;
       if (e.type === 'speech.order') {

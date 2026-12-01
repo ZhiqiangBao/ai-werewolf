@@ -15,6 +15,7 @@ export interface RoleDataMap {
   hunter: Record<string, unknown>;
   wolf_king: Record<string, unknown>;
   wolf_beauty: { charmed: { night: number; target: Seat } | null; history: { night: number; target: Seat }[] };
+  dream_catcher: { lastTarget: Seat | null; prevTarget: Seat | null; log: { night: number; target: Seat }[] };
   knight: { used: boolean; duel: { day: number; target: Seat; outcome: 'wolf' | 'good' } | null };
   white_wolf_king: Record<string, unknown>;
   miracle_merchant: { gift: { night: number; target: Seat; skill: GiftSkill } | null };
@@ -50,6 +51,7 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   seer: () => ({ checks: [] }), idiot: () => ({ flipped: false }), mirror_maiden: () => ({ roleChecks: [] }),
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
   miracle_merchant: () => ({ gift: null }),
+  dream_catcher: () => ({ lastTarget: null, prevTarget: null, log: [] }),
   wolf_beauty: () => ({ charmed: null, history: [] }), knight: () => ({ used: false, duel: null }),
 };
 function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, state: GameState): boolean {
@@ -61,6 +63,14 @@ function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, 
 }
 
 const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
+  dream_catcher(player, state) {
+    const { lastTarget, prevTarget, log } = player.data;
+    const validTarget = (target: unknown) => target === null || (Number.isInteger(target) && (target as number) >= 1 &&
+      (target as number) <= state.players.length && target !== player.seat);
+    if (!validTarget(lastTarget) || !validTarget(prevTarget) || !Array.isArray(log) || !log.every((entry) => validRecord(entry, 'night', player, state))) {
+      throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+    }
+  },
   knight(player, state) {
     const { used, duel } = player.data;
     const outcome = (duel as Record<string, unknown> | null)?.outcome;
@@ -84,6 +94,10 @@ for (const role of ['villager', 'werewolf', 'hunter', 'wolf_king', 'white_wolf_k
     migrate(data, from, player, game) {
       if (from !== 0) throw new Error(`没有 ${role} 数据版本 ${from} 的迁移`);
       const result = { ...(defaults[role]?.() ?? {}), ...data };
+      if (role === 'dream_catcher' && !Object.hasOwn(data, 'prevTarget') && Array.isArray(result.log)) {
+        const previous = result.log.findLast((entry: { night?: unknown }) => entry?.night === game.day - 1);
+        result.prevTarget = previous?.target ?? null;
+      }
       if (role === 'awakened_wolf') {
         const awakened = result.awakened as { learned: (LearnedAbility & { skill?: Record<string, unknown> }) | null; knifeFromNight: number | null };
         const learned = awakened.learned;
@@ -131,10 +145,13 @@ export function migrateGameState(state: GameState): GameState {
   for (const player of result.players) {
     const ids = new Set<string>();
     for (const instance of player.abilities ?? []) {
-      let version: number;
-      try { version = getAbility(instance.definition).version; }
+      let definition: ReturnType<typeof getAbility>;
+      try { definition = getAbility(instance.definition); }
       catch { throw new UnsupportedRoleDataVersion(`未注册的存档能力：${instance.definition}`); }
-      if (instance.version !== version) throw new UnsupportedRoleDataVersion(`不支持能力 ${instance.definition} 数据版本 ${instance.version}`);
+      if (instance.version !== definition.version) throw new UnsupportedRoleDataVersion(`不支持能力 ${instance.definition} 数据版本 ${instance.version}`);
+      if (definition.validateState && !definition.validateState(instance, player, result)) {
+        throw new UnsupportedRoleDataVersion(`不支持能力 ${instance.definition} 数据的结构`);
+      }
       if (ids.has(instance.id)) throw new UnsupportedRoleDataVersion(`重复的存档能力实例：${instance.id}`);
       ids.add(instance.id);
     }

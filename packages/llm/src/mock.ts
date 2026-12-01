@@ -233,6 +233,18 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
       const targets = options.filter((seat) => !k.wolves.includes(seat));
       return { tool: spec.name, args: { target: pick(r, targets.length ? targets : options) } };
     }
+    case 'dream_catch': {
+      const options = optionsOf(spec, 'target');
+      const previous = p.events.findLast((event) => event.type === 'dream_catcher.dream' && event.day === p.day - 1 && Array.isArray(event.audience) && event.audience.includes(k.me));
+      const fresh = options.filter((seat) => seat !== previous?.payload.target);
+      return { tool: spec.name, args: { target: pick(r, fresh.length ? fresh : options) } };
+    }
+    case 'awakened_dream': {
+      const options = optionsOf(spec, 'targetSeat');
+      const previous = p.events.findLast((event) => event.type === 'awakened.dream' && event.day === p.day - 1 && Array.isArray(event.audience) && event.audience.includes(k.me));
+      const fresh = options.filter((seat) => seat !== previous?.payload.target);
+      return { tool: spec.name, args: { targetSeat: pick(r, fresh.length ? fresh : options) } };
+    }
     case 'seer_inspect': {
       const options = optionsOf(spec, 'target');
       const fresh = options.filter((s) => !k.checks.some((c) => c.target === s));

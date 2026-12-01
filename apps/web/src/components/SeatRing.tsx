@@ -48,6 +48,7 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
   const effectType = effect && p.events.find((event) => event.seq === effect.sourceSeq)?.type;
   const labels = effectType === 'wolf_beauty.charm' ? ['殉情', 'Taken down', '道連れ']
     : effectType === 'knight.duel' ? ['决斗', 'Duel', '決闘']
+      : effectType === 'dream_catcher.dream' || effectType === 'awakened.dream' ? ['梦游', 'Dream', '夢遊']
       : effect ? actionLabels[effect.kind] : null;
   const actionLabel = labels?.[uiLocale === 'en' ? 1 : uiLocale === 'ja' ? 2 : 0] ?? '';
   const deathFor = (seat: number) => deaths.find((d) => d.seat === seat)?.causes ?? ['other' as const];

@@ -1,22 +1,30 @@
-export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'night' | 'other';
+export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'charm' | 'duel' | 'dream' | 'night' | 'other';
 /** 只供页面展示，与模型使用的 Projection 分开传输。 */
 export interface SeatDeathView { seat: number; day: number; causes: DeathCause[] }
 
 export function deathCauses(via: string, causes: readonly string[], god: boolean): DeathCause[] {
+  const knownCause = (cause: string): DeathCause => {
+    if (cause === 'dream_repeat' || cause === 'dream_link') return 'dream';
+    return ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other';
+  };
   if (via === 'white_wolf_king') {
     if (!god) return ['white_wolf_king'];
-    const known = causes.map((cause): DeathCause => ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other');
+    const known = causes.map(knownCause);
     return [...new Set([...known, 'white_wolf_king' as const])];
   }
   if (via !== 'night') return [via === 'exile' || via === 'shot' || via === 'explode' || via === 'charm' || via === 'duel' ? via : 'other'];
   if (!god) return ['night'];
-  const known = causes.map((cause): DeathCause => ['wolf', 'poison', 'guard_and_save', 'merchant_backfire'].includes(cause) ? cause as DeathCause : 'other');
+  const known = causes.map(knownCause);
   return [...new Set(known.length ? known : ['night' as const])];
 }
 
 export interface DeathGlyphLayer { path: string; fill?: string; stroke?: string; width?: number }
 /** 原创具象图标：人物出门、毒瓶、狼头、猎枪、炸弹和月亮。 */
 export const DEATH_GLYPHS: Record<DeathCause, { label: string; shortLabel: string; layers: readonly DeathGlyphLayer[] }> = {
+  dream: { label: '梦死出局', shortLabel: '梦死', layers: [
+    { path: 'M16 3A9 9 0 1 0 21 17 9 9 0 0 1 16 3Z', fill: '#9f8dd0', stroke: '#e2d7ff', width: 1.2 },
+    { path: 'm18 3 1 2 2 .5-2 .5-1 2-.5-2L15 5.5l2.5-.5Z M8 13l5 5 M13 13l-5 5', stroke: '#fff1df', width: 1.5 },
+  ] },
   charm: { label: '殉情出局', shortLabel: '殉情', layers: [
     { path: 'M12 21 3 12C-1 7 5 2 9 5l3 3 3-3c4-3 10 2 6 7Z', fill: '#9b4267', stroke: '#ffd4e1', width: 1.3 },
     { path: 'm12 7-2 4 3 2-2 4', stroke: '#fff1db', width: 1.6 },

@@ -29,6 +29,7 @@ const H = 1080;
 const wolfRoles = new Set(allRoles().filter((role) => role.faction === 'wolf').map((role) => role.id));
 const powerRoles = new Set(allRoles().filter((role) => role.faction === 'good' && role.id !== 'villager').map((role) => role.id));
 const colors: Record<string, string> = {
+  dream_catcher: '#b9a3e5',
   wolf_beauty: '#d987a4',
   knight: '#f2c57c',
   miracle_merchant: '#f2c57c',
@@ -41,6 +42,7 @@ const colors: Record<string, string> = {
   villager: '#b1d4bd',
 };
 const roleIcons: Record<string, string> = {
+  dream_catcher: 'dreamCatcher',
   wolf_beauty: 'wolfBeauty',
   knight: 'knight',
   miracle_merchant: 'gift',
@@ -53,6 +55,7 @@ const roleIcons: Record<string, string> = {
   mirror_maiden: 'eye',
 };
 const paths: Record<string, string> = {
+  dreamCatcher: 'M16 3a8 8 0 1 0 5 13 8 8 0 0 1-5-13Z M6 21l4-4 M5 18l3 1-1 3 M18 4v4 M16 6h4',
   wolfBeauty: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M9 17q3-3 6 0 M12 2l1 2-1 2-1-2Z',
   knight: 'M12 2 4 6v6c0 6 8 10 8 10s8-4 8-10V6Z M8 8l8 8 M16 8l-8 8 M6 16l2 2 M16 18l2-2',
   mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5Z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M8 22h8',
@@ -72,7 +75,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v17-wolf-beauty-knight';
+export const sceneVersion = 'moon-village-video-v18-dream-catcher';
 
 export interface SceneStoryCard {
   headline: string;
@@ -609,6 +612,9 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     if (state.resources.charm) {
       badges.push({ label: t('第{0}夜', state.resources.charm.day) + ' · ' + t('魅惑目标') + ' ' + t('{0}号', state.resources.charm.target), tone: '#d987a4' });
+    }
+    if (state.resources.dream) {
+      badges.push({ label: t('第{0}夜', state.resources.dream.day) + ' · ' + t('梦游目标') + ' ' + t('{0}号', state.resources.dream.target), tone: '#b9a3e5' });
     }
     if (state.resources.duel) {
       const { target, outcome } = state.resources.duel;

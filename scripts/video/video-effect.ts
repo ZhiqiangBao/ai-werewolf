@@ -10,7 +10,7 @@ import { videoText } from './video-locale';
 
 const require = createRequire(import.meta.url);
 const { createCanvas, Path2D } = require(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas');
-export const videoEffectVersion = 'local-impact-motion-v6-wolf-beauty-knight';
+export const videoEffectVersion = 'local-impact-motion-v7-dream-catcher';
 
 /** Only documented action types receive a target label; unrelated targets are not wolf attacks. */
 export function actionTargetLabel(type: string): string | undefined {
@@ -20,14 +20,14 @@ export function actionTargetLabel(type: string): string | undefined {
     'lucky.guard': '守护目标', 'lucky.inspect': '查验目标', 'wolf.kill.result': '狼刀目标',
     'awakened.knife': '狼刀目标', 'white_wolf_king.take': '自爆带走',
     'wolf_king.shot': '开枪目标', 'hunter.shot': '开枪目标', 'shot': '开枪目标',
-    'wolf_beauty.charm.pick': '魅惑目标', 'wolf_beauty.charm': '殉情目标',
+    'wolf_beauty.charm.pick': '魅惑目标', 'wolf_beauty.charm': '殉情目标', 'dream_catcher.dream': '梦游目标', 'awakened.dream': '梦游目标',
     'knight.duel': '决斗目标',
   };
   return labels[type];
 }
 
 type EffectClip = Pick<TimedClip, 'sourceSeq' | 'type' | 'data' | 'text' | 'part' | 'seat' | 'startFrame'>;
-const awakenedActions = new Set(['awakened.mimic', 'awakened.skill', 'mirror.result', 'awakened.knife']);
+const awakenedActions = new Set(['awakened.mimic', 'awakened.skill', 'awakened.dream', 'mirror.result', 'awakened.knife']);
 
 /** A cue can disclose the recorded target, but never advances the replay state. */
 function disclosedCue(script: Script, clip: EffectClip, fact: Script['events'][number]): boolean {

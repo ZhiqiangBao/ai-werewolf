@@ -5,6 +5,7 @@ import type { AbilityInstance } from './abilities';
 import type { Ctx } from './context';
 import { roleData } from './role-data';
 import { hunter } from './roles/hunter';
+import { applyDream } from './roles/dream-catcher';
 import { inspectRole, inspectionKnowledge, inspectionAppendix, mirrorTool } from './roles/inspection';
 import { err, seatParam } from './tools';
 import { seatLabel } from './text';
@@ -18,6 +19,8 @@ export const skipSkill = (locale: string | undefined = 'zh-CN') => action('awake
 export const poisonTool = (seats: Seat[], locale: string | undefined = 'zh-CN') => action('awakened_poison', gameText(locale, '使用模仿毒药'), gameText(locale, '对 targetSeat 使用模仿毒药。填写目标座位号，例如 {"targetSeat":3}。'), seats, locale);
 export const guardTool = (seats: Seat[], locale: string | undefined = 'zh-CN') => action('awakened_guard', gameText(locale, '使用增强守护'), gameText(locale, '对 targetSeat 使用增强守护。填写目标座位号，例如 {"targetSeat":3}。'), seats, locale);
 export const clawTool = (seats: Seat[], locale: string | undefined = 'zh-CN') => action('awakened_claw', gameText(locale, '使用一次额外爪击'), gameText(locale, '对 targetSeat 使用额外爪击。填写目标座位号，例如 {"targetSeat":3}。'), seats, locale);
+
+export const dreamTool = (seats: Seat[], locale: string | undefined = 'zh-CN') => action('awakened_dream', gameText(locale, '使用模仿摄梦'), gameText(locale, '选择一名其他存活玩家成为今晚的梦游者。'), seats, locale);
 
 export const copiedDefinition = (role: string): string => getRole(role).copiedAbility ?? 'none';
 const mirrorTargets = (ctx: Ctx, seat: Seat, instance: AbilityInstance) => ctx.alive().filter((s) => s !== seat && !abilityState(instance, 'mirror').checks.some((c) => c.target === s));
@@ -81,5 +84,43 @@ registerAbility({
     const steps = hunter.onDeath?.(ctx, death) ?? [];
     if (steps.length) state.spent = true;
     return steps.map((step) => ({ ...step, abilityId: instance.id }));
+  },
+});
+
+registerAbility({
+  id: 'dream',
+  version: 1,
+  initialState: () => ({ last: null }),
+  validateState(instance, player, game) {
+    if (!instance.state || typeof instance.state !== 'object' || Array.isArray(instance.state)) return false;
+    const last = instance.state.last;
+    if (last === null) return true;
+    if (!last || typeof last !== 'object' || Array.isArray(last)) return false;
+    const record = last as Record<string, unknown>;
+    return Number.isInteger(record.night) && (record.night as number) >= 1 &&
+      Number.isInteger(record.target) && (record.target as number) >= 1 &&
+      (record.target as number) <= game.players.length && record.target !== player.seat;
+  },
+  catalog: ({ seat, seats, rules }) => [dreamTool(seats.filter((target) => target !== seat), rules.locale), skipSkill(rules.locale)],
+  tools(ctx, seat) {
+    const targets = ctx.alive().filter((target) => target !== seat);
+    return targets.length ? [dreamTool(targets, ctx.rules.locale), skipSkill(ctx.rules.locale)] : [];
+  },
+  apply(ctx, seat, instance, call) {
+    if (call.tool === 'awakened_skip_skill') { skip(ctx, seat); return; }
+    const target = call.args.targetSeat as Seat;
+    const state = abilityState(instance, 'dream');
+    applyDream(ctx, seat, target, state.last);
+    state.last = { night: ctx.state.day, target };
+    ctx.priv([seat], 'awakened.dream', gameText(ctx.rules.locale, '你使用模仿摄梦，选择{0}梦游。', seatLabel(target, ctx.rules.locale)),
+      { target }, awakenedActionRound(ctx, seat, 'skill', target));
+    ctx.state.night!.lines.push(gameText(ctx.rules.locale, '觉醒隐狼（{0}）选择{1}梦游', seatLabel(seat, ctx.rules.locale), seatLabel(target, ctx.rules.locale)));
+  },
+  fallback,
+  appendix(ctx, _seat, instance) {
+    const last = abilityState(instance, 'dream').last;
+    return [last
+      ? gameText(ctx.rules.locale, '模仿摄梦上次选择：第{0}夜 {1}。', last.night, seatLabel(last.target, ctx.rules.locale))
+      : gameText(ctx.rules.locale, '模仿摄梦尚无选择记录。')];
   },
 });

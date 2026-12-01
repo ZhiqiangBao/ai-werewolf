@@ -5,6 +5,12 @@ const times = (role: string, n: number) => Array.from({ length: n }, () => role)
 /** 版型只是数据：人数由身份列表长度决定，流程差异只来自身份列表和规则开关。 */
 export const BUILTIN_PRESETS: PresetDef[] = [
   {
+    id: 'wolf_king_dream12', version: 1, name: '十二人狼王摄梦人',
+    description: '狼人 ×3、狼王、平民 ×4，预言家、女巫、猎人、摄梦人。梦游保护与狼王开枪，屠边，有警长。',
+    roles: [...times('werewolf', 3), 'wolf_king', 'seer', 'witch', 'hunter', 'dream_catcher', ...times('villager', 4)],
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+  },
+  {
     id: 'wolf_beauty_knight12', version: 1, name: '十二人狼美人骑士',
     description: '狼人 ×3、狼美人、平民 ×4，预言家、女巫、骑士、守卫。魅惑殉情与骑士决斗，屠边，有警长。',
     roles: [...times('werewolf', 3), 'wolf_beauty', 'seer', 'witch', 'knight', 'guard', ...times('villager', 4)],

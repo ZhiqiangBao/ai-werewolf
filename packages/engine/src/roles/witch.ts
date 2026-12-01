@@ -115,6 +115,7 @@ export const witch: RoleModule = {
             ? "解药只能救普通狼刀的攻击目标；额外爪击与普通狼刀目标相同时也会被这瓶解药挡住；{0}。{1}"
             : "解药只能用于当晚狼人的攻击目标；{0}。{1}", self, v['witch.bothPotionsSameNight'] ? gameText(rules.locale, "一夜可以同时使用两瓶药。") : gameText(rules.locale, "一夜不能同时使用两瓶药。")) + sentenceSeparator +
         gameText(rules.locale, "毒药可以用于其他存活玩家，包括狼人的攻击目标；不能对自己使用，也可以选择不用药。用药选择在游戏期间不公开，用药目标不会收到通知。"),
+      ...(rules.roles.includes('dream_catcher') ? [gameText(rules.locale, '解药或毒药使用后照常消耗，不因摄梦保护而返还；法官不告知梦游选择，也不告知药物是否被摄梦保护阻挡。')] : []),
     ];
   },
 
@@ -125,6 +126,7 @@ export const witch: RoleModule = {
   appendix(ctx, seat) {
     const p = potions(ctx, seat);
     const lines = [gameText(ctx.rules.locale, "药品：解药{0}，毒药{1}。", p.antidote ? gameText(ctx.rules.locale, "未使用") : gameText(ctx.rules.locale, "已使用"), p.poison ? gameText(ctx.rules.locale, "未使用") : gameText(ctx.rules.locale, "已使用"))];
+    if (ctx.rules.roles.includes('dream_catcher')) lines.push(gameText(ctx.rules.locale, '解药或毒药使用后照常消耗，不因摄梦保护而返还；法官不告知梦游选择，也不告知药物是否被摄梦保护阻挡。'));
     return lines;
   },
 

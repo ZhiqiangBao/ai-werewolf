@@ -63,6 +63,10 @@ export interface NightState {
   /** 狼人合并后的原始刀口。undefined 表示本夜狼人没有行动，null 表示空刀。 */
   knife?: Seat | null;
   lines: string[];
+  /** 原生摄梦人本夜目标；旧存档可缺省。 */
+  dreamTarget?: Seat;
+  /** 复制能力本夜已生效的摄梦关系；旧存档可缺省。 */
+  dreamLinks?: { actor: Seat; target: Seat }[];
 }
 
 export interface PendingDeaths {

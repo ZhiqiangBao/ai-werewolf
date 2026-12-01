@@ -58,6 +58,7 @@ export function buildRuleCard(rules: RuleSet): string {
   const causes: string[] = [];
   const attackBlockers = [
     ...(has('guard') ? [gameText(rules.locale, "守卫的保护")] : []),
+    ...(has('dream_catcher') ? [gameText(rules.locale, "摄梦的保护")] : []),
     ...(has('miracle_merchant') ? [gameText(rules.locale, "幸运儿的守护")] : []),
     ...(has('awakened_wolf') && has('guard') ? [gameText(rules.locale, "模仿守卫的保护")] : []),
     ...(has('witch') ? [gameText(rules.locale, "女巫的解药")] : []),
@@ -66,13 +67,15 @@ export function buildRuleCard(rules: RuleSet): string {
   if (hasWolfAttack) causes.push(attackBlockers.length
     ? gameText(rules.locale, "狼人选择攻击玩家，且攻击未被{0}阻止时，该玩家出局。", naturalList(attackBlockers, rules.locale, 'or'))
     : gameText(rules.locale, "狼人选择攻击玩家时，该玩家出局。"));
-  if (has('witch')) causes.push(has('awakened_wolf')
+  if (has('witch')) causes.push(has('dream_catcher')
+    ? gameText(rules.locale, has('awakened_wolf') ? '女巫或模仿女巫使用毒药，且毒药未被本局可用的防护挡住时，目标出局。' : '女巫使用毒药，且毒药未被摄梦保护挡住时，目标出局。')
+    : has('awakened_wolf')
     ? gameText(rules.locale, has('guard')
       ? "女巫或模仿女巫使用毒药，且毒药未被本局可用的防护挡住时，目标出局。"
       : "女巫或模仿女巫使用毒药时，目标出局。")
     : gameText(rules.locale, "女巫使用毒药时，目标出局。"));
   if (has('miracle_merchant')) {
-    causes.push(gameText(rules.locale, "幸运儿使用毒药时，目标出局。"));
+    causes.push(gameText(rules.locale, has('dream_catcher') ? '幸运儿使用毒药，且毒药未被摄梦保护挡住时，目标出局。' : '幸运儿使用毒药时，目标出局。'));
     causes.push(gameText(rules.locale, "奇迹商人向狼人赠予技能后，商人因反噬出局；守护和解药不能阻止反噬。"));
   }
   if (has('wolf_king')) causes.push(gameText(rules.locale, "狼王获准并实际开枪后，被击中的玩家出局。"));
@@ -92,6 +95,9 @@ export function buildRuleCard(rules: RuleSet): string {
     canHunterBeShot
   );
   if (has('wolf_beauty')) causes.push(gameText(rules.locale, '狼美人被放逐且胜负未分时，当夜被魅惑的存活目标殉情出局。'));
+  if (has('dream_catcher')) causes.push(gameText(rules.locale, '摄梦人连续两夜选择同一梦游者，或摄梦人夜间出局时，其当夜梦游者出局。'));
+  if (has('dream_catcher') && has('witch')) causes.push(gameText(rules.locale, '梦游保护与女巫解药同时作用于刀口时，解药照常消耗，梦游保护本身不触发同守同救。'));
+  if (has('dream_catcher') && hasGuardAndSaveOut) causes.push(gameText(rules.locale, '若同一刀口另有守卫或本局适用的守护与解药同时作用，仍按同守同救规则出局；连梦不提供梦游保护。'));
   if (has('knight')) causes.push(gameText(rules.locale, '骑士发起决斗时，狼人目标或决斗失败的骑士出局。'));
   if (canHunterCauseShot) causes.push(gameText(rules.locale, "猎人获准并实际开枪后，被击中的玩家出局。"));
   const sentenceSeparator = isEnglishGameLocale(rules.locale) ? ' ' : '';
@@ -187,7 +193,9 @@ export function buildRuleCard(rules: RuleSet): string {
 
   if (has('wolf_king')) {
     if (hasHunter && canHunterBeShot) L.push(gameText(rules.locale, '· 本局狼王开枪采用 WPL 判例。'));
-    L.push(gameText(rules.locale, '· 狼王：被放逐、死于狼刀或同守同救时，若胜负未分，法官私下询问本人是否向一名存活玩家开枪；死因包含毒药或自爆时不能开枪。'));
+    L.push(gameText(rules.locale, has('dream_catcher')
+      ? '· 狼王：被放逐、死于狼刀或同守同救时，若胜负未分，法官私下询问本人是否向一名存活玩家开枪；死因包含毒药、自爆、连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。'
+      : '· 狼王：被放逐、死于狼刀或同守同救时，若胜负未分，法官私下询问本人是否向一名存活玩家开枪；死因包含毒药或自爆时不能开枪。'));
     if (hasHunter && hunterShotVersion === 2 && rules.deathResolutionVersion === 2) L.push(gameText(rules.locale, '· 狼王被猎人开枪带走时，也可能在胜负未分且不含禁枪死因时开枪。'));
     L.push(gameText(rules.locale, v['hunter.declineReveals'] ? '· 狼王开枪或放弃时均公开狼王身份。' : '· 狼王开枪公开狼王身份及目标；放弃不公开身份。'));
     if (canExplode) L.push(gameText(rules.locale, '· 狼王可以按本局自爆窗口自爆，公开狼王身份且不能开枪。'));

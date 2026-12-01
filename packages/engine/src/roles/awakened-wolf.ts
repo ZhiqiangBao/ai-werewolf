@@ -25,7 +25,7 @@ const action = (name: string, title: string, description: string, seats?: Seat[]
 const mimicTool = (seats: Seat[], locale: string | undefined = 'zh-CN') => action('awakened_mimic', gameText(locale, "模仿一名玩家"), gameText(locale, "模仿 targetSeat 指定的玩家。填写目标座位号，例如 {\"targetSeat\":3}。"), seats, locale);
 const waitTool = (locale: string | undefined = 'zh-CN') => action('awakened_wait', gameText(locale, "本夜暂不模仿"), gameText(locale, "本夜不模仿。无参数，填写 {}。"), undefined, locale);
 export const awakenedWolf: RoleModule = {
-  abilityCatalog: ['mirror', 'poison', 'guard', 'wolf', 'hunter', 'none'],
+  abilityCatalog: ['mirror', 'poison', 'guard', 'wolf', 'hunter', 'none', 'dream'],
   id: 'awakened_wolf', name: '觉醒隐狼', faction: 'wolf', category: 'wolf', maxPerGame: 1,
   inspectAs: 'good', wolfTeam: false, canExplode: false,
   summary: '不与小狼互认、不能自爆。整局模仿一次，立即改变具体身份查验表现，当夜结束获得技能；其余狼人全灭后下一夜继承刀权。',
@@ -63,6 +63,7 @@ export const awakenedWolf: RoleModule = {
           ? "模仿猎人：学习夜天亮出局时，按猎人规则判断是否可开枪；若猎枪造成你的出局，且胜负未分、枪仍可用，可继续选择开枪或放弃。"
           : "模仿猎人：学习夜天亮出局时，开枪条件与猎人规则相同；若胜负已分，不再发动开枪技能。"
         : "模仿猎人：学习夜天亮出局时，开枪条件与猎人规则相同。")] : []),
+      ...(skill?.kind === 'hunter' && ctx.rules.roles.includes('dream_catcher') ? [gameText(ctx.rules.locale, '模仿猎人出局原因包含连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。')] : []),
       d.knifeFromNight === null ? gameText(ctx.rules.locale, "尚未继承狼刀。") : gameText(ctx.rules.locale, "已从第{0}夜起继承普通狼刀，每夜独立落刀。", d.knifeFromNight),
       inspectionAppendix(ctx, seat, allRoleChecks(ctx, seat)),
     ];
@@ -78,8 +79,10 @@ export const awakenedWolf: RoleModule = {
       : rules.deathResolutionVersion === 2
         ? "模仿猎人：学习夜结束后取得猎人技能；学习夜天亮出局时，开枪条件与猎人规则相同；若胜负已分，不再发动开枪技能。"
         : "模仿猎人：学习夜结束后取得猎人技能；学习夜天亮出局时，开枪条件与猎人规则相同。") : undefined;
+    if (has('hunter') && has('dream_catcher')) details.push(gameText(rules.locale, '模仿猎人出局原因包含连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。'));
     if (has('mirror_maiden')) details.push(gameText(rules.locale, "模仿魔镜：独立查验具体身份，不可重复。") + (rules.inspectionVersion === 2 ? gameText(rules.locale, '也可以选择本夜不查验。') : ''));
     if (has('witch')) details.push(gameText(rules.locale, "模仿女巫：独立一毒无解药，不继承已用库存。"));
+    if (has('dream_catcher')) details.push(gameText(rules.locale, '模仿摄梦：从技能启用后可选择梦游者或跳过，使用独立梦游记录；连续两夜选择同一人或自身夜死的连带按摄梦规则结算。'));
     if (has('guard')) details.push(gameText(rules.locale, "模仿守卫：独立记录，可自守不可连守，也可以阻挡毒药。"));
     if (has('werewolf')) details.push(gameText(rules.locale, isUnifiedNightOrder
       ? "模仿狼人：获得一次额外爪击；其他普通狼人全部出局后的夜间，可在觉醒隐狼轮次选择发动或保留。额外爪击按狼刀结算。"

@@ -10,6 +10,8 @@ const CAUSE_LABEL: Record<string, string> = {
   poison: '毒药',
   guard_and_save: '同守同救',
   merchant_backfire: '商人反噬',
+  dream_repeat: '连梦出局',
+  dream_link: '梦游连带',
 };
 
 export const nightSteps: Record<string, StepHandler> = {
@@ -56,6 +58,25 @@ export const nightSteps: Record<string, StepHandler> = {
         const set = byTarget.get(r.attack.target) ?? new Set<string>();
         for (const c of r.causes) set.add(c);
         byTarget.set(r.attack.target, set);
+      }
+      // 一梦同死可继续传播：目标也可能是本夜已行动的另一名摄梦能力持有者。
+      const nativeDreamer = ctx.seatsOf('dream_catcher', false)[0];
+      const links = [...(night.dreamLinks ?? [])];
+      if (nativeDreamer !== undefined && night.dreamTarget !== undefined) links.push({ actor: nativeDreamer, target: night.dreamTarget });
+      const linked = new Set<{ actor: Seat; target: Seat }>();
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const link of links) {
+          if (linked.has(link) || !byTarget.has(link.actor) || !ctx.isAlive(link.target)) continue;
+          linked.add(link);
+          const causes = byTarget.get(link.target) ?? new Set<string>();
+          const wasDead = byTarget.has(link.target);
+          causes.add('dream_link');
+          byTarget.set(link.target, causes);
+          night.lines.push(gameText(ctx.rules.locale, '摄梦者（{0}）夜间出局，连带{1}梦游出局', seatLabel(link.actor, ctx.rules.locale), seatLabel(link.target, ctx.rules.locale)));
+          if (!wasDead) changed = true;
+        }
       }
       const deaths = [...byTarget.entries()]
         .filter(([seat]) => ctx.isAlive(seat))

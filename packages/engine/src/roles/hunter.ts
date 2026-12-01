@@ -41,12 +41,14 @@ export const hunter: RoleModule = {
         ? gameText(rules.locale, "猎人：以下出局原因符合本局开枪条件时，可开枪带走一名存活玩家，也可放弃：{0}。", can.join(isEnglishGameLocale(rules.locale) ? ', ' : '、'))
         : gameText(rules.locale, "猎人：本局没有可开枪的出局原因。")),
         (hunterPoisonIsExcluded(rules) ? gameText(rules.locale, "出局原因包含毒药时不能开枪。") : ''),
+        (rules.roles.includes('dream_catcher') ? gameText(rules.locale, '出局原因包含连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。') : ''),
         (hasShootCause ? gameText(rules.locale, "符合发动条件时，法官私下询问本人；开枪结果和猎人表现公开。{0}", v['hunter.declineReveals'] ? gameText(rules.locale, "放弃开枪也会公开身份。") : gameText(rules.locale, "放弃开枪不公开身份。")) : ''),
         (rules.deathResolutionVersion === 2 ? gameText(rules.locale, "若胜负已分，不再发动开枪技能。") : ''),
     ].filter(Boolean).join(isEnglishGameLocale(rules.locale) ? ' ' : '')];
   },
 
   appendix: (ctx) => [[gameText(ctx.rules.locale, "是否可开枪由本局配置的出局原因决定；符合条件时，法官才会私下询问。你可以选择开枪或放弃。开枪会公开你的身份。"),
+    (ctx.rules.roles.includes('dream_catcher') ? gameText(ctx.rules.locale, '出局原因包含连梦或梦游连带时不能开枪，即使同时包含可开枪的死因也不能开枪。') : ''),
     (ctx.rules.deathResolutionVersion === 2 ? gameText(ctx.rules.locale, "若胜负已分，不再发动开枪技能。") : '')].filter(Boolean).join(isEnglishGameLocale(ctx.rules.locale) ? ' ' : '')],
 
   onDeath(ctx, death: DeathRecord) {
@@ -147,7 +149,7 @@ export function hunterCanShootOnShot(rules: RuleSet): boolean {
 /** 迁移和实际死亡职责共用当局的死因规则，不能把所有已处理死亡都当作开过枪。 */
 export function canHunterShoot(rules: RuleSet, death: DeathRecord): boolean {
   const causes = death.causes;
-  if (causes.includes('white_wolf_king')) return false;
+  if (causes.includes('white_wolf_king') || causes.includes('dream_repeat') || causes.includes('dream_link')) return false;
   const allowed = (key: string) => rules.values[key] === true;
   if (causes.includes('poison') && !allowed('hunter.shootOnPoison')) return false;
   return (causes.includes('wolf') && allowed('hunter.shootOnKnife')) ||

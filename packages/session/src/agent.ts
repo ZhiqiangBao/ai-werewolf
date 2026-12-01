@@ -380,6 +380,8 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     lucky_guard: '已提交对 {0} 使用幸运儿守护。', wolf_king_shoot: '已提交对 {0} 开枪。',
     white_wolf_king_explode: '已提交自爆并带走 {0}。',
     wolf_beauty_charm: '已提交魅惑 {0}。',
+    dream_catch: '已提交让 {0} 梦游。',
+    awakened_dream: '已提交对 {0} 使用模仿摄梦。',
     knight_duel: '已提交向 {0} 发起决斗。',
   };
   const target = args.targetSeat ?? args.candidateSeat ?? args.recipientSeat ?? args.target;

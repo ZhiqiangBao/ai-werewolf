@@ -119,6 +119,7 @@ const deathShortLabels = [
   ['white_wolf_king', '带走', 'Taken', '道連れ'],
   ['charm', '殉情', 'Charm', '魅了'],
   ['duel', '决斗', 'Duel', '決闘'],
+  ['dream', '梦死', 'Dream', '夢死'],
   ['merchant_backfire', '反噬', 'Backfire', '反動'],
   ['night', '夜晚', 'Night', '夜間'], ['other', '其他', 'Other', 'その他'],
 ] as const;

@@ -65,7 +65,7 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       return [operation(tool, 'mirror_inspect', tool.title, tool.description, {}, { targetSeat: 'targetSeat' }, rules.locale),
         operation(tool, 'mirror_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '本夜不查验。无参数，填写 {}。'), { targetSeat: null }, undefined, rules.locale)];
     }
-    if (tool.name === 'wolf_beauty_charm' || tool.name === 'knight_duel') {
+    if (tool.name === 'wolf_beauty_charm' || tool.name === 'knight_duel' || tool.name === 'dream_catch') {
       return [operation(tool, tool.name, tool.title, gameText(rules.locale, '{0}。{1} 填目标座位号，例如 {2}。', tool.title, 'targetSeat', JSON.stringify({ targetSeat: 3 })), {}, { targetSeat: 'target' }, rules.locale)];
     }
     const targets: Record<string, [string, string, string, string, string, string]> = {

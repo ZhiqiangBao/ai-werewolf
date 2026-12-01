@@ -51,11 +51,12 @@ export interface DerivedResources {
     result: string;
   }[];
   charm?: { day: number; target: number };
+  dream?: { day: number; target: number };
   duel?: { target: number; outcome?: 'wolf' | 'good' };
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|占い|魔女|騎士|猟師/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|占い|魔女|騎士|猟師|夢守/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -88,6 +89,8 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
     case 'wolf_beauty.charm.pick':
     case 'wolf_beauty.charm':
       return 'wolf_beauty';
+    case 'dream_catcher.dream':
+      return 'dream_catcher';
     case 'knight.duel':
     case 'knight.duel.wolf':
     case 'knight.duel.good':
@@ -97,6 +100,7 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
     case 'awakened.inherit':
     case 'awakened.activated':
     case 'awakened.mimic':
+    case 'awakened.dream':
     case 'awakened.skill':
       return 'awakened_wolf';
     default:
@@ -143,6 +147,7 @@ export function deriveWarReportAndResources(
   let waitedNights = 0;
   const inspections: DerivedResources['inspections'] = [];
   let charm: DerivedResources['charm'];
+  let dream: DerivedResources['dream'];
   let duel: DerivedResources['duel'];
   const firstRoleTriggers = new Map<string, number>();
   const warReport: WarReportItem[] = [];
@@ -178,6 +183,7 @@ export function deriveWarReportAndResources(
     }
     if (e.type === 'merchant.wait') waitedNights++;
     if (e.type === 'wolf_beauty.charm.pick' && typeof p.target === 'number') charm = { day: e.day, target: p.target };
+    if ((e.type === 'dream_catcher.dream' || e.type === 'awakened.dream') && typeof p.target === 'number') dream = { day: e.day, target: p.target };
     if (e.type === 'knight.duel' && typeof p.target === 'number') duel = { target: p.target };
     if ((e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.target === 'number') {
       duel = { target: p.target, outcome: e.type === 'knight.duel.wolf' ? 'wolf' : 'good' };
@@ -227,6 +233,7 @@ export function deriveWarReportAndResources(
       merchant: merchantAuthorized ? { known: true, gifted, waitedNights } : { known: false, gifted: null, waitedNights: 0 },
       inspections,
       ...(charm ? { charm } : {}),
+      ...(dream ? { dream } : {}),
       ...(duel ? { duel } : {}),
       firstRoleTriggers,
     },

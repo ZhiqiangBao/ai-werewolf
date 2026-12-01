@@ -22,6 +22,7 @@ export function actionCardForClip(script: Script, clip: TimedClip) {
 }
 
 export function actionCardLabel(kind: SkillEffectKind, locale: string, eventType?: string): string {
+  if (eventType === 'dream_catcher.dream' || eventType === 'awakened.dream') return locale.startsWith('en') ? 'Dream' : locale.startsWith('ja') ? '夢遊' : '梦游';
   if (eventType === 'wolf_beauty.charm') return locale.startsWith('en') ? 'Taken down' : locale.startsWith('ja') ? '道連れ' : '殉情';
   if (eventType === 'knight.duel') return locale.startsWith('en') ? 'Duel' : locale.startsWith('ja') ? '決闘' : '决斗';
   if (eventType === 'white_wolf_king.take') return locale.startsWith('en') ? 'Take out' : locale.startsWith('ja') ? '道連れ' : '自爆带走';
