@@ -29,6 +29,8 @@ const H = 1080;
 const wolfRoles = new Set(allRoles().filter((role) => role.faction === 'wolf').map((role) => role.id));
 const powerRoles = new Set(allRoles().filter((role) => role.faction === 'good' && role.id !== 'villager').map((role) => role.id));
 const colors: Record<string, string> = {
+  gargoyle: '#a9a6bf',
+  gravekeeper: '#91c5ad',
   dream_catcher: '#b9a3e5',
   wolf_beauty: '#d987a4',
   knight: '#f2c57c',
@@ -42,6 +44,8 @@ const colors: Record<string, string> = {
   villager: '#b1d4bd',
 };
 const roleIcons: Record<string, string> = {
+  gargoyle: 'gargoyle',
+  gravekeeper: 'gravekeeper',
   dream_catcher: 'dreamCatcher',
   wolf_beauty: 'wolfBeauty',
   knight: 'knight',
@@ -55,6 +59,8 @@ const roleIcons: Record<string, string> = {
   mirror_maiden: 'eye',
 };
 const paths: Record<string, string> = {
+  gargoyle: 'M3 5 7 8l5-3 5 3 4-3-1 10-8 7-8-7Z M7 12l3 1 M17 12l-3 1 M9 17l3-1 3 1 M6 3l2 3 M18 3l-2 3',
+  gravekeeper: 'M4 22V11a8 8 0 0 1 16 0v11 M2 22h20 M12 6v10 M8 10h8 M8 20h8',
   dreamCatcher: 'M16 3a8 8 0 1 0 5 13 8 8 0 0 1-5-13Z M6 21l4-4 M5 18l3 1-1 3 M18 4v4 M16 6h4',
   wolfBeauty: 'M4 8 7 4l5 3 5-3 3 4-1 9-7 5-7-5Z M7 11l3 2 M17 11l-3 2 M9 17q3-3 6 0 M12 2l1 2-1 2-1-2Z',
   knight: 'M12 2 4 6v6c0 6 8 10 8 10s8-4 8-10V6Z M8 8l8 8 M16 8l-8 8 M6 16l2 2 M16 18l2-2',
@@ -75,7 +81,7 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v18-dream-catcher';
+export const sceneVersion = 'moon-village-video-v19-gargoyle-gravekeeper';
 
 export interface SceneStoryCard {
   headline: string;
@@ -623,7 +629,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     if (state.resources.inspections.length > 0) {
       const last = state.resources.inspections[state.resources.inspections.length - 1];
       const resLabel = last.result === 'good' ? t('好人') : last.result === 'wolf' ? t('狼人') : last.result;
-      badges.push({ label: t('查验目标') + ' ' + t('{0}号', last.target) + ' · ' + resLabel, tone: '#c3a6f6' });
+      badges.push({ label: t(last.kind === 'autopsy' ? '验尸目标' : '查验目标') + ' ' + t('{0}号', last.target) + ' · ' + resLabel, tone: '#c3a6f6' });
     }
 
     let rx = innerX;

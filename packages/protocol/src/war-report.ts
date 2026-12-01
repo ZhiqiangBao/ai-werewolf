@@ -49,6 +49,7 @@ export interface DerivedResources {
     actor: number;
     target: number;
     result: string;
+    kind?: 'autopsy';
   }[];
   charm?: { day: number; target: number };
   dream?: { day: number; target: number };
@@ -56,7 +57,7 @@ export interface DerivedResources {
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|占い|魔女|騎士|猟師|夢守/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|狼美人|骑士|摄梦人|石像鬼|守墓人|奇迹商人|checked|seer|witch|guard|hunter|wolf|\bknight\b|\bdream catcher\b|\bgargoyle\b|\bgravekeeper\b|占い|魔女|騎士|猟師|夢守|ガーゴイル|墓守/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -91,6 +92,14 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
       return 'wolf_beauty';
     case 'dream_catcher.dream':
       return 'dream_catcher';
+    case 'gargoyle.result':
+    case 'gargoyle.skip':
+    case 'gargoyle.inherit':
+    case 'gargoyle.knife':
+      return 'gargoyle';
+    case 'gravekeeper.result':
+    case 'gravekeeper.none':
+      return 'gravekeeper';
     case 'knight.duel':
     case 'knight.duel.wolf':
     case 'knight.duel.good':
@@ -196,6 +205,14 @@ export function deriveWarReportAndResources(
     if (e.type === 'mirror.result' && typeof p.target === 'number' && typeof p.roleName === 'string') {
       const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
       inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.roleName });
+    }
+    if (e.type === 'gargoyle.result' && typeof p.target === 'number' && typeof p.roleName === 'string') {
+      const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
+      inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.roleName });
+    }
+    if (e.type === 'gravekeeper.result' && typeof p.target === 'number' && (p.alignment === 'wolf' || p.alignment === 'good')) {
+      const actor = Array.isArray(e.audience) && e.audience.length === 1 ? e.audience[0] : (options.playerSeat ?? 0);
+      inspections.push({ sourceSeq: e.sourceSeq, day: e.day, actor, target: p.target, result: p.alignment, kind: 'autopsy' });
     }
 
     // Skip non-fact or merged-announcement duplicates so each outcome is recorded once.

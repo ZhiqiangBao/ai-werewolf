@@ -114,6 +114,14 @@ export function replay(script: Script, seq: number): ReplayState {
     if (e.audience === 'public' && (e.type === 'knight.duel.wolf' || e.type === 'knight.duel.good') && typeof p.target === 'number') {
       state.alignments.set(p.target, e.type === 'knight.duel.wolf' ? 'wolf' : 'good');
     }
+    const ownPrivate = script.perspective === 'player' && typeof script.playerSeat === 'number' &&
+      Array.isArray(e.audience) && e.audience.includes(script.playerSeat);
+    if (ownPrivate && e.type === 'gargoyle.result' && typeof p.target === 'number' && typeof p.role === 'string') {
+      state.revealed.set(p.target, p.role);
+    }
+    if (ownPrivate && e.type === 'gravekeeper.result' && typeof p.target === 'number' && (p.alignment === 'wolf' || p.alignment === 'good')) {
+      state.alignments.set(p.target, p.alignment);
+    }
     if (e.audience === 'public' && e.type === 'white_wolf_king.take' && typeof p.target === 'number') {
       state.alive.delete(p.target);
       state.deaths.set(p.target, deathCauses('white_wolf_king', [...(pendingDeaths.get(p.target) ?? []), 'white_wolf_king'], script.perspective === 'god'));

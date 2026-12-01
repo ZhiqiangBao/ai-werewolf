@@ -11,7 +11,7 @@ import { copiedDefinition, poisonTool, guardTool, clawTool, skipSkill } from '..
 import { roleData } from '../role-data';
 import { allRoleChecks, inspectionAppendix, inspectionKnowledge, mirrorTool } from './inspection';
 import { isUnifiedAwakenedNight } from '../rules';
-import { askAwakenedKnife, awakenedActionRound, awakenedEmptyKillTool, awakenedKillTool, decideAwakenedKnife, fallbackAwakenedKnife } from '../awakened-night';
+import { askAwakenedKnife, awakenedActionRound, awakenedKnifeSeats, awakenedEmptyKillTool, awakenedKillTool, decideAwakenedKnife, fallbackAwakenedKnife } from '../awakened-night';
 
 const data = (ctx: Ctx, seat: Seat) => roleData(ctx.player(seat), 'awakened_wolf').awakened;
 const learnedAbility = (ctx: Ctx, seat: Seat) => {
@@ -44,6 +44,11 @@ export const awakenedWolf: RoleModule = {
       ctx.player(seat).data.awakened = { learned: null, knifeFromNight: null };
       ctx.player(seat).data.roleChecks = [];
     }
+  },
+  soloWolfKnife(ctx) {
+    if (ctx.rules.awakenedNightVersion === 3 && awakenedKnifeSeats(ctx).length) return [{ type: 'night:werewolf', awakenedKnife: true }];
+    if (ctx.rules.awakenedNightVersion === 2 && ctx.seatsOf('awakened_wolf').length) return [{ type: 'night:awakened_knife' }];
+    return [];
   },
   inspectRole: (ctx, seat) => data(ctx, seat).learned?.role ?? 'awakened_wolf',
   knowledge: inspectionKnowledge,

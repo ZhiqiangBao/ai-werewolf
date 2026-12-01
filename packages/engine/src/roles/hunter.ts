@@ -123,7 +123,7 @@ export function resolveShot(ctx: Ctx, step: Step, seat: Seat, target: Seat | nul
 export function hunterAllowedCauseNames(rules: RuleSet): string[] {
   const v = rules.values;
   const hasMerchant = rules.roles.includes('miracle_merchant');
-  const hasWolfAttack = rules.roles.some((id) => id === 'werewolf' || id === 'awakened_wolf' || id === 'wolf_king' || id === 'white_wolf_king');
+  const hasWolfAttack = rules.roles.some((id) => id === 'werewolf' || id === 'awakened_wolf' || id === 'wolf_king' || id === 'white_wolf_king' || id === 'gargoyle');
   const hasPoison = rules.roles.includes('witch') || hasMerchant;
   const hasGuardAndSave = (rules.roles.includes('guard') || hasMerchant) && rules.roles.includes('witch') && v['resolve.guardAndSaveKills'] === true;
   return [

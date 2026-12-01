@@ -13,6 +13,8 @@ const roleRelicFallback: Record<string, string> = {
   wolf_beauty: 'werewolf',
   knight: 'hunter',
   dream_catcher: 'guard',
+  gargoyle: 'awakened_wolf',
+  gravekeeper: 'seer',
 };
 export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(roleRelicFallback[visibleRole] ?? visibleRole));
 export const skillRelicCell = (kind: SkillEffectKind) => skillCells[kind];
@@ -102,11 +104,11 @@ export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq
     case 'badge.transfer': kind = 'badge'; target = p.to; break;
     case 'lucky.poison': case 'witch.poison': kind = 'poison'; break;
     case 'wolf_king.shot': case 'hunter.shot': case 'knight.duel': kind = 'shot'; break;
-    case 'lucky.inspect': case 'seer.result': case 'mirror.result': kind = 'inspect'; break;
+    case 'lucky.inspect': case 'seer.result': case 'mirror.result': case 'gargoyle.result': kind = 'inspect'; break;
     case 'lucky.guard': case 'guard.protect': case 'dream_catcher.dream': case 'awakened.dream': kind = 'guard'; break;
     case 'wolf.kill.result': kind = 'wolf'; target = p.knife; break;
     case 'white_wolf_king.take': case 'wolf_beauty.charm': kind = 'wolf'; break;
-    case 'awakened.knife': kind = 'wolf'; break;
+    case 'awakened.knife': case 'gargoyle.knife': kind = 'wolf'; break;
     case 'awakened.mimic': kind = 'mimic'; break;
     case 'awakened.skill':
       kind = p.tool === 'awakened_poison' ? 'poison' : p.tool === 'awakened_guard' ? 'guard' : p.tool === 'awakened_claw' ? 'wolf' : undefined;

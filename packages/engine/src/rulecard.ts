@@ -31,7 +31,11 @@ export function buildRuleCard(rules: RuleSet): string {
   const phaseNames = new Map<string, string>();
   for (const m of mods) {
     if (m.nightPhase) { phaseOwner.set(m.nightPhase.id, m); phaseNames.set(m.nightPhase.id, gameText(rules.locale, m.name)); }
-    for (const phase of m.nightPhases ?? []) { phaseOwner.set(phase.id, m); phaseNames.set(phase.id, gameText(rules.locale, phase.name)); }
+    for (const phase of m.nightPhases ?? []) {
+      if (phase.shared) continue;
+      phaseOwner.set(phase.id, m);
+      phaseNames.set(phase.id, gameText(rules.locale, phase.name));
+    }
   }
   const gods = mods.filter((m) => m.category === 'god').map((m) => gameText(rules.locale, m.name));
   const hasHunter = mods.some((m) => m.id === 'hunter');
@@ -63,7 +67,7 @@ export function buildRuleCard(rules: RuleSet): string {
     ...(has('awakened_wolf') && has('guard') ? [gameText(rules.locale, "模仿守卫的保护")] : []),
     ...(has('witch') ? [gameText(rules.locale, "女巫的解药")] : []),
   ];
-  const hasWolfAttack = has('werewolf') || has('awakened_wolf') || hasSharedWolfTeam;
+  const hasWolfAttack = has('werewolf') || hasSharedWolfTeam || mods.some((mod) => mod.soloWolfKnife);
   if (hasWolfAttack) causes.push(attackBlockers.length
     ? gameText(rules.locale, "狼人选择攻击玩家，且攻击未被{0}阻止时，该玩家出局。", naturalList(attackBlockers, rules.locale, 'or'))
     : gameText(rules.locale, "狼人选择攻击玩家时，该玩家出局。"));
@@ -148,6 +152,7 @@ export function buildRuleCard(rules: RuleSet): string {
     gameText(rules.locale, "· 夜间行动顺序：{0}。某身份没有可以行动的玩家时，法官不再询问该身份。", nightOrderNames.join(' → ')),
   );
   if (hasWolfAttack) L.push(gameText(rules.locale, "· 狼人的攻击不会取消目标当夜尚未完成的行动。"));
+  if (has('gravekeeper')) L.push(gameText(rules.locale, '· 从第2夜起，守墓人的上一日放逐阵营通知在开夜时自动发送，先于夜间主动行动，无需提交。'));
   if (has('witch')) L.push(gameText(rules.locale, has('awakened_wolf')
     ? "· 女巫或模仿女巫的毒药不会取消目标当夜尚未完成的行动。"
     : "· 女巫的毒药不会取消目标当夜尚未完成的行动。"));
@@ -182,6 +187,7 @@ export function buildRuleCard(rules: RuleSet): string {
     L.push(gameText(rules.locale, '· 同一玩家同夜的本职和获赐查验不能选同一目标；两次毒药不能选同一目标；两次守护不能选同一目标。不同玩家的选择互不公开，也可以选择同一目标。'));
     if (v['guard.noConsecutive']) L.push(gameText(rules.locale, '· 守卫获赐守护时，两次守护都不能选择本人前一夜实际守过的目标；前一夜空守或跳过不产生禁守目标。'));
   }
+  if (has('gargoyle')) L.push(gameText(rules.locale, '· 普通狼队与石像鬼互不知晓身份；石像鬼接刀前不参与普通狼队行动。'));
   if (has('wolf_beauty')) L.push(gameText(rules.locale, '· 狼美人参与狼队行动，但不能自爆。'));
   if (has('wolf_beauty')) {
     L.push(gameText(rules.locale, '· 狼美人仅在被放逐且胜负未分时触发殉情；死于狼刀、毒药、同守同救或决斗时不触发。'));

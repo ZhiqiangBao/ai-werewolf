@@ -1,5 +1,5 @@
 import type { ParamSpec, Projection, Seat, ToolCall, ToolSpec } from '@werewolf/protocol';
-import { exposeAction, simulationTools } from '@werewolf/protocol';
+import { exposeAction, gameText, simulationTools } from '@werewolf/protocol';
 import type { Adapter, DecideRequest, DecideResult } from './types';
 
 type Rand = () => number;
@@ -44,10 +44,13 @@ function know(p: Projection): Knowledge {
   const checks: Check[] = [];
   const claimedSeers: Seat[] = [];
   const accused: Seat[] = [];
+  const knownWolves: Seat[] = [];
   let knife: Seat | null = null;
   for (const e of p.events) {
     if (e.type === 'seer.result') {
       checks.push({ night: e.day, target: e.payload.target as Seat, wolf: e.payload.result === 'wolf' });
+    } else if (e.type === 'gargoyle.result' && Array.isArray(e.audience) && e.audience.includes(me.seat) && e.payload.role === 'werewolf' && typeof e.payload.target === 'number') {
+      knownWolves.push(e.payload.target);
     } else if (e.type === 'witch.knife' && e.day === p.day) {
       knife = (e.payload.knife as Seat | null) ?? null;
     } else if (e.type === 'speech' && e.audience === 'public') {
@@ -62,7 +65,7 @@ function know(p: Projection): Knowledge {
     me: me.seat,
     role: me.role,
     isWolf,
-    wolves: isWolf ? [me.seat, ...(me.teammates ?? [])] : [],
+    wolves: isWolf ? [me.seat, ...(me.teammates ?? []), ...knownWolves] : [],
     alive,
     checks,
     claimedSeers: claimedSeers.filter((s) => alive.includes(s)),
@@ -126,6 +129,17 @@ function speech(k: Knowledge, p: Projection, r: Rand): string {
     return pool.length ? pick(r, pool) : null;
   };
   if (k.role === 'seer') return kind === 'pk' ? `${seerReport(k)}我是真预言家，请不要出我。` : seerReport(k);
+  if (k.role === 'gravekeeper') {
+    const result = p.events.findLast((event) =>
+      (event.type === 'gravekeeper.result' || event.type === 'gravekeeper.none') &&
+      event.payload.day === p.day - 1 && Array.isArray(event.audience) && event.audience.includes(k.me));
+    if (result?.type === 'gravekeeper.none') {
+      return gameText(p.locale, '我是守墓人。第{0}天无人因放逐投票出局。', result.payload.day);
+    }
+    if (result && typeof result.payload.target === 'number' && (result.payload.alignment === 'good' || result.payload.alignment === 'wolf')) {
+      return gameText(p.locale, '我是守墓人。第{0}天放逐的{1}号属于{2}阵营。', result.payload.day, result.payload.target, gameText(p.locale, result.payload.alignment === 'wolf' ? '狼人' : '好人'));
+    }
+  }
 
   if (kind === 'campaign') {
     return pick(r, ['我上警，我是好人，拿到警徽我会认真归票。', '我是好人，想拿警徽带队，大家可以听听我的思路。', '上警是想多一个发言位，我会给出明确的站边。']);
@@ -228,6 +242,16 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
     }
     case 'wolf_kill':
       return { tool: spec.name, args: { target: wolfTarget(k, p, optionsOf(spec, 'target')) } };
+    case 'gargoyle_kill': {
+      const options = optionsOf(spec, 'target');
+      const target = wolfTarget(k, p, options);
+      const canSkip = spec.params.some((param) => param.kind === 'seat' && param.name === 'target' && param.nullable);
+      return { tool: spec.name, args: { target: target ?? (canSkip ? null : pick(r, options)) } };
+    }
+    case 'gargoyle_inspect': {
+      const options = optionsOf(spec, 'target');
+      return { tool: spec.name, args: { target: options.length ? pick(r, options) : null } };
+    }
     case 'wolf_beauty_charm': {
       const options = optionsOf(spec, 'target');
       const targets = options.filter((seat) => !k.wolves.includes(seat));

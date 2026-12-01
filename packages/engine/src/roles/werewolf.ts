@@ -6,7 +6,7 @@ import { seatLabel, seatList } from '../text';
 import { seatParam, textParam } from '../tools';
 import type { RoleModule, Step } from '../types';
 import { isUnifiedAwakenedNight } from '../rules';
-import { askAwakenedKnife, awakenedKnifeSeats, decideAwakenedKnife, fallbackAwakenedKnife } from '../awakened-night';
+import { askAwakenedKnife, decideAwakenedKnife, fallbackAwakenedKnife } from '../awakened-night';
 
 type Pick = [Seat, Seat | null];
 
@@ -97,8 +97,7 @@ export const werewolf: RoleModule = {
         if (step.awakenedKnife) { askAwakenedKnife(ctx, step); return; }
         const wolves = ctx.wolfTeam();
         if (!wolves.length) {
-          if (ctx.rules.awakenedNightVersion === 3 && awakenedKnifeSeats(ctx).length) ctx.pushFront({ type: 'night:werewolf', awakenedKnife: true });
-          else if (ctx.rules.awakenedNightVersion === 2 && ctx.seatsOf('awakened_wolf').length) ctx.pushFront({ type: 'night:awakened_knife' });
+          ctx.pushFront(...ctx.modulesInGame().flatMap((role) => role.soloWolfKnife?.(ctx) ?? []));
           return;
         }
         const steps: Step[] = [];

@@ -1,14 +1,6 @@
 import { exposeAction, simulationTools, type GameEvent, type Seat, type ToolCall, type ToolSpec } from '@werewolf/protocol';
-import {
-  buildRules,
-  createGame,
-  projectSeat,
-  projectSpectator,
-  submit,
-  type ActionRecord,
-  type GameState,
-  type RuleError,
-} from '../src/index';
+import * as engine from '../src/index';
+import type { BuildRulesOptions } from '../src/rules';
 
 export const DEAL12 = [
   'werewolf', 'werewolf', 'werewolf', 'werewolf',
@@ -17,12 +9,7 @@ export const DEAL12 = [
 ];
 export const DEAL9 = ['werewolf', 'werewolf', 'werewolf', 'seer', 'witch', 'hunter', 'villager', 'villager', 'villager'];
 
-export interface GameOptions {
-  toolsetVersion?: 1 | 2;
-  electionVersion?: 1 | 2 | 3 | 4;
-  inspectionVersion?: 1 | 2;
-  deathResolutionVersion?: 1 | 2;
-  awakenedNightVersion?: 1 | 2 | 3;
+export interface GameOptions extends Omit<BuildRulesOptions, 'roles' | 'allowFixed'> {
   preset?: string;
   deal?: string[];
   values?: Record<string, unknown>;
@@ -39,17 +26,16 @@ export interface NightPlan {
 }
 
 export class TestGame {
-  state: GameState;
+  state: engine.GameState;
   events: GameEvent[] = [];
-  actions: ActionRecord[] = [];
-  readonly options: { id: string; rules: ReturnType<typeof buildRules>; seed: string; deal?: string[] };
+  actions: engine.ActionRecord[] = [];
+  readonly options: { id: string; rules: ReturnType<typeof engine.buildRules>; seed: string; deal?: string[] };
 
-  constructor(o: GameOptions = {}) {
-    const preset = o.preset ?? (o.deal?.length === 9 ? 'classic9' : 'standard12');
-    // 未传入时沿用 buildRules 的新局默认版本。版本 1 和版本 2 必须显式指定。
-    const rules = buildRules(preset, o.values ?? {}, { toolsetVersion: o.toolsetVersion ?? 1, electionVersion: o.electionVersion ?? 2, inspectionVersion: o.inspectionVersion, deathResolutionVersion: o.deathResolutionVersion, awakenedNightVersion: o.awakenedNightVersion, allowFixed: true, ...(o.deal ? { roles: o.deal } : {}) });
-    this.options = { id: 'test', rules, seed: o.seed ?? 'seed-1', ...(o.deal ? { deal: o.deal } : {}) };
-    const r = createGame(this.options);
+  constructor({ deal, values, seed = 'seed-1', preset = deal?.length === 9 ? 'classic9' : 'standard12', ...versions }: GameOptions = {}) {
+    // 未传入时沿用 engine.buildRules 的新局默认版本。版本 1 和版本 2 必须显式指定。
+    const rules = engine.buildRules(preset, values ?? {}, { ...versions, toolsetVersion: versions.toolsetVersion ?? 1, electionVersion: versions.electionVersion ?? 2, allowFixed: true, roles: deal });
+    this.options = { id: 'test', rules, seed, ...(deal ? { deal } : {}) };
+    const r = engine.createGame(this.options);
     this.state = r.state;
     this.events.push(...r.events);
   }
@@ -59,8 +45,7 @@ export class TestGame {
   }
 
   waiting(): Seat[] {
-    const d = this.state.pending;
-    return d ? d.actors.filter((a) => !d.submissions[a]) : [];
+    return engine.waitingSeats(this.state);
   }
 
   toolsOf(seat: Seat): ToolSpec[] {
@@ -68,31 +53,30 @@ export class TestGame {
   }
 
   hasTool(name: string): boolean {
-    const d = this.state.pending;
-    return !!d && this.waiting().some((s) => d.tools[s].some((t) => t.name === name));
+    return this.waiting().some((seat) => this.toolsOf(seat).some((tool) => tool.name === name));
   }
 
-  act(seat: Seat, tool: string, args: Record<string, unknown> = {}): RuleError | undefined {
-    const input: ActionRecord = { seat, call: { tool, args } };
-    const r = submit(this.state, input);
+  private play(input: engine.ActionRecord): engine.RuleError | undefined {
+    const r = engine.submit(this.state, input);
     this.actions.push(input);
+    if (input.auto && r.error) throw new Error(`托管失败：${r.error.reason}`);
     this.state = r.state;
     this.events.push(...r.events);
     return r.error;
   }
 
-  ok(seat: Seat, tool: string, args: Record<string, unknown> = {}): void {
+  act(seat: Seat, tool: string, args: Record<string, unknown> = {}): engine.RuleError | undefined {
+    return this.play({ seat, call: { tool, args } });
+  }
+
+  ok(seat: Seat, tool: string, args: Record<string, unknown> = {}): this {
     const e = this.act(seat, tool, args);
     if (e) throw new Error(`${seat}号 ${tool} 被拒绝：${e.code} ${e.reason}`);
+    return this;
   }
 
   auto(seat: Seat): void {
-    const input: ActionRecord = { seat, call: { tool: '', args: {} }, auto: true };
-    const r = submit(this.state, input);
-    this.actions.push(input);
-    if (r.error) throw new Error(`托管失败：${r.error.reason}`);
-    this.state = r.state;
-    this.events.push(...r.events);
+    this.play({ seat, call: { tool: '', args: {} }, auto: true });
   }
 
   /** 用托管行动（或自定义策略）推进，直到条件满足。 */
@@ -141,13 +125,14 @@ export class TestGame {
     return this.untilTool('vote');
   }
 
-  vote(map: Record<number, Seat | null> | ((voter: Seat) => Seat | null)): void {
+  vote(map: Record<number, Seat | null> | ((voter: Seat) => Seat | null)): this {
     if (!this.hasTool('vote')) throw new Error('当前不是投票');
     for (const s of this.waiting()) {
       const target = typeof map === 'function' ? map(s) : map[s] ?? null;
       const call = exposeAction({ tool: 'vote', args: { target } }, this.toolsOf(s));
       this.ok(s, call.tool, call.args);
     }
+    return this;
   }
 
   /** 推进到下一夜开始（或对局结束）。 */
@@ -161,11 +146,11 @@ export class TestGame {
   }
 
   view(seat: Seat) {
-    return projectSeat(this.state, this.events, seat);
+    return engine.projectSeat(this.state, this.events, seat);
   }
 
   spectator() {
-    return projectSpectator(this.state, this.events);
+    return engine.projectSpectator(this.state, this.events);
   }
 
   alive(): Seat[] {

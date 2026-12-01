@@ -4,7 +4,7 @@ export interface VisibleIdentity {
   role?: string;
   name?: string;
   tone?: 'wolf' | 'villager';
-  source?: 'self' | 'god' | 'teammate' | 'inspection' | 'public';
+  source?: 'self' | 'god' | 'teammate' | 'inspection' | 'autopsy' | 'public';
 }
 
 /** Alignment-only knowledge is not a revealed role and cannot create a role badge. */

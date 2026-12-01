@@ -3,6 +3,7 @@ import type { GameState, PlayerState } from './types';
 import type { AbilityInstance, GiftSkill } from './abilities';
 import { getAbility } from './abilities';
 import { canHunterShoot } from './roles/hunter';
+import { hasRole } from './registry';
 
 export interface RoleCheck { night: number; target: Seat; role: string }
 export interface LearnedAbility {
@@ -14,6 +15,8 @@ export interface RoleDataMap {
   werewolf: Record<string, unknown>;
   hunter: Record<string, unknown>;
   wolf_king: Record<string, unknown>;
+  gargoyle: { knifeFromNight: number | null; roleChecks: RoleCheck[] };
+  gravekeeper: { records: { day: number; target: Seat; alignment: 'good' | 'wolf' }[]; noExileDays?: number[] };
   wolf_beauty: { charmed: { night: number; target: Seat } | null; history: { night: number; target: Seat }[] };
   dream_catcher: { lastTarget: Seat | null; prevTarget: Seat | null; log: { night: number; target: Seat }[] };
   knight: { used: boolean; duel: { day: number; target: Seat; outcome: 'wolf' | 'good' } | null };
@@ -51,6 +54,7 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   seer: () => ({ checks: [] }), idiot: () => ({ flipped: false }), mirror_maiden: () => ({ roleChecks: [] }),
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
   miracle_merchant: () => ({ gift: null }),
+  gargoyle: () => ({ knifeFromNight: null, roleChecks: [] }), gravekeeper: () => ({ records: [], noExileDays: [] }),
   dream_catcher: () => ({ lastTarget: null, prevTarget: null, log: [] }),
   wolf_beauty: () => ({ charmed: null, history: [] }), knight: () => ({ used: false, duel: null }),
 };
@@ -63,6 +67,31 @@ function validRecord(value: unknown, key: 'night' | 'day', player: PlayerState, 
 }
 
 const validators: Record<string, NonNullable<RoleDataSchema['validate']>> = {
+  gargoyle(player, state) {
+    const { knifeFromNight, roleChecks } = player.data;
+    const validNight = knifeFromNight === null || (Number.isInteger(knifeFromNight) &&
+      (knifeFromNight as number) >= 1 && (knifeFromNight as number) <= state.day);
+    if (!validNight || !Array.isArray(roleChecks) || !roleChecks.every((entry) =>
+      validRecord(entry, 'night', player, state) && entry.night <= state.day &&
+      (knifeFromNight === null || entry.night < (knifeFromNight as number)) &&
+      typeof entry.role === 'string' && hasRole(entry.role)) ||
+      new Set(roleChecks.map((entry) => entry.target)).size !== roleChecks.length ||
+      new Set(roleChecks.map((entry) => entry.night)).size !== roleChecks.length) {
+      throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+    }
+  },
+  gravekeeper(player, state) {
+    const { records, noExileDays } = player.data;
+    if ((noExileDays !== undefined && (!Array.isArray(noExileDays) || !noExileDays.every((day) =>
+      Number.isInteger(day) && day >= 1 && day < state.day) || new Set(noExileDays).size !== noExileDays.length)) ||
+      !Array.isArray(records) || !records.every((entry) => validRecord(entry, 'day', player, state) &&
+        entry.day < state.day && (entry.alignment === 'good' || entry.alignment === 'wolf')) ||
+      new Set(records.map((entry) => entry.day)).size !== records.length ||
+      new Set(records.map((entry) => entry.target)).size !== records.length ||
+      records.some((entry) => Array.isArray(noExileDays) && noExileDays.includes(entry.day))) {
+      throw new UnsupportedRoleDataVersion(`不支持 ${player.role} 私有数据的结构`);
+    }
+  },
   dream_catcher(player, state) {
     const { lastTarget, prevTarget, log } = player.data;
     const validTarget = (target: unknown) => target === null || (Number.isInteger(target) && (target as number) >= 1 &&

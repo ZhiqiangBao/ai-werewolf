@@ -44,6 +44,8 @@ export class RulesError extends Error {
 
 const FALLBACK_TEXT: Record<string, string> = {
   mirror_inspect: '本夜不查验',
+  gargoyle_inspect: '本夜不查验',
+  gargoyle_kill: '你的落刀记为空刀',
   awakened_wait: '保留模仿机会',
   awakened_empty_kill: '继承狼刀记为空刀',
   awakened_skip_skill: '本夜不用模仿技能',
@@ -187,7 +189,7 @@ function apply(ctx: Ctx, input: SubmitInput): RuleError | null {
   if (input.auto) {
     final = handler.fallback ? handler.fallback(ctx, d.step, input.seat) : { tool: d.tools[input.seat][0].name, args: {} };
     const reason = input.autoReason === 'invalid_tool' ? gameText(ctx.rules.locale, "连续工具调用失败") : input.autoReason === 'request_failed' ? gameText(ctx.rules.locale, "模型请求失败") : gameText(ctx.rules.locale, "你没有在时限内完成有效行动");
-    const attackTarget = final.tool === 'wolf_kill' ? final.args.target : final.tool === 'awakened_kill' ? final.args.targetSeat : undefined;
+    const attackTarget = final.tool === 'wolf_kill' || final.tool === 'gargoyle_kill' ? final.args.target : final.tool === 'awakened_kill' ? final.args.targetSeat : undefined;
     const fallbackText = final.tool === 'dream_catch' && typeof final.args.target === 'number'
       ? gameText(ctx.rules.locale, '梦游目标记为{0}', seatLabel(final.args.target, ctx.rules.locale))
       : final.tool === 'wolf_beauty_charm' && typeof final.args.target === 'number'

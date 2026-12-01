@@ -226,9 +226,11 @@ export interface RoleModule {
   /** 占用的夜间阶段，order 越小越早。 */
   nightPhase?: { id: string; order: number };
   /** 一个身份可有多个夜间步骤，旧的单阶段声明仍然有效。 */
-  nightPhases?: { id: string; order: number; name: string }[];
+  nightPhases?: { id: string; order: number; name: string; shared?: boolean }[];
   steps?: Record<string, StepHandler>;
   interrupts?: InterruptDef[];
+  /** 普通狼队无人存活时安排独狼接刀；未激活返回空列表。 */
+  soloWolfKnife?(ctx: Ctx): Step[];
   /** 公共规则卡里的技能说明。 */
   ruleCard?(rules: RuleSet): string[];
   /** 身份附录里的私密说明，只能使用该座位有权知道的信息。 */

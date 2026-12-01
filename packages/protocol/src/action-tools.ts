@@ -77,6 +77,8 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       wolf_king_shoot: ['wolf_king_shoot', gameText(rules.locale, "开枪带走玩家"), 'targetSeat', 'wolf_king_hold_fire', gameText(rules.locale, "放弃开枪"), gameText(rules.locale, "开枪带走目标并公开狼王身份")],
       wolf_kill: ['wolf_kill', gameText(rules.locale, "提交狼刀目标"), 'targetSeat', 'wolf_empty_kill', gameText(rules.locale, "提交空刀"), gameText(rules.locale, "提交今晚的狼刀目标")],
       seer_inspect: ['seer_inspect', gameText(rules.locale, exactSeer ? '查验具体身份' : "查验阵营"), 'targetSeat', 'seer_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, exactSeer ? '查验目标的具体身份' : "查验目标的阵营")],
+      gargoyle_inspect: ['gargoyle_inspect', gameText(rules.locale, '查验具体身份'), 'targetSeat', 'gargoyle_skip', gameText(rules.locale, '本夜不查验'), gameText(rules.locale, '查验目标的具体身份')],
+      gargoyle_kill: ['gargoyle_kill', gameText(rules.locale, '提交狼刀目标'), 'targetSeat', 'gargoyle_empty_kill', gameText(rules.locale, '提交空刀'), gameText(rules.locale, '提交今晚的狼刀目标')],
     };
     const kind = targets[tool.name];
     if (!kind) return [tool];
@@ -92,6 +94,8 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       wolf_king_shoot: gameText(rules.locale, "放弃本次开枪。"),
       wolf_kill: gameText(rules.locale, "提交空刀。"),
       seer_inspect: gameText(rules.locale, '本夜不查验。'),
+      gargoyle_inspect: gameText(rules.locale, '本夜不查验。'),
+      gargoyle_kill: gameText(rules.locale, '提交空刀。'),
     };
     return [
       ...(p.options.length ? [operation(tool, name, title, gameText(rules.locale, "{0}。{1} 填目标座位号，例如 {2}。", effect, field, JSON.stringify({ [field]: 3 })), {}, { [field]: 'target' }, rules.locale)] : []),
