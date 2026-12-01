@@ -21,7 +21,8 @@ export function actionCardForClip(script: Script, clip: TimedClip) {
   return effect ? { event, viewer, throughSeq, kind: effect.kind } : null;
 }
 
-export function actionCardLabel(kind: SkillEffectKind, locale: string): string {
+export function actionCardLabel(kind: SkillEffectKind, locale: string, eventType?: string): string {
+  if (eventType === 'white_wolf_king.take') return locale.startsWith('en') ? 'Take out' : locale.startsWith('ja') ? '道連れ' : '自爆带走';
   const labels: Record<SkillEffectKind, [string, string, string]> = {
     guard: ['守护', 'Guard', '守護'], inspect: ['查验', 'Inspect', '占い'],
     heal: ['解药', 'Antidote', '解毒薬'], poison: ['毒药', 'Poison', '毒薬'],

@@ -146,7 +146,7 @@ flowchart LR
 ```powershell
 pnpm exec vitest run apps/web/test/core-workflows.test.ts apps/web/test/view-recovery.test.ts packages/engine/test/core-workflows.test.ts
 pnpm exec vitest run packages/session/test/media-workflows.test.ts packages/session/test/player-video.test.ts packages/session/test/video-perspective.test.ts
-pnpm exec vitest run packages/session/test/video-vertical.test.ts packages/session/test/video-edited.test.ts packages/session/test/video-english-captions.test.ts packages/session/test/video-encoding.test.ts
+pnpm exec vitest run packages/session/test/video-vertical.test.ts packages/session/test/video-english-captions.test.ts packages/session/test/video-encoding.test.ts
 pnpm i18n:check
 pnpm typecheck
 pnpm build

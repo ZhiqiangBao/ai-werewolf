@@ -8,7 +8,7 @@ export const LEGACY_SKILL_EFFECT_DURATION_MS = 1800;
 
 const roleCells = ['unknown', 'villager', 'werewolf', 'seer', 'witch', 'guard', 'hunter', 'idiot', 'wolf_king', 'miracle_merchant', 'mirror_maiden', 'awakened_wolf'];
 const skillCells: Record<SkillEffectKind, number> = { guard: 0, inspect: 1, poison: 2, shot: 3, wolf: 4, mimic: 5, heal: 6, gift: 7, badge: 8 };
-export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(visibleRole));
+export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(visibleRole === 'white_wolf_king' ? 'wolf_king' : visibleRole));
 export const skillRelicCell = (kind: SkillEffectKind) => skillCells[kind];
 
 /** A portrait-relative pose shared by the web and offline canvas renderers. */
@@ -99,6 +99,7 @@ export function skillEffectForEvent(event: GameEvent, viewer: Viewer, throughSeq
     case 'lucky.inspect': case 'seer.result': case 'mirror.result': kind = 'inspect'; break;
     case 'lucky.guard': case 'guard.protect': kind = 'guard'; break;
     case 'wolf.kill.result': kind = 'wolf'; target = p.knife; break;
+    case 'white_wolf_king.take': kind = 'wolf'; break;
     case 'awakened.knife': kind = 'wolf'; break;
     case 'awakened.mimic': kind = 'mimic'; break;
     case 'awakened.skill':

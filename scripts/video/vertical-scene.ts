@@ -376,7 +376,7 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
   // It sits left of the portrait's axis so the shield's contact sparks (upper right) never cover it.
   const card = actionCardForClip(script, clip as TimedClip);
   if (card) drawActionCard(g as unknown as CanvasRenderingContext2D, relics.skills.actions, card.event, card.viewer, card.throughSeq,
-    actionCardLabel(card.kind, locale), (seat) => t('{0}号', seat), 440, 330, locale);
+    actionCardLabel(card.kind, locale, card.event.type), (seat) => t('{0}号', seat), 440, 330, locale);
   return canvas.toBuffer('image/png') as Buffer;
 }
 

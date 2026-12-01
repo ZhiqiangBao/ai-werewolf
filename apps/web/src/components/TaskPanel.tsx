@@ -133,7 +133,7 @@ export function ToolForm({ tool, busy, disabled, draftKey, onSubmit, locale }: {
   const ok = tool.params.every((p) => ready(p, values[p.name]));
   const submit = () => {
     if (!ok || busy || disabled) return;
-    if (['wolf_explode', 'badge_tear'].includes(tool.name) && !confirm(t('确定要「{0}」吗？提交后无法撤回。', tool.title))) return;
+    if (['wolf_explode', 'white_wolf_king_explode', 'badge_tear'].includes(tool.name) && !confirm(t('确定要「{0}」吗？提交后无法撤回。', tool.title))) return;
     onSubmit({ tool: tool.name, args: argsOf(tool, values) });
   };
   return (

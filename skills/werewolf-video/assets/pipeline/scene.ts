@@ -41,6 +41,7 @@ const colors: Record<string, string> = {
 const roleIcons: Record<string, string> = {
   miracle_merchant: 'gift',
   wolf_king: 'wolfKing',
+  white_wolf_king: 'wolfKing',
   seer: 'eye',
   guard: 'shield',
   witch: 'potion',
@@ -533,7 +534,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     const card = actionCardForClip(script, clip);
     if (card && relics) drawActionCard(g, relics.skills.actions, card.event, card.viewer, card.throughSeq,
-      actionCardLabel(card.kind, locale), (seat) => t('{0}号', seat), cx, cy - 80, locale);
+      actionCardLabel(card.kind, locale, card.event.type), (seat) => t('{0}号', seat), cx, cy - 80, locale);
   }
 
   function drawWarRightPanel(clip: TimedClip, state: ReplayState) {

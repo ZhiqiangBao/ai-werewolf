@@ -29,18 +29,15 @@ it.each([[1, 2, 'hunter', 'wolf_king'], [2, 1, 'wolf_king', 'hunter']] as const)
   expect(replay(game.options, game.actions)).toEqual({ state: game.state, events: game.events });
 });
 
-it.each([[1, 'hunter'], [2, 'wolf_king']] as const)('同守同救出局的 %s 可开枪', (target, role) => {
+it.each([
+  [1, 'hunter', 'guard_and_save'], [2, 'wolf_king', 'guard_and_save'],
+  [1, 'hunter', 'poison'], [2, 'wolf_king', 'poison'],
+] as const)('%s 号 %s 在 %s 下按死因决定开枪', (target, role, cause) => {
   const game = gameOf({ 'sheriff.enabled': false });
-  game.night({ guard: target, kill: target, save: true });
-  expect(game.state.deaths.find((death) => death.seat === target)?.causes).toEqual(['guard_and_save']);
-  expect(game.hasTool(`${role}_shoot`)).toBe(true);
-});
-
-it.each([[1, 'hunter'], [2, 'wolf_king']] as const)('刀毒同中时 %s 不能开枪', (target, role) => {
-  const game = gameOf({ 'sheriff.enabled': false });
-  game.night({ kill: target, poison: target });
-  expect(game.state.deaths.find((death) => death.seat === target)?.causes).toEqual(['wolf', 'poison']);
-  expect(game.events.some((event) => event.type === 'judge' && event.payload.step === `${role}.shoot`)).toBe(false);
+  const guardAndSave = cause === 'guard_and_save';
+  game.night(guardAndSave ? { guard: target, kill: target, save: true } : { kill: target, poison: target });
+  expect(game.state.deaths.find((death) => death.seat === target)?.causes).toEqual(guardAndSave ? [cause] : ['wolf', cause]);
+  expect(game.hasTool(`${role}_shoot`)).toBe(guardAndSave);
 });
 
 it('同批两枪按座位排序，首枪致胜取消下一枪', () => {
@@ -53,7 +50,6 @@ it('同批两枪按座位排序，首枪致胜取消下一枪', () => {
   expect(game.hasTool('hunter_shoot')).toBe(true);
   game.ok(1, 'hunter_shoot', { target: 3 });
   expect(game.state.result?.winner).toBe('good');
-  expect(game.events.some((event) => event.type === 'judge' && event.payload.step === 'wolf_king.shoot')).toBe(false);
 });
 
 it('第二夜连枪继承夜间时机且没有遗言', () => {

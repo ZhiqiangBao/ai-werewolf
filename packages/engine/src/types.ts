@@ -130,6 +130,7 @@ export interface History {
   nights: NightLog[];
   badge: string[];
   shots: string[];
+  whiteWolfTakes?: string[];
 }
 
 export interface GameState {

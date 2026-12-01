@@ -1,8 +1,13 @@
-export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'guard_and_save' | 'merchant_backfire' | 'night' | 'other';
+export type DeathCause = 'exile' | 'poison' | 'wolf' | 'shot' | 'explode' | 'white_wolf_king' | 'guard_and_save' | 'merchant_backfire' | 'night' | 'other';
 /** 只供页面展示，与模型使用的 Projection 分开传输。 */
 export interface SeatDeathView { seat: number; day: number; causes: DeathCause[] }
 
 export function deathCauses(via: string, causes: readonly string[], god: boolean): DeathCause[] {
+  if (via === 'white_wolf_king') {
+    if (!god) return ['white_wolf_king'];
+    const known = causes.map((cause): DeathCause => ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other');
+    return [...new Set([...known, 'white_wolf_king' as const])];
+  }
   if (via !== 'night') return [via === 'exile' || via === 'shot' || via === 'explode' ? via : 'other'];
   if (!god) return ['night'];
   const known = causes.map((cause): DeathCause => ['wolf', 'poison', 'guard_and_save', 'merchant_backfire'].includes(cause) ? cause as DeathCause : 'other');
@@ -42,6 +47,11 @@ export const DEATH_GLYPHS: Record<DeathCause, { label: string; shortLabel: strin
     { path: 'm12 8 2-3 3 1 1-3', stroke: '#e5b67c', width: 1.8 },
     { path: 'm19 1 1 2 3-1-1 3 2 1-3 1 1 3-3-2-2 1V6l-2-1 3-1Z', fill: '#ffbc4f', stroke: '#ff7660', width: .6 },
     { path: 'M6 13q0-2 2-2', stroke: '#aab1c7', width: 1.4 },
+  ] },
+  white_wolf_king: { label: '白狼王带走', shortLabel: '带走', layers: [
+    { path: 'M3 4 8 7l4-4 4 4 5-3-1 9-4 7-4 3-4-3-4-7Z', fill: '#d9e0e5', stroke: '#fff2df', width: 1.2 },
+    { path: 'M6 11l3 2 M18 11l-3 2 M9 17l3-2 3 2 M5 2l3 2 4-3 4 3 3-2', stroke: '#f2bc6c', width: 1.7 },
+    { path: 'M8 19l4-2 4 2', stroke: '#8b5360', width: 1.5 },
   ] },
   guard_and_save: { label: '同守同救出局', shortLabel: '同守同救', layers: [
     { path: 'M9 2 2 5v7q0 6 7 10 7-4 7-10V5Z', fill: '#4d849a', stroke: '#bdeaf1', width: 1.2 },

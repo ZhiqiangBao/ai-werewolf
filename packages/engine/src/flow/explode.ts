@@ -1,8 +1,8 @@
 import { gameText } from '@werewolf/protocol';
-import type { Seat } from '@werewolf/protocol';
+import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
 import { seatLabel } from '../text';
-import { explodeTool } from '../tools';
+import { explodeTool, whiteWolfExplodeTool } from '../tools';
 import type { InterruptDef, StepHandler } from '../types';
 import type { SpeechKind } from './day';
 
@@ -42,6 +42,27 @@ export const explodeInterrupt: InterruptDef = {
   },
 };
 
+function whiteWolfTargets(ctx: Ctx, seat: Seat): Seat[] {
+  return ctx.alive().filter((target) => target !== seat);
+}
+
+export function whiteWolfExplosionTools(ctx: Ctx, seat: Seat): ToolSpec[] {
+  if (ctx.player(seat).role !== 'white_wolf_king') return [];
+  const targets = whiteWolfTargets(ctx, seat);
+  return targets.length ? [whiteWolfExplodeTool(targets, ctx.rules.locale)] : [];
+}
+
+export const whiteWolfExplodeInterrupt: InterruptDef = {
+  tool: 'white_wolf_king_explode',
+  available(ctx, seat) {
+    return explodeInterrupt.available(ctx, seat) && ctx.player(seat).role === 'white_wolf_king' && whiteWolfTargets(ctx, seat).length > 0;
+  },
+  spec: (ctx, seat) => whiteWolfExplodeTool(whiteWolfTargets(ctx, seat), ctx.rules.locale),
+  apply(ctx, seat, call) {
+    applyExplosion(ctx, seat, call.args.target as Seat);
+  },
+};
+
 export const explodeSteps: Record<string, StepHandler> = {
   /** 「每段发言前询问」：存活狼人同时决定是否自爆，多人选择时座位号最小者执行。 */
   'explode.window': {
@@ -54,13 +75,14 @@ export const explodeSteps: Record<string, StepHandler> = {
         step,
         actors: wolves,
         simultaneous: true,
-        tools: () => [
+        tools: (seat) => [
           {
             name: 'wolf_explode_decision',
             title: gameText(ctx.rules.locale, "是否自爆"),
             description: resume ? gameText(ctx.rules.locale, "警长延期续选投票前，决定是否自爆。再次自爆则警徽流失，并取消当天剩余流程。") : gameText(ctx.rules.locale, "下一段发言开始前，决定是否自爆。自爆会立刻出局并公开狼人身份，当天剩余流程取消。"),
             params: [{ kind: 'boolean', name: 'explode', label: gameText(ctx.rules.locale, "是否自爆"), trueLabel: gameText(ctx.rules.locale, "自爆"), falseLabel: gameText(ctx.rules.locale, "不自爆") }],
           },
+          ...whiteWolfExplosionTools(ctx, seat),
         ],
         prompt: () => resume ? gameText(ctx.rules.locale, "警长延期续选即将直接投票，不再竞选发言。是否现在自爆？再次自爆将使警徽流失。") : gameText(ctx.rules.locale, "下一段发言即将开始。是否现在自爆？"),
         title: gameText(ctx.rules.locale, "第{0}天 · 自爆询问", ctx.state.day),
@@ -68,10 +90,12 @@ export const explodeSteps: Record<string, StepHandler> = {
         speechWindow: false,
       });
     },
-    ack: (_c, _s, _seat, call) => (call.args.explode ? gameText(_c.rules.locale, "你选择了自爆。") : gameText(_c.rules.locale, "你选择不自爆。")),
+    ack: (ctx, _step, _seat, call) => call.tool === 'white_wolf_king_explode'
+      ? gameText(ctx.rules.locale, '你选择自爆并带走{0}。', seatLabel(call.args.target as Seat, ctx.rules.locale))
+      : gameText(ctx.rules.locale, call.args.explode ? "你选择了自爆。" : "你选择不自爆。"),
     decide(ctx, _step, subs) {
       const choosers = Object.entries(subs)
-        .filter(([, call]) => call.args.explode === true)
+        .filter(([, call]) => call.args.explode === true || call.tool === 'white_wolf_king_explode')
         .map(([seat]) => Number(seat))
         .sort((a, b) => a - b);
       if (!choosers.length) return;
@@ -79,7 +103,8 @@ export const explodeSteps: Record<string, StepHandler> = {
       for (const r of rest) {
         ctx.priv([r], 'explode.preempted', gameText(ctx.rules.locale, "本次由座位号更小的{0}执行自爆，你仍然存活。", seatLabel(first, ctx.rules.locale)), { by: first });
       }
-      applyExplosion(ctx, first);
+      const selected = subs[first];
+      applyExplosion(ctx, first, selected.tool === 'white_wolf_king_explode' ? selected.args.target as Seat : undefined);
     },
     fallback: (ctx) => ({ tool: 'wolf_explode_decision', args: { explode: false } }),
   },
@@ -91,7 +116,7 @@ export const explodeSteps: Record<string, StepHandler> = {
 };
 
 /** 自爆立即公开，出局、胜负和后续流程交由议程结算。 */
-export function applyExplosion(ctx: Ctx, seat: Seat): void {
+export function applyExplosion(ctx: Ctx, seat: Seat, takeTarget?: Seat): void {
   const s = ctx.state;
   const vote = s.agenda.find((x) => x.type === 'sheriff.vote');
   s.pending = null;
@@ -99,12 +124,17 @@ export function applyExplosion(ctx: Ctx, seat: Seat): void {
   const batch = ctx.newBatch();
   const p = ctx.player(seat);
   p.revealed = true;
+  if (p.role === 'white_wolf_king') p.revealedAs = p.role;
   ctx.kill(seat, { via: 'explode', causes: ['explode'], batch });
-  ctx.pub('explode', gameText(ctx.rules.locale, "{0}自爆出局。", seatLabel(seat, ctx.rules.locale)), { seat, role: p.role, roleName: ctx.roleOf(seat).name });
+  const roleName = ctx.roleOf(seat).name;
+  ctx.pub('explode', gameText(ctx.rules.locale, "{0}自爆出局。", seatLabel(seat, ctx.rules.locale)),
+    { seat, role: p.role, roleName: p.role === 'white_wolf_king' ? gameText(ctx.rules.locale, roleName) : roleName });
+  if (takeTarget !== undefined && ctx.isAlive(takeTarget)) takeWithWhiteWolf(ctx, seat, takeTarget, batch);
 
   const el = s.election;
   if (ctx.opt<boolean>('sheriff.enabled') && s.dayState.electionToday && el.status !== 'done') {
-    const remaining = el.candidates.filter((c) => c !== seat && !el.withdrawn.includes(c));
+    const eligible = (candidate: Seat) => candidate !== seat && candidate !== takeTarget && !el.withdrawn.includes(candidate);
+    const remaining = el.candidates.filter(eligible);
     const policy = ctx.opt<string>('sheriff.explodeInElection');
     if ((policy === 'postpone' || policy === 'postpone_vote') && el.explosions === 0) {
       el.explosions += 1;
@@ -113,7 +143,7 @@ export function applyExplosion(ctx: Ctx, seat: Seat): void {
       el.postponedCandidates = el.candidates.length ? remaining : null;
       if (policy === 'postpone_vote' && el.candidates.length) {
         const round = vote?.round === 2 ? 2 : 1;
-        el.postponedVote = { round, candidates: (round === 2 ? vote!.tied as Seat[] : remaining).filter((c) => c !== seat && !el.withdrawn.includes(c)) };
+        el.postponedVote = { round, candidates: (round === 2 ? vote!.tied as Seat[] : remaining).filter(eligible) };
       }
       const postponedText = (s.rules.electionVersion ?? 1) >= 2
         ? gameText(ctx.rules.locale, "首次警上自爆，竞选延期；下一白天先确认自爆并直接续投，不再竞选发言，警徽落地或再次自爆后才通报昨夜情况；再次竞选自爆则警徽流失。")
@@ -143,4 +173,17 @@ export function applyExplosion(ctx: Ctx, seat: Seat): void {
     return;
   }
   ctx.pushFront({ type: 'deaths.batch', batch, mode: 'explode' });
+}
+
+function takeWithWhiteWolf(ctx: Ctx, seat: Seat, target: Seat, batch: number): void {
+  const s = ctx.state;
+  const pending = s.pendingDeaths;
+  const earlier = pending?.deaths.find((death) => death.seat === target);
+  if (pending && earlier) pending.deaths = pending.deaths.filter((death) => death !== earlier);
+  ctx.kill(target, { via: 'white_wolf_king', causes: [...(earlier?.causes ?? []), 'white_wolf_king'], by: seat, batch });
+  const actor = seatLabel(seat, ctx.rules.locale);
+  const victim = seatLabel(target, ctx.rules.locale);
+  ctx.pub('white_wolf_king.take', gameText(ctx.rules.locale, '白狼王（{0}）自爆带走了{1}。', actor, victim),
+    { actor: seat, target, role: 'white_wolf_king' });
+  (s.history.whiteWolfTakes ??= []).push(gameText(ctx.rules.locale, '第{0}天 白狼王（{1}）自爆带走{2}', s.day, actor, victim));
 }

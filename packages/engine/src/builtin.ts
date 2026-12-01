@@ -12,9 +12,10 @@ import { mirrorMaiden } from './roles/mirror-maiden';
 import { awakenedWolf } from './roles/awakened-wolf';
 import { miracleMerchant } from './roles/miracle-merchant';
 import { wolfKing } from './roles/wolf-king';
+import { whiteWolfKing } from './roles/white-wolf-king';
 import { registerLuckyAbilities } from './lucky-abilities';
 
-export const BUILTIN_ROLES = [werewolf, villager, seer, witch, hunter, guard, idiot, mirrorMaiden, awakenedWolf, miracleMerchant, wolfKing];
+export const BUILTIN_ROLES = [werewolf, villager, seer, witch, hunter, guard, idiot, mirrorMaiden, awakenedWolf, miracleMerchant, wolfKing, whiteWolfKing];
 
 let registered = false;
 

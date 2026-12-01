@@ -82,6 +82,15 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     overrides: { 'witch.selfSave': 'never' },
     tag: '进阶',
   },
+  {
+    id: 'white_wolf_king12',
+    version: 1,
+    name: '十二人白狼王守卫',
+    description: '狼人 ×3、白狼王、平民 ×4，预言家、女巫、猎人、守卫。白狼王可在白天自爆带人，屠边，有警长。',
+    roles: [...times('werewolf', 3), 'white_wolf_king', 'seer', 'witch', 'hunter', 'guard', ...times('villager', 4)],
+    overrides: { 'witch.selfSave': 'never' },
+    tag: '进阶',
+  },
 ];
 
 export const DEFAULT_PRESET = 'standard12';

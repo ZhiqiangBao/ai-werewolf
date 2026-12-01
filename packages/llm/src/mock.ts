@@ -186,6 +186,12 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
   const has = (name: string) => tools.find((t) => t.name === name);
 
   const speak = has('speak');
+  const whiteWolf = has('white_wolf_king_explode');
+  if (whiteWolf && (speak || has('wolf_explode_decision')) && r() < 0.02) {
+    const targets = optionsOf(whiteWolf, 'target').filter((seat) => !k.wolves.includes(seat));
+    const target = k.claimedSeers.find((seat) => targets.includes(seat)) ?? (targets.length ? pick(r, targets) : null);
+    if (target !== null) return { tool: whiteWolf.name, args: { target } };
+  }
   if (speak) {
     if (has('wolf_explode') && r() < 0.02) return { tool: 'wolf_explode', args: {} };
     if (has('sheriff_withdraw') && k.role !== 'seer' && r() < 0.1) return { tool: 'sheriff_withdraw', args: { content: '' } };
@@ -268,6 +274,12 @@ function legacyMockDecision(p: Projection, tools: ToolSpec[]): ToolCall {
       const trusted = options.filter((s) => !k.accused.includes(s));
       const seer = k.claimedSeers.find((s) => trusted.includes(s));
       return { tool: spec.name, args: { target: seer ?? (trusted.length ? pick(r, trusted) : null) } };
+    }
+    case 'white_wolf_king_explode': {
+      const options = optionsOf(spec, 'target');
+      const targets = options.filter((seat) => !k.wolves.includes(seat));
+      const target = k.claimedSeers.find((seat) => targets.includes(seat)) ?? pick(r, targets.length ? targets : options);
+      return { tool: spec.name, args: { target } };
     }
     case 'wolf_explode_decision':
       return { tool: spec.name, args: { explode: r() < 0.02 } };

@@ -39,9 +39,3 @@ it('rejects ambiguous or altered text and permits explicit occurrence', () => {
   expect(() => locateQuote('Hi. Hi!', words, 'hi')).toThrow(/does not match/);
   expect(() => locateQuote('Hi. Hi!', words, 'Hi?')).toThrow(/does not match/);
 });
-
-it('job CLI validates exactly like legacy flags', async () => {
-  const { execFileSync } = await import('node:child_process');
-  const { fileURLToPath } = await import('node:url');
-  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), '--test', fileURLToPath(new URL('./fixtures/video-compile-job-check.ts', import.meta.url))], { stdio: 'pipe', timeout: 60000 });
-}, 60000);

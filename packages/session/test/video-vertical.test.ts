@@ -2,9 +2,18 @@ import { expect, it } from 'vitest';
 import { portraitModelLabel, portraitVisibleRole, verticalVoteRows } from '../../../scripts/video/vertical-scene';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-it('renders a reviewed portrait and rejects invalid selections', () => {
-  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), '--test', fileURLToPath(new URL('./fixtures/video-vertical-check.ts', import.meta.url))], { stdio: 'pipe', timeout: 120000 });
-}, 120000);
+const fixtureCases: [string, string, number?][] = [
+  ['binds avatar themes, limits art references and preserves publication choices', 'video-avatar-check.ts'],
+  ['renders checked edited videos and rejects tampering', 'video-edited-check.ts', 120000],
+  ['repairs English speech using its source language for decimal word timestamps', 'video-repair-locale-check.ts'],
+  ['renders a reviewed portrait and rejects invalid selections', 'video-vertical-check.ts', 120000],
+  ['job CLI validates exactly like legacy flags', 'video-compile-job-check.ts', 60000],
+];
+for (const [name, fixture, timeout] of fixtureCases) {
+  it(name, () => {
+    execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), '--test', fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url))], { stdio: 'pipe', ...(timeout === undefined ? {} : { timeout }) });
+  }, timeout);
+}
 
 it('keeps unavailable individual vote weights and unauthorized model labels hidden', () => {
   const lines = verticalVoteRows({ sheriff: 2, rows: [{ target: 4, weight: 2.5, voters: [1, 2] }] }, 'zh-CN');

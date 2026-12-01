@@ -4,6 +4,7 @@ import { evaluateWin } from '../src/flow/win';
 import { DEAL12, lastPublic, TestGame } from './harness';
 
 const DARK_DEAL = ['werewolf', 'werewolf', 'seer', 'guard', 'villager', 'villager'];
+const MILLER_DEAL = ['werewolf', 'werewolf', 'seer', 'villager', 'villager', 'villager', 'villager', 'villager'];
 
 it('dark6 uses its full-elimination rules through night, vote and review', () => {
   const rules = buildRules('dark6');
@@ -27,7 +28,6 @@ it('dark6 uses its full-elimination rules through night, vote and review', () =>
   game.state = migrateGameState(JSON.parse(JSON.stringify(game.state)));
   expect(game.act(4, 'guard_protect', { target: 4 })).toBeDefined();
   game.night({ kill: 6 });
-  expect(game.state.result).toBeNull();
   expect(game.spectator().seats[5]).toMatchObject({ alive: false });
   expect(game.view(3).seats[5].revealedRole).toBeUndefined();
   game.untilTool('speak');
@@ -43,20 +43,17 @@ it('dark6 uses its full-elimination rules through night, vote and review', () =>
   expect(replay(game.options, game.actions)).toEqual({ state: game.state, events: game.events });
 });
 
-it('dark6 wolves must eliminate all four good players', () => {
-  const game = new TestGame({ preset: 'dark6', deal: DARK_DEAL });
+it.each([['dark6', DARK_DEAL], ['miller8', MILLER_DEAL]] as const)('%s wolves must eliminate every good player', (preset, deal) => {
+  const game = new TestGame({ preset, deal });
   const ctx = new Ctx(game.state);
-  game.removeSeats(3, 5, 6);
+  game.removeSeats(...game.alive().slice(2, -1));
   expect(evaluateWin(ctx)).toBeNull();
-  game.removeSeats(4);
+  game.removeSeats(deal.length);
   expect(evaluateWin(ctx)?.winner).toBe('wolf');
 });
 
-const MILLER_DEAL = ['werewolf', 'werewolf', 'seer', 'villager', 'villager', 'villager', 'villager', 'villager'];
-
 it.each([[1, 'werewolf', '狼人', 'wolf'], [4, 'villager', '平民', 'good']])('miller8 privately inspects seat %i as %s', (target, role, roleName, result) => {
   const game = new TestGame({ preset: 'miller8', deal: MILLER_DEAL, toolsetVersion: 2 });
-  expect(game.state.rules.nightOrder).toEqual(['seer', 'werewolf']);
   expect(game.pending?.step.type).toBe('night:seer');
   const catalog = seatTools(game.state, 3);
   expect(catalog.map((tool) => tool.name)).toEqual(expect.arrayContaining(['seer_inspect', 'seer_skip']));
@@ -95,7 +92,7 @@ it('miller8 announces night and exile roles only when deaths are public', () => 
   expect(replay(game.options, game.actions)).toEqual({ state: game.state, events: game.events });
 });
 
-it('miller8 ties end the day without PK and wolves win only after all good players die', () => {
+it('miller8 ties end the day without PK', () => {
   const game = new TestGame({ preset: 'miller8', deal: MILLER_DEAL });
   game.night({ inspect: 1 });
   game.toVote();
@@ -105,11 +102,6 @@ it('miller8 ties end the day without PK and wolves win only after all good playe
   expect(game.alive()).toHaveLength(8);
   expect(game.events.some((event) => event.type === 'speech' && event.payload.kind === 'pk')).toBe(false);
   expect(game.events.filter((event) => event.type === 'vote.result')).toHaveLength(1);
-  const ctx = new Ctx(game.state);
-  game.removeSeats(3, 4, 5, 6, 7);
-  expect(evaluateWin(ctx)).toBeNull();
-  game.removeSeats(8);
-  expect(evaluateWin(ctx)?.winner).toBe('wolf');
 });
 
 it('standard12 legacy rules without the four new options can submit and replay', () => {

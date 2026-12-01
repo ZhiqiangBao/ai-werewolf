@@ -38,6 +38,7 @@ export function hostingChoice(locale: string, type: string, data: Record<string,
     case 'badge.tear': return data.badgeDecision === true ? t('我撕掉警徽。') : undefined;
     case 'sheriff.withdraw': return t('我退水。');
     case 'explode': return t('我自爆。');
+    case 'white_wolf_king.take': return typeof data.target === 'number' ? t('我带走{0}号。', data.target) : undefined;
     case 'speech.order': return t('我选{0}，从{1}号开始。', t(data.direction === 'counterclockwise' ? '逆时针' : '顺时针'), data.order?.[0]);
     case 'awakened.mimic': return typeof data.target === 'number' ? t('我模仿{0}号。', data.target) : undefined;
     case 'awakened.wait':
@@ -224,6 +225,7 @@ export function completeHosting(source: Script, edited: Script): Script {
       }
       if (e.type === 'badge.transfer' || e.type === 'badge.tear') choice('badge-choice', d.from);
       if (e.type === 'sheriff.withdraw' || e.type === 'explode') choice('day-choice', d.seat);
+      if (e.type === 'white_wolf_king.take') choice('take-choice', d.actor);
       let skipOrderRepeat = false;
       if (e.type === 'speech.order') {
         const prior = replay(source, original.sourceSeq - 1);

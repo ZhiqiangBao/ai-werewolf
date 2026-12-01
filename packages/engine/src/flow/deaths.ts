@@ -154,8 +154,10 @@ function buildReview(ctx: Ctx) {
   for (const n of s.history.nights) lines.push(gameText(ctx.rules.locale, "第{0}夜：{1}。", n.n, n.lines.join('；')));
   if (s.history.badge.length) lines.push(gameText(ctx.rules.locale, "警徽：{0}。", s.history.badge.join('；')));
   if (s.history.shots.length) lines.push(gameText(ctx.rules.locale, "开枪：{0}。", s.history.shots.join('；')));
+  const whiteWolfTakes = s.history.whiteWolfTakes;
+  if (whiteWolfTakes?.length) lines.push(gameText(ctx.rules.locale, '白狼王自爆带人：{0}。', whiteWolfTakes.join('；')));
   return {
     text: lines.join('\n'),
-    payload: { roles, nights: s.history.nights, badge: s.history.badge, shots: s.history.shots },
+    payload: { roles, nights: s.history.nights, badge: s.history.badge, shots: s.history.shots, ...(whiteWolfTakes?.length ? { whiteWolfTakes } : {}) },
   };
 }

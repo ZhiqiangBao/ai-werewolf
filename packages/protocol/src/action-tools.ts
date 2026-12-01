@@ -41,6 +41,11 @@ export function expandActionTools(tools: ToolSpec[], rules: RuleSet): ToolSpec[]
       operation(tool, 'wolf_decline_explode', gameText(rules.locale, "本次不自爆"), gameText(rules.locale, "本次不自爆。无参数，填写 {}。"), { explode: false }, undefined, rules.locale),
     ];
     if (tool.name === 'wolf_explode') return [{ ...tool, description: gameText(rules.locale, "自爆并公开狼人身份。无参数，填写 {}。") }];
+    if (tool.name === 'white_wolf_king_explode') {
+      const target = tool.params.find((p) => p.name === 'target');
+      if (!target || target.kind !== 'seat') throw new Error(gameText(rules.locale, "{0} 缺少座位参数", tool.name));
+      return target.options.length ? [operation(tool, tool.name, gameText(rules.locale, '自爆并带走玩家'), gameText(rules.locale, '自爆并带走 targetSeat 指定的玩家。填写目标座位号，例如 {"targetSeat":3}。'), {}, { targetSeat: 'target' }, rules.locale)] : [];
+    }
     if (tool.name === 'merchant_gift') {
       const target = tool.params.find((p) => p.name === 'target');
       const skill = tool.params.find((p) => p.name === 'skill');

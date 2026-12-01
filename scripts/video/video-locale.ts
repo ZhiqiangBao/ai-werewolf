@@ -46,10 +46,11 @@ export function videoText(locale: string, key: string, ...values: unknown[]): st
 export function videoChapter(locale: string, day: number, phase: string, fallback: string): string {
   return day > 0 && (phase === 'day' || phase === 'night') ? videoText(locale, phase === 'day' ? '第{0}天' : '第{0}夜', day) : fallback;
 }
-const roles: Record<string, string> = { werewolf: '狼人', wolf_king: '狼王', miracle_merchant: '奇迹商人', seer: '预言家', witch: '女巫', guard: '守卫', hunter: '猎人', villager: '平民', idiot: '白痴', awakened_wolf: '觉醒隐狼', mirror_maiden: '魔镜少女' };
+const roles: Record<string, string> = { werewolf: '狼人', wolf_king: '狼王', white_wolf_king: '白狼王', miracle_merchant: '奇迹商人', seer: '预言家', witch: '女巫', guard: '守卫', hunter: '猎人', villager: '平民', idiot: '白痴', awakened_wolf: '觉醒隐狼', mirror_maiden: '魔镜少女' };
 export function videoRole(locale: string, role: string, fallback: string): string { return Object.hasOwn(roles, role) ? videoText(locale, roles[role]) : fallback; }
 registerVideoLanguage({ id: 'zh-CN', messages: { '查验结果：狼人': '狼人', '查验结果：好人': '好人' } });
 registerVideoLanguage({ id: 'en', fallback: 'zh-CN', messages: {
+  '白狼王': 'White Wolf King', '自爆带走': 'Taken out', '我带走{0}号。': 'I take out seat {0}.',
   '幸运儿':'Lucky One', '查验':'inspection', '守护':'protection', '技能':'ability',
   '{0}号成为幸运儿，获得一次{1}。':'Seat {0} became the Lucky One and received one use of {1}.',
   '奇迹商人请睁眼。':'Miracle Merchant, open your eyes.', '幸运儿请睁眼。':'Lucky One, open your eyes.',
@@ -69,6 +70,7 @@ registerVideoLanguage({ id: 'en', fallback: 'zh-CN', messages: {
   '最近战报':'Recent report', '资源与状态':'Resources & state', '解药仍有':'Antidote ready', '解药已用':'Antidote used', '毒药仍有':'Poison ready', '毒药已用':'Poison used', '首夜尚无已公布事件':'No public events yet on Night 1', '本局身份配置':'Match roles', '规则短释':'Ability note', '角色首现说明':'Role first seen', '本轮声称':'Claim quote', '神职':'Power', '好人':'Good', '狼人 {0} · 神职 {1} · 平民 {2}':'Wolves {0} · Power {1} · Villagers {2}', '存活 {0} 人 · 狼人 {1} · 神职 {2} · 平民 {3}':'Alive {0} · Wolves {1} · Power {2} · Villagers {3}', '被提及':'Mentioned', '已有回应':'Responded', '无人投票或全员弃票':'No votes or all abstained', '全员弃票':'All abstained', '弃票：{0}':'Abstain: {0}', '并列平票':'Tied vote', '共 {0} 人得票':'{0} candidates received votes', '白痴翻牌':'Idiot revealed', '已用':'Used', '仍有':'Ready', '仅记{0}票':'{0} votes', '警长':'Sheriff', '第{0}夜 · 首夜':'Night {0}', '暂无警长':'No Sheriff', '警长 {0}号':'Sheriff #{0}', '平票 PK':'Runoff tie', '未知模型':'Model hidden', '首夜安全':'Peaceful night', '平安夜':'Peaceful night', '昨晚 {0} 人倒牌':'{0} fell last night', '昨夜 {0}号倒牌':'Seat {0} fell last night', '{0}号 被放逐':'Seat {0} exiled', '{0}号 开枪带走 {1}号':'Seat {0} shoots #{1}', '{0}号 狼人自爆':'Seat {0} explodes', '警徽移交 {0}号':'Badge passed to #{0}', '警徽撕毁':'Badge torn', '对局结束':'Match ended', '多席并列':'Multi-mention'
 } });
 registerVideoLanguage({ id: 'ja', fallback: 'zh-CN', messages: {
+  '白狼王': '白狼王', '自爆带走': '自爆の道連れ', '我带走{0}号。': '{0}番を道連れにします。',
   '幸运儿':'幸運者', '查验':'占い', '守护':'護衛', '技能':'能力',
   '{0}号成为幸运儿，获得一次{1}。':'{0}番は幸運者となり、{1}を1回獲得しました。',
   '奇迹商人请睁眼。':'奇跡の商人は目を開けてください。', '幸运儿请睁眼。':'幸運者は目を開けてください。',

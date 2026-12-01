@@ -1,6 +1,6 @@
 import { gameText } from '@werewolf/protocol';
 import type { GameEvent, RuleSet, Seat, ToolCall, ToolSpec } from '@werewolf/protocol';
-import { canonicalAction } from '@werewolf/protocol';
+import { canonicalAction, expandActionTools } from '@werewolf/protocol';
 import { Ctx } from './context';
 import { getRole, getStep, interruptsIn } from './registry';
 import { hashSeed } from './rng';
@@ -165,13 +165,14 @@ function apply(ctx: Ctx, input: SubmitInput): RuleError | null {
   if (!inTask && !input.auto) {
     const intr = interruptsIn(s.rules).find((i) => i.tool === call.tool);
     if (intr && intr.available(ctx, input.seat)) {
-      const spec = intr.spec(ctx, input.seat);
+      const spec = expandActionTools([intr.spec(ctx, input.seat)], s.rules).find((tool) => tool.name === call.tool);
+      if (!spec) return err('TOOL_NOT_LEGAL', gameText(ctx.rules.locale, '当前不能使用「{0}」。', call.tool));
       const strict = strictArguments(ctx, spec, call, input.seat);
       if (strict) return strict;
       const final = normalizeCall(spec, call);
       const e = validateArgs(ctx, spec, final.args, input.seat);
       if (e) return e;
-      intr.apply(ctx, input.seat, final);
+      intr.apply(ctx, input.seat, canonicalAction(spec, final));
       return null;
     }
   }

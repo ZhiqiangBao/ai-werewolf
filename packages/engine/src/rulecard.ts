@@ -46,9 +46,11 @@ export function buildRuleCard(rules: RuleSet): string {
   const electionNightStaysSeparate = sheriff && canExplode && electionExplosionPolicy !== 'postpone_vote' &&
     v['sheriff.timing'] === 'before_announcement';
   const has = (id: string) => rules.roles.includes(id);
+  const hasWhiteWolfKing = has('white_wolf_king');
+  const hasSharedWolfTeam = has('wolf_king') || hasWhiteWolfKing;
   const nightOrderNames = rules.nightOrder.map((id) => {
     if (unifiedAwakenedNight && (id === 'awakened_mimic' || id === 'awakened')) return gameText(rules.locale, "觉醒隐狼模仿或发动已学技能");
-    if (id === 'werewolf' && has('wolf_king')) return gameText(rules.locale, '狼队');
+    if (id === 'werewolf' && hasSharedWolfTeam) return gameText(rules.locale, '狼队');
     return phaseNames.get(id) ?? (id === 'werewolf' ? gameText(rules.locale, "狼人") : id);
   });
   if (has('miracle_merchant')) nightOrderNames.push(gameText(rules.locale, '幸运儿技能'));
@@ -60,7 +62,7 @@ export function buildRuleCard(rules: RuleSet): string {
     ...(has('awakened_wolf') && has('guard') ? [gameText(rules.locale, "模仿守卫的保护")] : []),
     ...(has('witch') ? [gameText(rules.locale, "女巫的解药")] : []),
   ];
-  const hasWolfAttack = has('werewolf') || has('awakened_wolf') || has('wolf_king');
+  const hasWolfAttack = has('werewolf') || has('awakened_wolf') || hasSharedWolfTeam;
   if (hasWolfAttack) causes.push(attackBlockers.length
     ? gameText(rules.locale, "狼人选择攻击玩家，且攻击未被{0}阻止时，该玩家出局。", naturalList(attackBlockers, rules.locale, 'or'))
     : gameText(rules.locale, "狼人选择攻击玩家时，该玩家出局。"));
@@ -142,7 +144,7 @@ export function buildRuleCard(rules: RuleSet): string {
     ? "· 女巫或模仿女巫的毒药不会取消目标当夜尚未完成的行动。"
     : "· 女巫的毒药不会取消目标当夜尚未完成的行动。"));
   for (const mod of new Set(rules.nightOrder.map((id) => phaseOwner.get(id)))) {
-    if (has('wolf_king') && (mod?.id === 'werewolf' || mod?.id === 'wolf_king')) {
+    if (hasSharedWolfTeam && mod?.nightPhase?.id === 'werewolf') {
       L.push(gameText(rules.locale, v['wolf.knowTeammates']
         ? '· 狼队成员互知队友座位，共同参与狼队夜间行动。'
         : '· 狼队：开局不提供队友名单；当夜参与狼队行动的玩家会看到彼此座位和投刀选择。'));
@@ -173,6 +175,10 @@ export function buildRuleCard(rules: RuleSet): string {
     if (hasHunter && hunterShotVersion === 2 && rules.deathResolutionVersion === 2) L.push(gameText(rules.locale, '· 狼王被猎人开枪带走时，也可能在胜负未分且不含禁枪死因时开枪。'));
     L.push(gameText(rules.locale, v['hunter.declineReveals'] ? '· 狼王开枪或放弃时均公开狼王身份。' : '· 狼王开枪公开狼王身份及目标；放弃不公开身份。'));
     if (canExplode) L.push(gameText(rules.locale, '· 狼王可以按本局自爆窗口自爆，公开狼王身份且不能开枪。'));
+  }
+  if (hasWhiteWolfKing) {
+    L.push(gameText(rules.locale, '· 白狼王参与狼队行动。被放逐、夜里出局或中枪时，白狼王没有出局技能。'));
+    if (canExplode) L.push(gameText(rules.locale, '· 白狼王可在本局允许的窗口只自爆，或自爆并带走一名其他存活玩家。自爆时亮出白狼王牌。被带走者没有遗言，猎人被带走时不能开枪。胜负未分时，出局警长照常处理警徽。'));
   }
   const dayRoles = mods.filter((m) => !m.nightPhase && !m.nightPhases?.length && m.ruleCard);
   if (dayRoles.length || has('villager')) {
@@ -252,7 +258,9 @@ export function buildRuleCard(rules: RuleSet): string {
           : gameText(rules.locale, sheriff
             ? "普通狼人只能在轮到自己发言（竞选、白天、平票后的补充发言，不含遗言）时选择自爆。"
             : "普通狼人只能在轮到自己白天发言或平票后的补充发言时选择自爆。");
-    const wolfWindow = has('wolf_king') ? gameText(rules.locale, v['explode.window'] === 'interrupt' ? '存活狼队成员可以在竞选发言、白天发言、平票补充发言及非自爆结算的遗言期间随时自爆；自爆结算产生的遗言不开放再次自爆。' : v['explode.window'] === 'between_speeches' ? '每段发言（含竞选、平票补充发言及非自爆结算的遗言）开始前询问存活狼队成员是否自爆；多人同时选择时由座位号最小者自爆，自爆结算产生的遗言不再询问自爆。' : '存活狼队成员只能在轮到自己发言（竞选、白天、平票补充发言，不含遗言）时自爆。') : window;
+    const wolfWindow = hasSharedWolfTeam && sheriff
+      ? gameText(rules.locale, v['explode.window'] === 'interrupt' ? '存活狼队成员可以在竞选发言、白天发言、平票补充发言及非自爆结算的遗言期间随时自爆；自爆结算产生的遗言不开放再次自爆。' : v['explode.window'] === 'between_speeches' ? '每段发言（含竞选、平票补充发言及非自爆结算的遗言）开始前询问存活狼队成员是否自爆；多人同时选择时由座位号最小者自爆，自爆结算产生的遗言不再询问自爆。' : '存活狼队成员只能在轮到自己发言（竞选、白天、平票补充发言，不含遗言）时自爆。')
+      : window;
     if ((rules.electionVersion ?? 1) >= 4 && sheriff) L.push(gameText(rules.locale, '警长报名期间不能自爆。') + (electionCanPostpone ? gameText(rules.locale, '报名开始前若在遗言阶段自爆，竞选延期至下一个白天重新报名。') : ''));
     L.push(
       gameText(rules.locale, rules.deathResolutionVersion === 2

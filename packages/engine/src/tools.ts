@@ -39,6 +39,15 @@ export const explodeTool: ToolSpec = {
   params: [],
 };
 
+export function whiteWolfExplodeTool(targets: Seat[], locale?: string): ToolSpec {
+  return {
+    name: 'white_wolf_king_explode',
+    title: gameText(locale, '自爆并带走玩家'),
+    description: gameText(locale, '自爆并带走 target 指定的玩家。填写目标座位号，例如 {"target":3}。'),
+    params: [seatParam('target', gameText(locale, '带走目标'), targets)],
+  };
+}
+
 const FULLWIDTH_DIGITS = /[０-９]/g;
 
 /** 把模型常返回的字符串收成整数。收不成时原样返回，交给后面的规则校验拒绝。 */

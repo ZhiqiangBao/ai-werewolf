@@ -121,7 +121,7 @@ export function resolveShot(ctx: Ctx, step: Step, seat: Seat, target: Seat | nul
 export function hunterAllowedCauseNames(rules: RuleSet): string[] {
   const v = rules.values;
   const hasMerchant = rules.roles.includes('miracle_merchant');
-  const hasWolfAttack = rules.roles.some((id) => id === 'werewolf' || id === 'awakened_wolf' || id === 'wolf_king');
+  const hasWolfAttack = rules.roles.some((id) => id === 'werewolf' || id === 'awakened_wolf' || id === 'wolf_king' || id === 'white_wolf_king');
   const hasPoison = rules.roles.includes('witch') || hasMerchant;
   const hasGuardAndSave = (rules.roles.includes('guard') || hasMerchant) && rules.roles.includes('witch') && v['resolve.guardAndSaveKills'] === true;
   return [
@@ -147,6 +147,7 @@ export function hunterCanShootOnShot(rules: RuleSet): boolean {
 /** 迁移和实际死亡职责共用当局的死因规则，不能把所有已处理死亡都当作开过枪。 */
 export function canHunterShoot(rules: RuleSet, death: DeathRecord): boolean {
   const causes = death.causes;
+  if (causes.includes('white_wolf_king')) return false;
   const allowed = (key: string) => rules.values[key] === true;
   if (causes.includes('poison') && !allowed('hunter.shootOnPoison')) return false;
   return (causes.includes('wolf') && allowed('hunter.shootOnKnife')) ||

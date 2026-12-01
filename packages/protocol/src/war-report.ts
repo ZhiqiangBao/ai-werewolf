@@ -53,7 +53,7 @@ export interface DerivedResources {
   firstRoleTriggers: Map<string, number>;
 }
 
-const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|狼王|奇迹商人|checked|seer|witch|guard|hunter|wolf|占い|魔女|騎士|猟師/i;
+const CLAIM_RE = /查杀|金水|银水|预言家|女巫|守卫|猎人|白痴|白狼王|狼王|奇迹商人|checked|seer|witch|guard|hunter|wolf|占い|魔女|騎士|猟師/i;
 
 function triggerRoleForEvent(type: string, data: Record<string, unknown>): string | undefined {
   switch (type) {
@@ -81,6 +81,8 @@ function triggerRoleForEvent(type: string, data: Record<string, unknown>): strin
     case 'wolf_king.shot':
     case 'wolf_king.decline':
       return 'wolf_king';
+    case 'white_wolf_king.take':
+      return 'white_wolf_king';
     case 'idiot.flip':
       return 'idiot';
     case 'awakened.inherit':

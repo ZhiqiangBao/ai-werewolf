@@ -101,6 +101,11 @@ export function replay(script: Script, seq: number): ReplayState {
       state.alive.delete(p.target);
       state.deaths.set(p.target, ['shot']);
     }
+    if (e.audience === 'public' && e.type === 'white_wolf_king.take' && typeof p.target === 'number') {
+      state.alive.delete(p.target);
+      state.deaths.set(p.target, deathCauses('white_wolf_king', [...(pendingDeaths.get(p.target) ?? []), 'white_wolf_king'], script.perspective === 'god'));
+      if (typeof p.actor === 'number') state.revealed.set(p.actor, 'white_wolf_king');
+    }
     if (e.audience === 'public' && e.type === 'wolf_king.shot' && typeof p.shooter === 'number') {
       state.revealed.set(p.shooter, typeof p.role === 'string' ? p.role : 'wolf_king');
     }

@@ -4,7 +4,7 @@ import type { Ctx } from '../context';
 import { directionLabel, orderList, seatLabel, seatList } from '../text';
 import { explodeTool, seatParam, speakTool, textParam } from '../tools';
 import type { Direction, PendingDeaths, Step, StepHandler } from '../types';
-import { applyExplosion, explodeOnOwnTurn } from './explode';
+import { applyExplosion, explodeOnOwnTurn, whiteWolfExplosionTools } from './explode';
 import { nextAlive, pkOrder, randomDirection, ringOrder, sheriffOrder } from './order';
 import { describeTally, tally, tallyPayload, type Ballot } from './tally';
 
@@ -94,7 +94,8 @@ export const daySteps: Record<string, StepHandler> = {
       s.stage = gameText(ctx.rules.locale, "第{0}天", s.day);
       if (!pd || !pd.deaths.length) {
         s.dayState.anchor = null;
-        ctx.pub('dawn', gameText(ctx.rules.locale, "昨夜平安，无人出局。"), { deaths: [] });
+        const mergedTake = typeof step.batch === 'number' && s.deaths.some((death) => death.batch === step.batch && death.via === 'white_wolf_king');
+        ctx.pub('dawn', gameText(ctx.rules.locale, mergedTake ? '昨夜没有其他出局者。' : "昨夜平安，无人出局。"), { deaths: [] });
         if (typeof step.batch === 'number') ctx.pushFront({ type: 'deaths.batch', batch: step.batch, mode: step.deathMode, firstLastWords: step.firstLastWords });
         return;
       }
@@ -177,7 +178,7 @@ export const daySteps: Record<string, StepHandler> = {
       if (kind === 'campaign' && (!s.election.candidates.includes(seat) || s.election.withdrawn.includes(seat))) return;
       const tools: ToolSpec[] = [speakTool(kind === 'lastwords' ? gameText(ctx.rules.locale, "发表遗言") : gameText(ctx.rules.locale, SPEECH_LABEL[kind]))];
       if (kind === 'campaign') tools.push(withdrawTool);
-      if (explodeOnOwnTurn(ctx, seat, kind)) tools.push(explodeTool);
+      if (explodeOnOwnTurn(ctx, seat, kind)) tools.push(explodeTool, ...whiteWolfExplosionTools(ctx, seat));
       const label = gameText(ctx.rules.locale, SPEECH_LABEL[kind]);
       ctx.ask({
         step,
@@ -194,8 +195,8 @@ export const daySteps: Record<string, StepHandler> = {
       const seat = step.seat as Seat;
       const kind = step.kind as SpeechKind;
       const call = subs[seat];
-      if (call.tool === 'wolf_explode') {
-        applyExplosion(ctx, seat);
+      if (call.tool === 'wolf_explode' || call.tool === 'white_wolf_king_explode') {
+        applyExplosion(ctx, seat, call.tool === 'white_wolf_king_explode' ? call.args.target as Seat : undefined);
         return;
       }
       if (call.tool === 'sheriff_withdraw') {

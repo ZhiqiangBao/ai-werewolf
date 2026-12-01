@@ -14,6 +14,7 @@ export interface RoleDataMap {
   werewolf: Record<string, unknown>;
   hunter: Record<string, unknown>;
   wolf_king: Record<string, unknown>;
+  white_wolf_king: Record<string, unknown>;
   miracle_merchant: { gift: { night: number; target: Seat; skill: GiftSkill } | null };
   witch: { antidote: boolean; poison: boolean };
   guard: { last: Seat | null; log: { night: number; target: Seat | null }[] };
@@ -46,7 +47,7 @@ const defaults: Record<string, () => Record<string, unknown>> = {
   awakened_wolf: () => ({ awakened: { learned: null, knifeFromNight: null }, roleChecks: [] }),
   miracle_merchant: () => ({ gift: null }),
 };
-for (const role of ['villager', 'werewolf', 'hunter', 'wolf_king', ...Object.keys(defaults)]) {
+for (const role of ['villager', 'werewolf', 'hunter', 'wolf_king', 'white_wolf_king', ...Object.keys(defaults)]) {
   registerRoleDataSchema(role, {
     version: 1,
     migrate(data, from, player, game) {

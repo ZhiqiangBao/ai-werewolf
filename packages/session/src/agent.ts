@@ -378,6 +378,7 @@ export function ownLine(tool: string, args: Record<string, unknown>, locale: str
     badge_transfer: '已提交将警徽移交给 {0}。', badge_dispose: '已提交将警徽移交给 {0}。',
     lucky_inspect: '已提交对 {0} 使用幸运儿查验。', lucky_poison: '已提交对 {0} 使用幸运儿毒药。',
     lucky_guard: '已提交对 {0} 使用幸运儿守护。', wolf_king_shoot: '已提交对 {0} 开枪。',
+    white_wolf_king_explode: '已提交自爆并带走 {0}。',
   };
   const target = args.targetSeat ?? args.candidateSeat ?? args.recipientSeat ?? args.target;
   if (Object.hasOwn(targetReceipts, tool) && typeof target === 'number') {

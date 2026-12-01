@@ -33,7 +33,7 @@ export function allRoleRules(script: Script, locale = videoUiLocale(script.uiLoc
   }).join('\n');
   const present = [...new Set((script.perspective === 'player' ? script.publicRoles ?? [] : script.cast.map((c) => c.role)).filter((role) => role !== 'unknown'))];
   const order = [...new Set(['werewolf', 'seer', 'witch', 'guard', 'hunter', 'villager', ...present])].filter((id) => present.includes(id));
-  const wolfTeam = present.includes('wolf_king') ? sharedWolfTeamRules(lines, script.locale) : '';
+  const wolfTeam = present.some((role) => role === 'wolf_king' || role === 'white_wolf_king') ? sharedWolfTeamRules(lines, script.locale) : '';
   const cards = order.map((id) => {
     const role = getRole(id), count = script.cast.filter((c) => c.role === id).length;
     const sourceName = script.cast.find((c) => c.role === id)?.roleName ?? videoRole(locale, id, role.name);
