@@ -354,7 +354,7 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .home-page.day { --text: #2b464a; --muted: #57736c; --dim: #657b72; --gold-ink: #8c692e; background: #f0f1e4; color: #2b464a; }
 .home-page.day .home-nav { border-color: #b7c4ad66; }.home-page.day .home-nav-note { color: #5c796f; }.home-page.day .home-nav .btn { color: #496958; }
 .home-page.day .home-hero { background-image: url('/art/moon-village/village-day-v1.webp'); }
-.home-page.day .hero-copy h1 { color: #2c494a; text-shadow: none; }.home-page.day .hero-copy h1 span { color: #93703c; }.home-page.day .hero-copy p, .home-page.day .hero-footnote { color: #527467; }.home-page.day .hero-footnote > span { background: #849f89; }
+.home-page.day .hero-copy h1 { color: #2c494a; text-shadow: none; }.home-page.day .hero-copy h1 span { color: #93703c; }.home-page.day .hero-copy p, .home-page.day .hero-footnote { color: #283f39; }.home-page.day .hero-footnote > span { background: #849f89; }
 .home-page.day .hero-bottom { color: #5e806d; }.home-page.day .hero-guest { background: #dbe5d3; border-color: #ceb37b; box-shadow: 0 4px 0 #a49c77, 0 12px 20px #47583f33; }
 .home-page.day .tableau-caption { color: #506e55; }.home-page.day .tableau-caption > span { background: #8a9b6599; }
 .home-page.day .home-features { background: #fffbed99; border-color: #c1cbb4; }.home-page.day .home-features article + article { border-color: #c1cbb4; }.home-page.day .home-features article > svg { color: #856b35; }.home-page.day .home-features p, .home-page.day .feature-index { color: #63816b; }
@@ -462,7 +462,17 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .dead-badge { top: 32%; z-index: 6; padding: 2px 4px; }
 
 
-/* Keep the artwork clear; only the lettering receives contrast support. */
+/* Keep contrast behind the copy while leaving the illustration visible around it. */
+.home-hero { --hero-surface: 16 25 47; --hero-caption: #c5cfe7; }
+.home-page.day .home-hero { --hero-surface: 247 246 234; --hero-caption: #283f39; }
+.home-hero::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgb(var(--hero-surface) / .95), rgb(var(--hero-surface) / .85) 30%, transparent 65%);
+}
+.hero-bottom > span { color: var(--hero-caption); background: rgb(var(--hero-surface) / .94); border-radius: 3px; padding: 2px 6px; }
+@media (max-width: 760px) {
+  .home-hero::before { background: radial-gradient(ellipse at 50% 54%, rgb(var(--hero-surface) / .94) 26%, rgb(var(--hero-surface) / .82) 67%, rgb(var(--hero-surface) / .20)); }
+}
 .hero-copy h1, .hero-copy p, .hero-footnote, .hero-copy .eyebrow { text-shadow: 0 1px 3px #10192f, 0 1px 8px #10192f; }
 .home-page.day .hero-copy h1, .home-page.day .hero-copy p, .home-page.day .hero-footnote, .home-page.day .hero-copy .eyebrow { text-shadow: 0 1px 2px #fffdf3, 0 0 7px #fffdf3, 0 0 10px #fffdf3; }
 /* Ordinary notices read as a compact sequence; exceptional events retain their accents. */

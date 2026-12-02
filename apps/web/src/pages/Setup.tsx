@@ -721,7 +721,17 @@ function LinksPanel({ roomId, setup }: { roomId: string; setup: RoomSetupView })
   const selected = rows.find((r) => r.key === qr && r.key !== 'host');
   return (
     <details className="panel" open={humans.length > 0}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('邀请链接')}</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }} onClick={(event) => {
+        const panel = event.currentTarget.parentElement;
+        if (!(panel instanceof HTMLDetailsElement) || panel.open) return;
+        requestAnimationFrame(() => {
+          if (!panel.isConnected || !panel.open) return;
+          const topbar = document.querySelector('.topbar');
+          const top = Math.max(0, topbar?.getBoundingClientRect().bottom ?? 0) + 12;
+          const offset = panel.getBoundingClientRect().top - top;
+          if (offset < 0) window.scrollBy({ top: offset, behavior: 'instant' });
+        });
+      }}>{t('邀请链接')}</summary>
       <div className="small muted" style={{ margin: '8px 0' }}>
         {t('链接里带有凭证，等同于身份，只发给对应的人。房主链接能看到全部身份。')}
       </div>

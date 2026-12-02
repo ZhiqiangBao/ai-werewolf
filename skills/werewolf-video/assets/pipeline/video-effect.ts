@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import type { GameEvent, Viewer } from '../../packages/protocol/src/index';
 import { landscapeSeatAnchor } from './geometry';
 import type { VideoLayout } from './production-settings';
-import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS, LEGACY_SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from './skill-effects';
+import { drawSkillEffect, skillEffectForEvent, SKILL_EFFECT_DURATION_MS, LEGACY_SKILL_EFFECT_DURATION_MS, type SkillEffectKind, type GuardPlacement } from './skill-effects';
 import { FPS, type Script, type TimedClip } from './project';
 import { hostingChoice } from './hosting';
 import { videoText } from './video-locale';
@@ -89,7 +89,7 @@ export function effectFrameCount(painted: boolean) {
  * segment would stop when the effect does (guard 008-1 kept 33 of 87 frames).
  * The directory is rebuilt so frames from an earlier, longer effect cannot survive.
  */
-export async function writeSkillFrames(directory: string, effect: { kind: SkillEffectKind; size: number; closedEdge?: boolean }, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
+export async function writeSkillFrames(directory: string, effect: { kind: SkillEffectKind; size: number; closedEdge?: boolean; guardPlacement?: GuardPlacement }, clipFrames: number, atlas?: Parameters<typeof drawSkillEffect>[7]) {
   await rm(directory, { recursive: true, force: true });
   await mkdir(directory, { recursive: true });
   const size = effect.size;
@@ -99,7 +99,7 @@ export async function writeSkillFrames(directory: string, effect: { kind: SkillE
   const animated = Math.min(clipFrames, effectFrameCount(!!atlas));
   for (let frame = 0; frame < animated; frame++) {
     context.clearRect(0, 0, bounds.width, bounds.height);
-    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas, effect.closedEdge);
+    drawSkillEffect(context, Path2D, effect.kind, frame * 1000 / FPS, bounds.left, bounds.top, size, atlas, effect.closedEdge, effect.guardPlacement);
     await writeFile(name(frame), await canvas.encode('png'));
   }
   if (animated < clipFrames) {

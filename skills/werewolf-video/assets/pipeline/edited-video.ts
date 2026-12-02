@@ -15,7 +15,7 @@ import { effectiveAudioAlignment } from './audio-alignment';
 import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument, seatMentionCues } from './timeline';
 import { formatAssDocument } from './captions';
 import { wrapEnglishCaption } from './english-captions';
-import { isPlayerSpeech, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
+import { isPlayerSpeech, portraitEffectRevision, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { createSceneRenderer, sceneVersion } from './scene';
 import { readJob } from './compile-edit';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingOptions, applyEncodingCli } from './encoding';
@@ -199,7 +199,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   const scenes = selected.map(c => ({ ...c.clip, frames: c.frames }));
   let effectStart = 0; const effectClips = scenes.map(scene => { const result = { ...scene, startFrame: effectStart }; effectStart += scene.frames; return result; });
   const relicHashes = layout === 'war-report' ? await Promise.all(['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
-  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
+  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, ...(format === 'vertical' && layout === 'war-report' ? { portraitEffectRevision } : {}), encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
   await mkdir(output, { recursive: true }); const identityFile = join(output, 'identity.json');
   try { const old = JSON.parse(await readFile(identityFile, 'utf8')); assert.equal(old.identity, identity, 'Output directory belongs to different inputs or settings'); }
   catch (e: any) { if (e.code !== 'ENOENT') throw e; const existing = await import('node:fs/promises').then(fs => fs.readdir(output)); assert(existing.length === 0, 'Output directory is not empty'); await writeFile(identityFile, JSON.stringify({ identity }, null, 2), { flag: 'wx' }); }

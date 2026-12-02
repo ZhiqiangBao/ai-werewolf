@@ -13,7 +13,7 @@ import { readPcm, wavHeader } from './audio';
 import { inspectAudio } from './audio-inspection';
 import { effectiveAudioAlignment } from './audio-alignment';
 import { captionsFromWords, captionContent, sourceCaptionWords, srtDocument, seatMentionCues } from './timeline';
-import { isPlayerSpeech, avatarWaveFrame, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
+import { isPlayerSpeech, avatarWaveFrame, portraitEffectRevision, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingCli } from './encoding';
 import { clipSkillEffect, videoEffectVersion } from './video-effect';
 import { SKILL_EFFECT_DURATION_MS } from '../../packages/protocol/src/skill-effects';
@@ -189,7 +189,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
   const scenes = chosen.map(c => ({ ...c.clip, frames: c.frames }));
   // A bound identity allows only the same inputs and settings to reuse this directory.
   const relicHashes = layout === 'war-report' ? await Promise.all(['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
-  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'vertical-view-v5' : 'vertical-view-v11-war-report', ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
+  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'vertical-view-v5' : 'vertical-view-v11-war-report', ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes, portraitEffectRevision } : {}), stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
   if (!full && !sample) { await mkdir(output, { recursive: false }); }
   else {
     await mkdir(output, { recursive: true });

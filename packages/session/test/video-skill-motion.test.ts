@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { skillMotionFrame, SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from '../../protocol/src/skill-effects';
-import { drawSkillEffect } from '../../../scripts/video/skill-effects';
+import { drawSkillEffect, loadTableRelics } from '../../../scripts/video/skill-effects';
 import { portraitSkillLayer, writePortraitSkillFrames } from '../../../scripts/video/vertical-scene';
 import { effectFrameBounds } from '../../../scripts/video/video-effect';
 
-const { createCanvas, loadImage } = createRequire(import.meta.url)('@napi-rs/canvas');
+const { createCanvas, loadImage, Path2D } = createRequire(import.meta.url)('@napi-rs/canvas');
 
 const kinds: SkillEffectKind[] = ['guard', 'inspect', 'poison', 'shot', 'wolf', 'mimic', 'heal', 'gift', 'badge'];
 const box = (p: ReturnType<typeof skillMotionFrame>['action']) => {
@@ -22,7 +22,6 @@ describe('shared short skill motion', () => {
   it('uses hand-drawn guard cels from the first frame through impact, deflection and withdrawal', () => {
     expect(SKILL_EFFECT_DURATION_MS).toBe(560);
     const frames = Array.from({ length: Math.ceil(SKILL_EFFECT_DURATION_MS * 30 / 1000) }, (_, i) => skillMotionFrame('guard', i * 1000 / 30));
-    expect(frames).toHaveLength(17);
     expect(frames.map(frame => frame.guardCel)).toEqual([0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 5]);
     expect(frames.flatMap((frame, i) => frame.contactFlash ? [i] : [])).toEqual([2, 3]);
     expect(frames.slice(0, 2).every(frame => (frame.guardEdgeOpacity ?? 0) >= .9)).toBe(true);
@@ -49,8 +48,7 @@ describe('shared short skill motion', () => {
     const guard = skillMotionFrame('guard', 100).action;
     expect(guard.size * 146).toBeGreaterThan(160);
     expect(box(guard).left).toBeGreaterThan(.35);
-    expect(skillMotionFrame('guard', 200).action.rotation).toBeGreaterThan(skillMotionFrame('guard', 0).action.rotation);
-    expect(skillMotionFrame('guard', 450).action.rotation).toBeLessThan(skillMotionFrame('guard', 200).action.rotation);
+    expect(skillMotionFrame('guard', 200).action.rotation).toBeGreaterThan(Math.max(skillMotionFrame('guard', 0).action.rotation, skillMotionFrame('guard', 450).action.rotation));
     expect(new Set(kinds.slice(1).map((kind) => JSON.stringify(skillMotionFrame(kind, 80).action))).size).toBe(8);
     expect(kinds.slice(1).every(kind => skillMotionFrame(kind, 0).action.opacity > 0)).toBe(true);
   });
@@ -72,35 +70,40 @@ describe('shared short skill motion', () => {
       await writePortraitSkillFrames(directory, 'guard', 40);
       const files = (await readdir(directory)).sort(), layer = portraitSkillLayer();
       expect(files).toHaveLength(40);
-      let left = Infinity, top = Infinity, right = -1, bottom = -1, edge = false, scale = 1;
+      const bounds = effectFrameBounds(350, true), atlas = (await loadTableRelics()).skills;
+      const pulse = createCanvas(bounds.width, bounds.height), pulseContext = pulse.getContext('2d');
+      drawSkillEffect(pulseContext, Path2D, 'guard', 0, bounds.left, bounds.top, 350, { ...atlas, guardCels: createCanvas(atlas.guardCels.width, atlas.guardCels.height) }, true);
+      const reference = createCanvas(layer.width, layer.height), referenceContext = reference.getContext('2d');
+      referenceContext.drawImage(pulse, 0, 0, layer.width, layer.height);
+      const portrait = { x: 315 - layer.x, y: 490 - layer.y, width: 450, height: 450 };
+      const pulsePixels = Buffer.from(referenceContext.getImageData(portrait.x, portrait.y, portrait.width, portrait.height).data);
+      const hasAlpha = (context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) =>
+        width > 0 && height > 0 && context.getImageData(x, y, width, height).data.some((value, i) => i % 4 === 3 && value > 0);
       const painted: boolean[] = [];
-      for (const file of files) {
-        const image = await loadImage(join(directory, file)), canvas = createCanvas(image.width, image.height), g = canvas.getContext('2d');
-        g.drawImage(image, 0, 0);
-        const { data, width, height } = g.getImageData(0, 0, image.width, image.height);
-        scale = layer.width / width;
-        painted.push(false);
-        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-          if (data[(y * width + x) * 4 + 3] < 8) continue;
-          painted[painted.length - 1] = true;
-          edge ||= x === 0 || y === 0 || x === width - 1 || y === height - 1;
-          left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+      for (const [index, file] of files.entries()) {
+        const image = await loadImage(join(directory, file));
+        const canvas = createCanvas(layer.width, layer.height), g = canvas.getContext('2d');
+        g.drawImage(image, 0, 0, layer.width, layer.height);
+        painted.push(hasAlpha(g, 0, 0, layer.width, layer.height));
+        // Include the frame edges in the forbidden screen region, so clipping and touching both fail.
+        const x1 = Math.max(0, 1 - layer.x), y1 = Math.max(0, 1 - layer.y);
+        const x2 = Math.min(layer.width, 1079 - layer.x), y2 = Math.min(layer.height, 1920 - layer.y);
+        expect(hasAlpha(g, 0, 0, layer.width, y1) || hasAlpha(g, 0, y2, layer.width, layer.height - y2) ||
+          hasAlpha(g, 0, y1, x1, y2 - y1) || hasAlpha(g, x2, y1, layer.width - x2, y2 - y1), `frame ${index} outside screen or touching edge`).toBe(false);
+        expect(hasAlpha(g, 0, 0, layer.width, 1) || hasAlpha(g, 0, layer.height - 1, layer.width, 1) ||
+          hasAlpha(g, 0, 0, 1, layer.height) || hasAlpha(g, layer.width - 1, 0, 1, layer.height), `frame ${index} layer edge`).toBe(false);
+        if (index < 17) {
+          expect(hasAlpha(g, 270 - layer.x, 274 - layer.y, 341, 113), `frame ${index} action card`).toBe(false);
+          if (index === 0) {
+            const actual = Buffer.from(g.getImageData(portrait.x, portrait.y, portrait.width, portrait.height).data);
+            expect(actual.equals(pulsePixels), 'first frame inside portrait').toBe(true);
+            expect(g.getImageData(540 - layer.x, Math.round(490 + 450 * .97) - layer.y, 1, 1).data[3]).toBeGreaterThan(200);
+          }
         }
       }
       // Animation frames first, then fully transparent frames so the still plate is not cut short.
       expect(painted.slice(0, 17).every(Boolean)).toBe(true);
       expect(painted.slice(17).some(Boolean)).toBe(false);
-      // The shield must not be clipped by its own canvas or by the 1080 by 1920 frame.
-      expect(edge).toBe(false);
-      expect(layer.x + left * scale).toBeGreaterThanOrEqual(0);
-      expect(layer.x + right * scale).toBeLessThanOrEqual(1080);
-      expect(layer.y + top * scale).toBeGreaterThanOrEqual(0);
-      expect(layer.y + bottom * scale).toBeLessThanOrEqual(1920);
-      // The focal portrait is a whole square card, so the pulse closes along its lower edge too.
-      const first = await loadImage(join(directory, files[0])), probe = createCanvas(first.width, first.height).getContext('2d');
-      probe.drawImage(first, 0, 0);
-      const frame = effectFrameBounds(350, true);
-      expect(probe.getImageData(frame.left + 175, Math.round(frame.top + 350 * .97), 1, 1).data[3]).toBeGreaterThan(200);
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });

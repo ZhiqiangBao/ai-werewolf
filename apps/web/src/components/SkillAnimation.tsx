@@ -4,7 +4,7 @@ import { relicPosition } from '../relic-sprite';
 import './skill-animation.css';
 
 /** The queue supplies only an event authorized for this view. */
-export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; onComplete?: () => void }) {
+export function SkillAnimation({ kind, mobileMirror = false, onComplete }: { kind: SkillEffectKind; mobileMirror?: boolean; onComplete?: () => void }) {
   const [elapsed, setElapsed] = useState(0);
   const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => { const media = window.matchMedia('(prefers-reduced-motion: reduce)'); const change = () => setReduced(media.matches); media.addEventListener('change', change); return () => media.removeEventListener('change', change); }, []);
@@ -15,7 +15,8 @@ export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; on
     let frame = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      const time = now - start;
+      // A callback requested during a frame can receive that frame's earlier timestamp.
+      const time = Math.max(0, now - start);
       setElapsed(time);
       if (time < SKILL_EFFECT_DURATION_MS) frame = requestAnimationFrame(tick);
       else completed.current?.();
@@ -32,8 +33,8 @@ export function SkillAnimation({ kind, onComplete }: { kind: SkillEffectKind; on
     opacity: pose.opacity,
   });
   return <span className="skill-animation" aria-hidden="true">
-    {kind === 'guard' && frame.guardCel !== undefined ? <>
-      <span className="skill-guard-cel" style={style(frame.action, frame.guardCel, 2)} />
+    {kind === 'guard' ? <>
+      <span className={'skill-guard-motion' + (mobileMirror ? ' mobile-mirrored' : '')}><span className="skill-guard-cel" style={style(frame.action, frame.guardCel ?? 0, 2)} /></span>
       <svg className="skill-guard-edge" viewBox="0 0 100 100" style={{ opacity: frame.guardEdgeOpacity }}>
         <path d="M3 67 L3 15 Q3 3 15 3 L85 3 Q97 3 97 15 L97 67" fill="none" stroke="#27daf8" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
         <path d="M3 67 L3 15 Q3 3 15 3 L85 3 Q97 3 97 15 L97 67" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />

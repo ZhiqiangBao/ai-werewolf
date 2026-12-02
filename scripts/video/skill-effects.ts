@@ -6,6 +6,7 @@ export type { SkillEffect, SkillEffectKind } from '../../packages/protocol/src/s
 
 type Atlas = CanvasImageSource & { width: number; height: number };
 export interface SkillAtlases { actions: Atlas; impacts: Atlas; guardCels: Atlas }
+export interface GuardPlacement { offsetX: number; offsetY: number; scale: number }
 let loaded: Promise<{ roles: Atlas; skills: SkillAtlases }> | undefined;
 export function loadTableRelics() {
   if (!loaded) {
@@ -30,7 +31,7 @@ export function drawRoleRelic(ctx: CanvasRenderingContext2D, atlas: Atlas, visib
  * Canvas 的 Path2D 由调用方注入，兼容浏览器和 @napi-rs/canvas。
  * 守护的头像边缘默认只描上缘和两侧；整张人物卡都是头像的竖屏主体改为闭合描边。
  */
-export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: SkillAtlases, closedEdge = false): void {
+export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D, kind: SkillEffectKind, elapsedMs: number, x: number, y: number, size: number, atlas?: SkillAtlases, closedEdge = false, guardPlacement?: GuardPlacement): void {
   if (atlas) {
     const frame = skillMotionFrame(kind, elapsedMs);
     if (!frame.visible) return;
@@ -46,7 +47,8 @@ export function drawSkillEffect(g: CanvasRenderingContext2D, Path: typeof Path2D
       g.restore();
     };
     if (kind === 'guard' && frame.guardCel !== undefined) {
-      paintLayer(atlas.guardCels, frame.action, frame.guardCel, 2);
+      const pose = guardPlacement ? { ...frame.action, x: frame.action.x + guardPlacement.offsetX, y: frame.action.y + guardPlacement.offsetY, size: frame.action.size * guardPlacement.scale } : frame.action;
+      paintLayer(atlas.guardCels, pose, frame.guardCel, 2);
       if (frame.guardEdgeOpacity) {
         g.save(); g.translate(x, y); g.scale(size / 100, size / 100);
         g.globalAlpha *= frame.guardEdgeOpacity; g.lineCap = 'round'; g.lineJoin = 'round';

@@ -438,6 +438,7 @@ export async function writeVerticalMentionLayers(clip: Clip, theme: string, scri
 
 // The focal portrait is drawn at (315, 490) with side 450; the effect canvas is rendered for a
 // 350 px portrait and scaled by 900/700 so the same seat lands on it.
+export const portraitEffectRevision = 'portrait-guard-placement-v2';
 const PORTRAIT_EFFECT_SIZE = 350, PORTRAIT_EFFECT_SCALE = 900 / 700, PORTRAIT_FOCAL = { x: 315, y: 490 };
 
 /** Position and scaled size of the painted effect canvas in the 1080×1920 frame. */
@@ -447,8 +448,8 @@ export function portraitSkillLayer() {
     width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) };
 }
 
-/** Keep the effect outside the face and leave the fixed seat/role badges legible. */
+/** Position the guard cel outside the action card and face; keep its pulse anchored to the portrait. */
 export async function writePortraitSkillFrames(directory: string, kind: SkillEffectKind, clipFrames: number) {
   const { skills } = await loadTableRelics();
-  await writeSkillFrames(directory, { kind, size: PORTRAIT_EFFECT_SIZE, closedEdge: true }, clipFrames, skills);
+  await writeSkillFrames(directory, { kind, size: PORTRAIT_EFFECT_SIZE, closedEdge: true, guardPlacement: { offsetX: .27, offsetY: .44, scale: .60 } }, clipFrames, skills);
 }
