@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -55,7 +57,6 @@ it('从 HTTP 建房和候场到真人夜间行动，按凭证隔离投影、订�
     manager, webRoot: dir, speech: new SpeechService(dir, []),
     speechConnections: new SpeechConnections(join(dir, 'speech-connections.json'), secrets, dir),
   });
-  const stream = new AbortController();
   // 用系统本地 IPC 承载完整 HTTP 解析和 SSE，测试环境无需 TCP 网络权限。
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\${tempPrefix}${randomUUID()}` : join(dir, 'http.sock');
   try {
@@ -63,10 +64,10 @@ it('从 HTTP 建房和候场到真人夜间行动，按凭证隔离投影、订�
       http.server.once('error', fail);
       http.server.listen(socketPath, ready);
     });
-    function open(path: string, method: string, token: string | undefined, body?: unknown, signal = AbortSignal.timeout(5000)) {
+    function open(path: string, method: string, token: string | undefined, body?: unknown) {
       return new Promise<IncomingMessage>((ready, fail) => {
         const req = httpRequest({
-          socketPath, path: `/api/v1/rooms${path}`, method, signal,
+          socketPath, path: `/api/v1/rooms${path}`, method, signal: AbortSignal.timeout(5000),
           headers: { ...(token && { Authorization: `Bearer ${token}` }), 'Content-Type': 'application/json' },
         }, ready);
         req.once('error', fail);
@@ -95,8 +96,7 @@ it('从 HTTP 建房和候场到真人夜间行动，按凭证隔离投影、订�
     await request(`${room}/start`, 422, 'POST', hostToken);
     await request(`${room}/participate`, 403, 'POST', spectator, { ready: true });
 
-    const feed = await open(`${room}/stream?token=${seats[0].token}`, 'GET', undefined, undefined,
-      AbortSignal.any([stream.signal, AbortSignal.timeout(5000)]));
+    const feed = await open(`${room}/stream?token=${seats[0].token}`, 'GET', undefined);
     expect(feed.statusCode).toBe(200);
     expect(feed.headers['content-type']).toContain('text/event-stream');
     feed.setEncoding('utf8');
@@ -161,9 +161,17 @@ it('从 HTTP 建房和候场到真人夜间行动，按凭证隔离投影、订�
     for (const token of [hostToken, spectator, ...seats.map(({ token }) => token)]) {
       expect(JSON.stringify(watched)).not.toContain(token);
     }
+    const subscription = await open(`${room}/stream`, 'GET', hostToken);
+    const ended = once(subscription.resume(), 'end');
+    const accepted = once(http.server, 'connection');
+    const preconnect = createConnection(socketPath);
+    try {
+      await accepted;
+      const [code] = await Promise.all([http.close({ graceMs: 1000 }), ended]);
+      expect(code).toBe(0);
+    } finally { preconnect.destroy(); }
   } finally {
-    stream.abort();
-    try { expect(await http.close()).toBe(0); }
+    try { await http.close(); }
     finally { removeDataDir(dir); }
   }
 });

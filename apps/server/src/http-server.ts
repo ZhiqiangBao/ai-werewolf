@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { Socket } from 'node:net';
 import { extname, join, normalize } from 'node:path';
 import type { ControlAction } from '@werewolf/protocol';
 import { gameText, LocalizedError } from '@werewolf/protocol';
@@ -237,9 +238,20 @@ export function createHttpServer({ manager, speech, speechConnections, webRoot }
   }
 
   const server = createServer();
+  const sockets = new Set<Socket>();
   let vite: Frontend | null = null;
 
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    if (stopping) socket.destroy();
+  });
+
   server.on('request', async (req, res) => {
+    // SSE 或其他进行中的响应可能在 server.close() 首次回收空闲连接之后才结束。
+    res.once('finish', () => {
+      if (stopping) server.closeIdleConnections();
+    });
     const url = new URL(req.url ?? '/', 'http://localhost');
     try {
       if (stopping) throw new ApiFailure(503, 'MANAGER_DISPOSED', '服务正在关闭，请稍后重新连接', { key: '服务正在关闭，请稍后重新连接' });
@@ -271,12 +283,24 @@ export function createHttpServer({ manager, speech, speechConnections, webRoot }
       if (shutdownPromise) return shutdownPromise;
       stopping = true;
       shutdownPromise = shutdownResources({
-        stopAccepting: () => { const closed = new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); server.closeIdleConnections(); return closed; },
+        stopAccepting: () => {
+          const closed = new Promise<void>((resolve, reject) => {
+            server.close((error) => error ? reject(error) : resolve());
+          });
+          // 刚接受、尚无任何 HTTP 字节的预连接不会出现在 Node 的空闲 HTTP 列表中。
+          for (const socket of sockets) {
+            if (socket.bytesRead === 0) socket.destroy();
+          }
+          return closed;
+        },
         closeStreams: () => { let failed = false; for (const close of [...streams]) { try { close(); } catch { failed = true; } } if (failed) throw new Error('STREAM_RELEASE_FAILED'); },
-        dispose: () => { try { manager.dispose(); } finally { speech.dispose(); } },
-        whenDisposed: async () => { const [result] = await Promise.all([manager.whenDisposed(), speech.whenDisposed()]); return result; },
+        closeRooms: () => { manager.dispose(); return manager.whenDisposed(); },
+        closeSpeech: () => { speech.dispose(); return speech.whenDisposed(); },
         closeFrontend: () => vite?.close() ?? Promise.resolve(),
-        forceConnections: () => server.closeAllConnections(), release, graceMs,
+        forceConnections: () => {
+          for (const socket of sockets) socket.destroy();
+        },
+        release, graceMs,
       });
       return shutdownPromise;
     },

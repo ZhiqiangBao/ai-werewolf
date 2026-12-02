@@ -31,8 +31,7 @@ const shutdown = (): Promise<number> => {
   const grace = Number.isFinite(requestedGrace) && requestedGrace > 0 ? requestedGrace : 5000;
   shutdownPromise = (async () => {
     const code = await http.close({ release: releaseLease, graceMs: grace });
-    if (code === 2) console.error('服务退出超时，仍有本地连接或资源未完成收尾。');
-    else if (code === 1) console.error('服务退出时房间保存或资源释放失败。');
+    if (code === 1) console.error('服务退出时房间保存或资源释放失败。');
     return code;
   })();
   return shutdownPromise;
