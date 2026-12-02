@@ -94,6 +94,17 @@ describe('玩家视角视频权限', () => {
       { id: 'report', kind: 'full', format: 'horizontal', playerSeat: own, layout: 'war-report' },
     ] }));
     const productionEnv = { VIDEO_TTS_PROVIDER: 'synthetic-test', VIDEO_TTS_ADAPTER: resolve(root, 'packages/session/test/fixtures/synthetic-video-tts.ts') };
+    const manifest = JSON.parse(await readFile(job, 'utf8'));
+    const assertMissingAliases = (args: string[], missing: string) => {
+      try { run('scripts/video/workflow.ts', [`--production=${job}`, '--prepare-only', ...args], productionEnv); throw new Error('Expected missing aliases to fail'); }
+      catch (error) { expect(String((error as { stderr?: Buffer }).stderr)).toContain(missing); }
+    };
+    const manifestAliases = join(data, 'missing-manifest-aliases.json');
+    await writeFile(job, JSON.stringify({ ...manifest, asrAliases: { [`player-${own}`]: manifestAliases } }));
+    assertMissingAliases([], manifestAliases);
+    await writeFile(job, JSON.stringify(manifest));
+    const cliAliases = join(data, 'missing-cli-aliases.json');
+    assertMissingAliases([`--asr-aliases=${cliAliases}`], cliAliases);
     run('scripts/video/workflow.ts', [`--production=${job}`, '--prepare-only'], productionEnv);
     const productionNarration = join(work, 'sources', `player-${own}`, 'narration.json');
     const productionReview = JSON.parse(await readFile(productionNarration, 'utf8'));

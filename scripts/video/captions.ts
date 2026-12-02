@@ -1,4 +1,5 @@
 import { extractCaptionKeywords } from '../../packages/protocol/src/mentions';
+import { attachCaptionPunctuation, captionBreaks, clauseEnd } from './caption-breaks';
 import { assFontName, measureVideoTextWidth } from './fonts';
 import { landscapeLayout, tableCaptionY } from './geometry';
 import type { VideoLayout } from './production-settings';
@@ -28,157 +29,72 @@ export interface AssFormatOptions {
   speech?: boolean;
 }
 
-const CLOSING_AND_PUNCT_RE = /^[，。！？；、,.!?;:：）」「』》”’)\]】〉〕〗〙〛]+/;
-const ONLY_CLOSING_RE = /^[，。！？；、,.!?;:：）」「』》”’)\]】〉〕〗〙〛]+$/;
-const ATOMIC_TOKEN_RE = /(?:[Ss]eat|[Pp]layer)\s*#?\d{1,2}|\d{1,2}\s*[号番]|(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])号|\d+(?:\.\d+)?|[零一二两三四五六七八九十]+点[零一二三四五六七八九]+|[A-Za-z0-9]+[’'][A-Za-z]+|「[^」\n]{1,12}」|『[^』\n]{1,12}』|（[^）\n]{1,12}）|[A-Za-z0-9._:-]+/g;
-
-function mustJoinWords(prevText: string, nextText: string): boolean {
-  if (!prevText || !nextText) return false;
-  if (ONLY_CLOSING_RE.test(nextText)) return true;
-  if (/[\d一二两三四五六七八九十]$/.test(prevText) && /^[号番]/.test(nextText)) return true;
-  if (/(?:\d\.|[零一二两三四五六七八九十]+点)$/.test(prevText) && /^[\d零一二三四五六七八九十]/.test(nextText)) return true;
-  if (/\d$/.test(prevText) && /^\.\d/.test(nextText)) return true;
-  if (/\b(?:[Ss]eat|[Pp]layer)$/.test(prevText) && /^\s*#?\d/.test(nextText)) return true;
-  return false;
-}
-
-/**
- * 在不改写原文任何字形的前提下，将中文/日文词时分组为符合朗读断句的字幕块。
- * 保证闭括号与后置标点依附前文，不拆开 12号/十二号/1.5/十点五/Seat 4/7番 等原子词。
- */
+/** Use the first and last real word times for each complete phrase. */
 export function groupCjkCaptionsFromWords(
   sourceWords: readonly TimedWord[],
   duration: number,
-  options?: { maxChars?: number },
-): { text: string; start: number; end: number }[] {
-  const maxChars = options?.maxChars ?? 23;
-  const captions: { text: string; start: number; end: number }[] = [];
-  let text = '';
-  let start = 0;
-  let end = 0;
-
-  const flush = () => {
-    if (text.trim()) captions.push({ text, start, end: Math.min(duration, end + 0.12) });
-    text = '';
-  };
-
-  for (let i = 0; i < sourceWords.length; i++) {
-    const w = sourceWords[i];
-    const leading = w.text.match(CLOSING_AND_PUNCT_RE)?.[0] ?? '';
-    const gap = text ? w.begin_time / 1000 - end : 0;
-    const joinedWithPrev = mustJoinWords(text, w.text);
-    const nextW = sourceWords[i + 1];
-    const nextIsClosing = nextW ? ONLY_CLOSING_RE.test(nextW.text) : false;
-
-    if (
-      text &&
-      !joinedWithPrev &&
-      !nextIsClosing &&
-      (text.length >= maxChars || (leading && text.length >= 9) || gap > 0.55)
-    ) {
-      text += leading;
-      flush();
-      const rest = w.text.slice(leading.length);
-      if (!rest) continue;
-      start = Math.max(0, w.begin_time / 1000 - 0.06);
-      text = rest;
-      end = w.end_time / 1000;
-      continue;
+  options: { maxChars?: number; locale?: string } = {},
+): CaptionCue[] {
+  const maxChars = options.maxChars ?? 23;
+  const words = attachCaptionPunctuation(sourceWords);
+  const text = words.map(w => w.text).join('');
+  const legal = captionBreaks(text, options.locale ?? 'zh-CN');
+  const offsets = [0];
+  for (const word of words) offsets.push(offsets.at(-1)! + word.text.length);
+  const cues: CaptionCue[] = [];
+  for (let start = 0; start < words.length;) {
+    let best = words.length, lowest = Infinity;
+    for (let end = start + 1; end <= words.length; end++) {
+      const offset = offsets[end];
+      if (end !== words.length && !legal.has(offset)) continue;
+      const length = offset - offsets[start];
+      const phrase = text.slice(offsets[start], offset);
+      const gap = end < words.length ? words[end].begin_time - words[end - 1].end_time : 0;
+      const finish = end === words.length || gap > 550 || clauseEnd(phrase) === 2;
+      const score = Math.abs(maxChars - length) + Math.max(0, length - maxChars) * 4
+        - clauseEnd(phrase) * 4 - (finish ? maxChars : 0);
+      if (score < lowest) { lowest = score; best = end; }
+      if (finish || length > maxChars) break;
     }
-
-    if (!w.text) continue;
-    if (!text) start = Math.max(0, w.begin_time / 1000 - 0.06);
-    text += w.text;
-    end = w.end_time / 1000;
+    cues.push({
+      text: text.slice(offsets[start], offsets[best]),
+      start: Math.max(0, words[start].begin_time / 1000 - .06),
+      end: Math.min(duration, words[best - 1].end_time / 1000 + .12),
+    });
+    start = best;
   }
-  flush();
-  return captions;
+  return cues;
 }
 
-function tokenizeAtomicUnits(text: string): string[] {
-  const units: string[] = [];
-  const protectedRanges: { start: number; end: number }[] = [];
-  ATOMIC_TOKEN_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = ATOMIC_TOKEN_RE.exec(text)) !== null) {
-    protectedRanges.push({ start: m.index, end: m.index + m[0].length });
-  }
-
-  let i = 0;
-  while (i < text.length) {
-    const range = protectedRanges.find((r) => r.start === i);
-    if (range) {
-      let end = range.end;
-      while (end < text.length && ONLY_CLOSING_RE.test(text[end])) end++;
-      units.push(text.slice(i, end));
-      i = end;
-      continue;
-    }
-    let end = i + 1;
-    while (end < text.length && ONLY_CLOSING_RE.test(text[end])) end++;
-    units.push(text.slice(i, end));
-    i = end;
-  }
-  return units;
-}
-
-/**
- * 按实际字宽将字幕排成最多两行，保持原字形不变且不在原子词与闭括号前换行。
- */
+/** Measure legal phrase boundaries at the actual rendering font and width. */
 export function wrapCaptionLines(
   rawText: string,
   maxWidthPx: number,
   fontSize: number,
   locale = 'zh-CN',
 ): { lines: string[]; fontSize: number } {
-  const clean = rawText.replace(/\r/g, '').replace(/\n+/g, ' ').trim();
-  if (!clean) return { lines: [''], fontSize };
-
-  let size = fontSize;
-  const minSize = Math.max(28, Math.round(fontSize * 0.7));
-
-  while (size >= minSize) {
-    if (measureVideoTextWidth(clean, size, 'bodyBold', locale) <= maxWidthPx) {
-      return { lines: [clean], fontSize: size };
+  const text = rawText.replace(/\r?\n+/g, ' ').trim();
+  const breaks = captionBreaks(text, locale, true);
+  const minSize = Math.min(fontSize, Math.max(28, Math.round(fontSize * .7)));
+  for (let size = fontSize; ; size = Math.max(minSize, size - 4)) {
+    const width = (line: string) => measureVideoTextWidth(line, size, 'bodyBold', locale);
+    if (width(text) <= maxWidthPx) return { lines: [text], fontSize: size };
+    let best: string[] | undefined, lowest = Infinity;
+    for (const cut of breaks) {
+      const left = text.slice(0, cut).trimEnd(), right = text.slice(cut).trimStart();
+      if (!left || !right) continue;
+      const w1 = width(left), w2 = width(right);
+      const overflow = Math.max(0, w1 - maxWidthPx, w2 - maxWidthPx);
+      if (overflow && size > minSize) continue;
+      const score = overflow * 12 + Math.abs(w1 - w2) - clauseEnd(left) * size;
+      if (score < lowest) { best = [left, right]; lowest = score; }
     }
-    const units = tokenizeAtomicUnits(clean);
-    if (units.length >= 2) {
-      let bestIdx = -1;
-      let bestScore = Infinity;
-      for (let k = 1; k < units.length; k++) {
-        const left = units.slice(0, k).join('').trimEnd();
-        const right = units.slice(k).join('').trimStart();
-        if (!left || !right) continue;
-        if (ONLY_CLOSING_RE.test(right[0])) continue;
-        const w1 = measureVideoTextWidth(left, size, 'bodyBold', locale);
-        const w2 = measureVideoTextWidth(right, size, 'bodyBold', locale);
-        if (w1 > maxWidthPx || w2 > maxWidthPx) continue;
-        const punctBonus = /[，。！？；、,.!?;:：]$/.test(left) ? -120 : 0;
-        const score = Math.abs(w1 - w2) + punctBonus;
-        if (score < bestScore) {
-          bestScore = score;
-          bestIdx = k;
-        }
-      }
-      if (bestIdx > 0) {
-        const left = units.slice(0, bestIdx).join('').trimEnd();
-        const right = units.slice(bestIdx).join('').trimStart();
-        return { lines: [left, right], fontSize: size };
-      }
+    if (best || size === minSize) {
+      const lines = best ?? [text];
+      const widest = Math.max(...lines.map(width));
+      return { lines, fontSize: Math.max(1, Math.min(size, Math.floor(size * maxWidthPx / widest))) };
     }
-    size -= 4;
   }
-
-  // Fallback at minimum font size: balanced midpoint split across atomic units.
-  const units = tokenizeAtomicUnits(clean);
-  if (units.length >= 2) {
-    const mid = Math.max(1, Math.floor(units.length / 2));
-    return {
-      lines: [units.slice(0, mid).join('').trimEnd(), units.slice(mid).join('').trimStart()],
-      fontSize: minSize,
-    };
-  }
-  return { lines: [clean], fontSize: minSize };
 }
 
 function assTime(t: number): string {

@@ -8,6 +8,7 @@ import { formatModelShortName } from './model-labels';
 import type { Cast, Clip, Script, TimedClip } from './project';
 import { replay } from './replay';
 import { actionCardForClip, actionCardLabel, drawActionCard } from './action-card';
+import { drawDeathMarks } from './death-overlay';
 import { videoPerspectiveLabel } from './video-perspective';
 import { videoChapter, videoRole, videoText, videoUiLocale } from './video-locale';
 import { drawRoleRelic, loadTableRelics, type SkillEffectKind } from './skill-effects';
@@ -53,6 +54,24 @@ export function verticalVoteRows(vote: Record<string, any>, locale: string): str
 
 export function isPlayerSpeech(clip: Clip) {
   return clip.seat !== undefined && !clip.data.presentationOnly && clip.voiceKey !== 'judge' && clip.voiceKey !== 'commentator' && clip.type !== 'vote.result';
+}
+
+function visibleFact(script: Script, clip: Clip, type: string) {
+  const fact = script.events.find(event => event.sourceSeq === clip.sourceSeq && event.type === type);
+  if (!fact || fact.sourceSeq > (clip.data.replayThrough ?? clip.sourceSeq) ||
+      (script.perspective !== 'god' && fact.audience !== 'public' &&
+        !(script.perspective === 'player' && script.playerSeat && Array.isArray(fact.audience) && fact.audience.includes(script.playerSeat)))) return undefined;
+  return fact;
+}
+
+/** Use the current view's recorded order only, and never a later presentation cue. */
+export function visibleSpeakingOrder(script: Script, clip: Clip): number[] {
+  if (!['speech.order', 'sheriff.order'].includes(clip.type)) return [];
+  const fact = visibleFact(script, clip, clip.type);
+  if (!fact) return [];
+  const validSeats = new Set(script.cast.map(player => player.seat));
+  return Array.isArray(fact.data.order) ? [...new Set<number>(fact.data.order.filter((seat: unknown): seat is number =>
+    typeof seat === 'number' && Number.isInteger(seat) && validSeats.has(seat)))] : [];
 }
 
 export const avatarWaveSize = 820;
@@ -151,7 +170,7 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
   g.stroke(new Path2D('m24 2 19 11v22L24 46 5 35V13L24 2Z m-11 11 8 5h6l8-5-2 18-9 8-9-8-2-18Z m0 0 9 16-7 2 M35 13l-9 16 7 2 M22 29h4l-2 5-2-5Z M18 24l3 1 M30 24l-3 1 M24 7v4 M22 9h4')); g.restore();
   g.textAlign = 'left'; g.fillStyle = '#f4d795'; g.font = 'bold 48px VideoSans'; g.fillText(brandTitle, brandLeft + 96, 190);
   g.fillStyle = '#d5cdb6'; g.font = '21px VideoSans'; g.fillText(t('AI 狼人杀'), brandLeft + 99, 230);
-  const recordedVote = clip.type === 'vote.result' ? clip.data : clip.voiceKey === 'commentator' ? script.events.find(event => event.sourceSeq === clip.sourceSeq && event.type === 'vote.result')?.data : undefined;
+  const recordedVote = clip.type === 'vote.result' || clip.voiceKey === 'commentator' ? visibleFact(script, clip, 'vote.result')?.data : undefined;
   const stage = recordedVote ? recordedVote.kind === 'sheriff' ? (recordedVote.round > 1 ? t('警长补充投票') : t('警长投票')) : t('放逐投票') : clip.type === 'wolf.chat' ? t('狼队密谈') : isPlayerSpeech(clip) ? t('发言') : script.perspective === 'player' ? t('{0}号玩家视角', script.playerSeat) : t('全知视角');
   g.font = '27px VideoSans'; g.fillStyle = '#d7dfd1'; g.textAlign = 'center';
   const stageText = `${phase}  ·  ${stage}`;
@@ -169,6 +188,7 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
     const player = script.cast.find(c => c.seat === clip.seat);
     if (!player) throw Error(`Missing speaker seat ${clip.seat}`);
     const state = replay(script, clip.data.replayThrough ?? clip.sourceSeq);
+    if (!state.alive.has(player.seat)) drawDeathMarks(g as unknown as CanvasRenderingContext2D, state.deaths.get(player.seat) ?? ['other'], 190, 430, 700);
     badge(String(clip.seat), 270, 1008, 72, 46, true);
     g.font = 'bold 36px VideoSans';
     const visibleRole = portraitVisibleRole(player, state.revealed);
@@ -208,13 +228,13 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       if (!state.alive.has(player.seat)) { g.fillStyle = 'rgba(15,18,25,.72)'; g.fillRect(x - 66, y - 66, 132, 132); }
       g.restore();
       g.beginPath(); g.arc(x, y, 66, 0, Math.PI * 2); g.lineWidth = 5; g.strokeStyle = state.alive.has(player.seat) ? '#e3d2a3' : '#9c9c9c'; g.stroke();
+      if (!state.alive.has(player.seat)) drawDeathMarks(g as unknown as CanvasRenderingContext2D, state.deaths.get(player.seat) ?? ['other'], x - 66, y - 66, 132);
       const role = portraitVisibleRole(player, state.revealed);
       const alignment = state.alignments.get(player.seat);
       if ((role && (story?.focusSeats?.includes(player.seat) || state.revealed.has(player.seat))) || alignment) {
         g.save(); const roleName = role ? videoRole(locale, role, player.roleName) : t(alignment === 'wolf' ? '狼人' : '好人'); g.font = 'bold 42px VideoSans'; const width = Math.max(110, g.measureText(roleName).width + 26);
         g.translate(x - width / 4, y - 102); g.scale(.5, .5); badge(roleName, 0, 0, width, 42); g.restore();
       }
-      if (!state.alive.has(player.seat)) at(t('出局'), x, y + 12, 32, 110);
       if (state.sheriff === player.seat) {
         g.beginPath(); g.arc(x + 48, y - 48, 23, 0, Math.PI * 2); g.fillStyle = '#f3cf6b'; g.fill();
         g.fillStyle = '#30200a'; g.font = 'bold 24px VideoSans'; g.fillText('S', x + 48, y - 39);
@@ -266,7 +286,7 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
     if (story.detail) { g.font = '28px VideoSans'; g.fillStyle = '#d9e3d9'; const y = 1305 + lines.length * 47; g.strokeText(story.detail, 540, y, 920); g.fillText(story.detail, 540, y, 920); }
     g.restore();
   }
-  const marker = clip.type === 'hosting.choice' ? t('行动转述') : clip.type === 'wolf.chat' ? t('狼队密谈') : '';
+  const marker = clip.type === 'wolf.chat' ? t('狼队密谈') : '';
   if (marker) { g.font = '23px VideoSans'; g.textAlign = 'left'; g.fillStyle = '#b7d6ca'; g.fillText(marker, 65, story ? 370 : 1375); }
   return canvas.toBuffer('image/png') as Buffer;
 }
@@ -274,10 +294,11 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
 
 /** Fixed positions keep the full roster inside the platform's right-side controls. */
 function statusPosition(index: number, count: number) {
-  const columns = Math.min(6, count), rows = Math.ceil(count / columns);
+  const columns = count <= 4 ? count : Math.ceil(count / 2), rows = Math.ceil(count / columns);
   const row = Math.floor(index / columns), inRow = Math.min(columns, count - row * columns);
-  const col = index % columns, cell = 126, gap = 14;
-  return { x: 55 + (840 - (inRow * cell + (inRow - 1) * gap)) / 2 + col * (cell + gap), y: 1365 + row * 100, width: cell, height: 70, rows };
+  const col = index % columns, cell = 840 / columns, diameter = Math.min(152, Math.floor(cell - 16));
+  const x = 55 + (840 - inRow * cell) / 2 + col * cell, y = 1285 + row * (diameter + 42);
+  return { x, y, width: cell, height: diameter + 40, rows, diameter, portraitX: x + (cell - diameter) / 2 };
 }
 
 function warText(g: SKRSContext2D, text: string, x: number, y: number, size: number, width: number, color = '#f3eee1') {
@@ -300,9 +321,10 @@ function warBackdrop(g: SKRSContext2D, x: number, y: number, w: number, h: numbe
 async function verticalWarScene(clip: Clip, theme: string, script: Script, story?: StoryCard, skillTarget?: number, splitTarget?: number) {
   const locale = videoUiLocale(script.uiLocale), t = (key: string, ...values: unknown[]) => videoText(locale, key, ...values);
   const art = resolve('apps/web/public/art/moon-village');
-  const [background, atlas, relics] = await Promise.all([
+  const [background, atlas, table, relics] = await Promise.all([
     loadImage(resolve(art, `village-${clip.phase === 'night' ? 'night' : 'day'}-v1.webp`)),
     loadImage(resolve(art, `avatars-${theme}-v1.webp`)),
+    loadImage(resolve(art, `table-${clip.phase === 'night' ? 'night' : 'day'}-v1.webp`)),
     loadTableRelics(),
   ]);
   const canvas = createCanvas(1080, 1920), g: SKRSContext2D = canvas.getContext('2d');
@@ -322,22 +344,29 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
     g.save(); g.beginPath(); if (rounded) g.roundRect(x, y, size, size, size * .11); else g.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2); g.clip();
     g.drawImage(atlas, index % 4 * w, Math.floor(index / 4) * h, w, h, x, y, size, size); g.restore();
   };
-  script.cast.forEach((player, i) => {
-    const { x, y, width, height } = statusPosition(i, script.cast.length), alive = state.alive.has(player.seat);
-    const px = x + 24, py = y - 3, diameter = 76;
-    portrait(player.seat, px, py, diameter);
-    if (!alive) { g.save(); g.beginPath(); g.arc(px + 38, py + 38, 38, 0, Math.PI * 2); g.clip(); g.fillStyle = 'rgba(16,20,25,.68)'; g.fillRect(px, py, diameter, diameter); g.restore(); }
-    g.beginPath(); g.arc(px + 38, py + 38, 38, 0, Math.PI * 2); g.lineWidth = player.seat === clip.seat && isPlayerSpeech(clip) ? 3 : 1.5; g.strokeStyle = player.seat === clip.seat && isPlayerSpeech(clip) ? '#f4d795' : alive ? '#d5e9db' : '#b0aaa6'; g.stroke();
-    warBackdrop(g, x + 55, y + 38, 58, 36, 'rgba(11,27,31,.94)');
-    warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''}${alive ? '' : '×'}`, x + 84, y + 56, 30, 52, alive ? '#f0e9d3' : '#b2b2ae');
-  });
-  // A relayed action is voiced by its seat, so that seat's portrait carries the first-person line.
   const actorChoice = skillTarget === undefined && !isPlayerSpeech(clip) && clip.type === 'hosting.choice' && clip.data.presentationOnly === true && clip.seat !== undefined;
   const focalSeat = isPlayerSpeech(clip) ? clip.seat : skillTarget ?? (actorChoice ? clip.seat : undefined);
+  const vote = clip.type === 'vote.result' || clip.voiceKey === 'commentator' ? visibleFact(script, clip, 'vote.result')?.data : undefined;
+  const tableView = focalSeat === undefined && !vote;
+  const card = actionCardForClip(script, clip as TimedClip);
+  if (!tableView) script.cast.forEach((player, i) => {
+    const { y: py, portraitX: px, diameter } = statusPosition(i, script.cast.length), alive = state.alive.has(player.seat);
+    portrait(player.seat, px, py, diameter);
+    if (!alive) { g.save(); g.beginPath(); g.arc(px + diameter / 2, py + diameter / 2, diameter / 2, 0, Math.PI * 2); g.clip(); g.fillStyle = 'rgba(16,20,25,.68)'; g.fillRect(px, py, diameter, diameter); g.restore(); }
+    g.beginPath(); g.arc(px + diameter / 2, py + diameter / 2, diameter / 2, 0, Math.PI * 2); g.lineWidth = player.seat === clip.seat && isPlayerSpeech(clip) ? 4 : 2; g.strokeStyle = player.seat === clip.seat && isPlayerSpeech(clip) ? '#f4d795' : alive ? '#d5e9db' : '#b0aaa6'; g.stroke();
+    if (!alive) drawDeathMarks(g as unknown as CanvasRenderingContext2D, state.deaths.get(player.seat) ?? ['other'], px, py, diameter);
+    warBackdrop(g, px - 2, py + diameter - 3, diameter + 4, 38, 'rgba(11,27,31,.94)');
+    warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''} · ${player.name}`, px + diameter / 2, py + diameter + 16, 27, diameter - 10, alive ? '#f0e9d3' : '#b2b2ae');
+  });
+  // A relayed action is voiced by its seat, so that seat's portrait carries the first-person line.
   if (focalSeat !== undefined) {
     const drawFocal = (seat: number, x: number, y: number, size: number, label?: string) => {
       const player = script.cast.find(p => p.seat === seat); if (!player) throw Error('Missing focal seat');
       portrait(seat, x, y, size, true);
+      if (!state.alive.has(seat)) {
+        g.save(); g.beginPath(); g.roundRect(x, y, size, size, size * .11); g.clip(); g.fillStyle = 'rgba(12,18,23,.5)'; g.fillRect(x, y, size, size); g.restore();
+        drawDeathMarks(g as unknown as CanvasRenderingContext2D, state.deaths.get(seat) ?? ['other'], x, y, size);
+      }
       const role = portraitVisibleRole(player, state.revealed);
       const badgeY = y + size * .8, badgeH = Math.max(50, size * .12), numberW = Math.max(58, size * .14), roleW = Math.max(150, size * .38);
       warBackdrop(g, x + size * .1, badgeY, numberW, badgeH, '#dfc080'); warText(g, String(seat), x + size * .1 + numberW / 2, badgeY + badgeH / 2, 28, numberW - 8, '#33291c');
@@ -350,18 +379,20 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
         warText(g, t(state.alignments.get(seat) === 'wolf' ? '狼人' : '好人'), roleX + roleW / 2, badgeY + badgeH / 2, 24, roleW - 8, '#33291c');
       }
       const model = portraitModelLabel(script, player);
-      warText(g, player.name, x + size / 2, y + size + 35, label ? 36 : 52, size * .86);
-      if (model) warText(g, model, x + size / 2, y + size + 70, 23, size * .8, '#d8eee4');
+      if (card?.result && splitTarget === undefined) {
+        // Keep the inspected player's name on their portrait. The subtitle below names the seer.
+        const width = size * .58, height = size * .13;
+        warBackdrop(g, x + size * .06, y + size * .035, width, height);
+        warText(g, player.name, x + size * .06 + width / 2, y + size * .035 + height / 2, 36, width - 20);
+      } else warText(g, player.name, x + size / 2, y + size + 35, label ? 36 : 52, size * .86);
+      if (model) warText(g, model, x + size / 2, y + size + (card?.result ? 27 : 70), 23, size * .8, '#d8eee4');
       if (label) { const dual = size < 400; warText(g, label, x + size / 2, y + size + (model ? 96 : dual ? 74 : 72), dual ? 28 : 26, size * .8, '#f4d795'); }
     };
     if (splitTarget !== undefined) { drawFocal(focalSeat, 160, 570, 320, t('发言')); drawFocal(splitTarget, 600, 570, 320, t('被提及')); }
     else {
-      // The model line already sits above the caption, so the relayed-action tag is added only without it.
-      const actor = actorChoice ? script.cast.find(p => p.seat === focalSeat) : undefined;
-      drawFocal(focalSeat, 315, 490, 450, actor && !portraitModelLabel(script, actor) ? t('行动转述') : undefined);
+      drawFocal(focalSeat, 315, 490, 450);
     }
   } else {
-    const vote = clip.type === 'vote.result' ? clip.data : clip.voiceKey === 'commentator' ? script.events.find(e => e.sourceSeq === clip.sourceSeq && e.type === 'vote.result')?.data : undefined;
     if (vote) {
       const rows = verticalVoteRows(vote, locale), columns = rows.length > 6 ? 2 : 1;
       const perColumn = Math.ceil(rows.length / columns), columnWidth = columns === 1 ? 720 : 370;
@@ -381,15 +412,44 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
       warText(g, t('弃票：{0}', abstain.join(', ') || '—'), 480, abstainY, 28, 720);
       resultLines.forEach((line, i) => warText(g, line, 480, resultY + i * (size + 2), size, 720, '#f4d795'));
     } else {
-      warText(g, clip.voiceKey === 'judge' ? t('法官') : t('解说'), 480, 660, 48, 700, '#f4d795');
-
+      // The host's transition stays at the actual table, not an empty landscape.
+      g.save(); g.shadowColor = '#07131aaa'; g.shadowBlur = 24; g.shadowOffsetY = 12;
+      g.drawImage(table, 95, 413, 770, 454); g.restore();
+      const count = script.cast.length, size = count <= 8 ? 126 : 106;
+      script.cast.forEach((player, i) => {
+        const angle = -Math.PI / 2 + 2 * Math.PI * i / Math.max(1, count);
+        const x = 480 + Math.cos(angle) * 350, y = 640 + Math.sin(angle) * 255;
+        const px = x - size / 2, py = y - size / 2, alive = state.alive.has(player.seat);
+        portrait(player.seat, px, py, size, true);
+        if (!alive) { g.save(); g.beginPath(); g.roundRect(px, py, size, size, size * .11); g.clip(); g.fillStyle = 'rgba(12,18,23,.62)'; g.fillRect(px, py, size, size); g.restore(); }
+        g.beginPath(); g.roundRect(px, py, size, size, size * .11); g.lineWidth = 2; g.strokeStyle = alive ? '#e8d29b' : '#929b9a'; g.stroke();
+        warBackdrop(g, px, py + size - 34, size, 34, 'rgba(10,25,28,.94)');
+        warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''} · ${player.name}`, x, py + size - 17, 24, size - 10, alive ? '#fff2d0' : '#b9c1bf');
+        const role = portraitVisibleRole(player, state.revealed), alignment = state.alignments.get(player.seat);
+        if (role || alignment) {
+          const label = role ? videoRole(locale, role, player.roleName) : t(alignment === 'wolf' ? '狼人' : '好人');
+          warBackdrop(g, px + 3, py + 3, size - 6, 28, 'rgba(16,37,40,.93)');
+          warText(g, label, x, py + 17, 19, size - 14, '#f4d795');
+        }
+        if (!alive) drawDeathMarks(g as unknown as CanvasRenderingContext2D, state.deaths.get(player.seat) ?? ['other'], px, py, size);
+      });
+      const order = visibleSpeakingOrder(script, clip);
+      if (order.length) {
+        warBackdrop(g, 238, 565, 484, 120, 'rgba(8,27,30,.94)');
+        warText(g, t('发言顺序'), 480, 592, 24, 440, '#e5cd96');
+        const rows = order.length > 7 ? [order.slice(0, Math.ceil(order.length / 2)), order.slice(Math.ceil(order.length / 2))] : [order];
+        rows.forEach((row, i) => warText(g, row.join(' → '), 480, rows.length === 1 ? 642 : 623 + i * 30, 31, 440));
+      } else if (!actionCardForClip(script, clip as TimedClip)) {
+        warBackdrop(g, 384, 600, 192, 64, 'rgba(8,27,30,.85)');
+        warText(g, clip.voiceKey === 'judge' ? t('法官') : t('解说'), 480, 632, 32, 172, '#f4d795');
+      }
     }
   }
   // The same authorized card as the landscape table, in the open band above the focal portrait.
   // It sits left of the portrait's axis so the shield's contact sparks (upper right) never cover it.
-  const card = actionCardForClip(script, clip as TimedClip);
   if (card) drawActionCard(g as unknown as CanvasRenderingContext2D, relics.skills.actions, card.event, card.viewer, card.throughSeq,
-    actionCardLabel(card.kind, locale, card.event.type), (seat) => t('{0}号', seat), 440, 330, locale);
+    actionCardLabel(card.kind, locale, card.event.type), (seat) => `${t('{0}号', seat)}${card.result ? ` · ${t(card.result === 'wolf' ? '狼人' : '好人')}` : ''}`,
+    tableView ? 480 : 440, tableView ? 640 : 330, locale);
   return canvas.toBuffer('image/png') as Buffer;
 }
 
@@ -398,14 +458,14 @@ export async function verticalMentionLayer(clip: Clip, theme: string, script: Sc
   const canvas = createCanvas(1080, 1920), g: SKRSContext2D = canvas.getContext('2d');
   script.cast.forEach((player, i) => {
     if (!seats.includes(player.seat)) return;
-    const { x, y, width, height } = statusPosition(i, script.cast.length);
-    g.beginPath(); g.arc(x + 62, y + 35, 41, 0, Math.PI * 2); g.lineWidth = 4; g.strokeStyle = '#7be7ff'; g.stroke();
+    const { portraitX, y, diameter } = statusPosition(i, script.cast.length);
+    g.beginPath(); g.arc(portraitX + diameter / 2, y + diameter / 2, diameter / 2 + 4, 0, Math.PI * 2); g.lineWidth = 4; g.strokeStyle = '#7be7ff'; g.stroke();
   });
   const focus = story?.focusSeats;
   const target = focus?.length === 2 && clip.seat !== undefined && focus.includes(clip.seat) ? focus.find(s => s !== clip.seat && seats.includes(s)) : undefined;
   if (target !== undefined && isPlayerSpeech(clip)) {
     const split = await loadImage(await verticalWarScene(clip, theme, script, story, undefined, target));
-    g.drawImage(split, 70, 350, 940, 1000, 70, 350, 940, 1000);
+    g.drawImage(split, 70, 350, 940, 900, 70, 350, 940, 900);
   }
   return canvas.toBuffer('image/png') as Buffer;
 }
@@ -431,14 +491,14 @@ export async function writeVerticalMentionLayers(clip: Clip, theme: string, scri
     };
     await saveCrop(`mention-${seat}`, Math.floor(pos.x - 8), pos.y - 8, pos.width + 16, pos.height + 16);
     if (story?.focusSeats?.length === 2 && clip.seat !== undefined && story.focusSeats.includes(clip.seat) && story.focusSeats.includes(seat))
-      await saveCrop(`split-${seat}`, 70, 350, 940, 1000);
+      await saveCrop(`split-${seat}`, 70, 350, 940, 900);
   }
   return layers;
 }
 
 // The focal portrait is drawn at (315, 490) with side 450; the effect canvas is rendered for a
 // 350 px portrait and scaled by 900/700 so the same seat lands on it.
-export const portraitEffectRevision = 'portrait-guard-placement-v2';
+export const portraitEffectRevision = 'portrait-layout-v7-seat-emblems';
 const PORTRAIT_EFFECT_SIZE = 350, PORTRAIT_EFFECT_SCALE = 900 / 700, PORTRAIT_FOCAL = { x: 315, y: 490 };
 
 /** Position and scaled size of the painted effect canvas in the 1080×1920 frame. */

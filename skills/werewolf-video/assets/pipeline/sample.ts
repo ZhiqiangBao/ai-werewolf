@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { buildRuleCard } from '../../packages/engine/src/index';
 import { editScript } from './editorial';
 import { buildClips, loadScript, dataDir, projectDir, roomId, type Clip, type Script, loadVoices } from './project';
+import { loadClipVoiceControls } from './clip-voice-controls';
 
 const selectionFile = process.argv.find((a) => a.startsWith('--selection='))?.slice(12);
 if (!selectionFile) throw Error('Provide --selection=FILE with explicit source events and optional part numbers');
@@ -31,7 +32,8 @@ if (!source.ruleCard && !playerSeat) {
 }
 if (!process.env.VIDEO_NARRATION_FILE && existsSync(`${originalDir}/narration.json`)) process.env.VIDEO_NARRATION_FILE = `${originalDir}/narration.json`;
 const script = { ...await editScript(source, process.env.VIDEO_SOURCE_ONLY === '1' ? { sourceOnly: true } : undefined), sample: true };
-const full = buildClips(script);
+const sampleVoices = existsSync(`${projectDir}/voices.json`) ? JSON.parse(await readFile(`${projectDir}/voices.json`, 'utf8')) : existsSync(`${originalDir}/voices.json`) ? JSON.parse(await readFile(`${originalDir}/voices.json`, 'utf8')) : await loadVoices();
+const full = await loadClipVoiceControls(originalDir, buildClips(script), source, sampleVoices);
 for (const section of selection.sections) {
   assert(Array.isArray(section.sourceSeqs) && section.sourceSeqs.length, 'Sample section has no source events');
   for (const seq of section.sourceSeqs) {
@@ -45,6 +47,9 @@ assert(clips.length > 0);
 assert.equal(new Set(clips.map((c) => c.id)).size, clips.length, 'Duplicate sample selection');
 for (let i = 1; i < clips.length; i++) assert(clips[i].sourceSeq >= clips[i - 1].sourceSeq, 'Sample must preserve the match chronology');
 await mkdir(`${projectDir}/audio`, { recursive: true });
+const controls = Object.fromEntries(clips.filter(c => c.voiceControl).map(c => [c.id, c.voiceControl]));
+if (Object.keys(controls).length) await writeFile(`${projectDir}/voice-controls.json`, JSON.stringify({ format: 'werewolf-voice-controls', version: 1, clips: controls }, null, 2));
+else await unlink(`${projectDir}/voice-controls.json`).catch(error => { if (error.code !== 'ENOENT') throw error; });
 await writeFile(`${projectDir}/source.json`, JSON.stringify(source, null, 2));
 await writeFile(`${projectDir}/script.json`, JSON.stringify(script, null, 2));
 await writeFile(`${projectDir}/clips.json`, JSON.stringify(clips, null, 2));

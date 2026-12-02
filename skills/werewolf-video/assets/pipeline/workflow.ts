@@ -24,7 +24,7 @@ if (args.has('--production')) {
 const stages = ['export', 'plan', 'preflight', 'tts', 'audit-audio', 'review-audio', 'timeline', 'render', 'preview', 'verify'] as const;
 const supported = new Set(['--help', '--room', '--player-seat', '--source-only', '--prepare-only', '--check-only', '--through', '--encoder', '--encoding-profile', '--video-quality', '--theme', '--video-locale', '--layout', '--voices', '--narration', '--data-dir', '--project-dir', '--master-project', '--resume', '--repair-audio', '--tts-provider', '--tts-adapter', '--tts-model', '--video-kbps', '--max-video-kbps', '--max-total-kbps', '--audio-kbps', '--buffer-kbits', '--asr-provider', '--asr-aliases', '--alignment-provider']);
 for (const key of args.keys()) if (!supported.has(key)) throw Error(`Unknown option ${key}`);
-if (args.has('--help')) { console.log('video:make --production=FILE [--prepare-only | --check-only | --media-only | --record-publication --reviewed-by=NAME | --deliver-only] [--reuse-only]\nvideo:make --room=latest|ID [--player-seat=N] [--master-project=DIR] [--source-only] [--prepare-only | --check-only] [--through=STAGE] [--data-dir=DIR] [--project-dir=DIR] [--encoder=auto|cpu|gpu] [--encoding-profile=upload|compact] [--video-quality=15..40] [--video-kbps=N --max-video-kbps=N --max-total-kbps=N --audio-kbps=N] [--video-locale=zh-CN|en|ja] [--layout=legacy|war-report] [--repair-audio] [--tts-model=qwen-audio-3.0-tts-plus|qwen-audio-3.1-tts-flash] [--tts-provider=ID --tts-adapter=FILE] [--asr-provider=auto|local|qwen-token-plan|qwen-dashscope|mimo-token-plan|off] [--asr-aliases=FILE] [--alignment-provider=qwen-token-plan|qwen-dashscope] [--theme=campus|storybook|gufeng|fantasy|urban|future] [--voices=FILE] [--narration=FILE]\nASR is off by default; enable it explicitly or review selected clips when needed. Local model files must already be installed.'); process.exit(0); }
+if (args.has('--help')) { console.log('video:make --production=FILE [--prepare-only | --check-only | --media-only | --record-publication --reviewed-by=NAME | --deliver-only] [--reuse-only] [--asr-aliases=FILE]\nvideo:make --room=latest|ID [--player-seat=N] [--master-project=DIR] [--source-only] [--prepare-only | --check-only] [--through=STAGE] [--data-dir=DIR] [--project-dir=DIR] [--encoder=auto|cpu|gpu] [--encoding-profile=upload|compact] [--video-quality=15..40] [--video-kbps=N --max-video-kbps=N --max-total-kbps=N --audio-kbps=N] [--video-locale=zh-CN|en|ja] [--layout=legacy|war-report] [--repair-audio] [--tts-model=qwen-audio-3.0-tts-plus|qwen-audio-3.1-tts-flash|qwen-audio-3.1-tts-plus] [--tts-provider=ID --tts-adapter=FILE] [--asr-provider=auto|local|qwen-token-plan|qwen-dashscope|mimo-token-plan|off] [--asr-aliases=FILE] [--alignment-provider=qwen-token-plan|qwen-dashscope] [--theme=campus|storybook|gufeng|fantasy|urban|future] [--voices=FILE] [--narration=FILE]\nASR is off by default; enable it explicitly or review selected clips when needed. Local model files must already be installed.'); process.exit(0); }
 if (args.has('--prepare-only') && args.has('--check-only')) throw Error('Choose --prepare-only or --check-only');
 if (args.has('--player-seat') && args.has('--repair-audio')) throw Error('Repair the affected original sentence in its source project, then reuse the corrected audio in the player edition.');
 const requestedAsr = args.get('--asr-provider') || 'off';
@@ -34,7 +34,7 @@ if (!['auto', 'local', 'qwen-token-plan', 'qwen-dashscope', 'mimo-token-plan', '
 const alignmentProvider = args.get('--alignment-provider');
 if (alignmentProvider && !['qwen-token-plan', 'qwen-dashscope'].includes(alignmentProvider)) throw Error('Unsupported alignment provider');
 if (requestedAsr === 'off' && alignmentProvider) throw Error('Alignment provider requires audio review');
-if (args.has('--asr-aliases') && !existsSync(resolve(root, args.get('--asr-aliases')!))) throw Error('Missing --asr-aliases file');
+if (args.has('--asr-aliases') && !existsSync(resolve(root, args.get('--asr-aliases')!))) throw Error(`Missing --asr-aliases file: ${resolve(root, args.get('--asr-aliases')!)}`);
 const dataRoot = resolve(root, args.get('--data-dir') || 'data');
 const roomsDir = join(dataRoot, 'rooms');
 let room = args.get('--room') || 'latest';
@@ -90,17 +90,21 @@ const captions = JSON.stringify({ layout, uiLocale, fonts: fingerprint.fonts, ti
 const visuals = JSON.stringify({ encoding, uiLocale, transitionRevision, ...fingerprint });
 const narrationPath = resolve(root, args.get('--narration') || join(dir, 'narration.json'));
 const voicesPath = resolve(root, args.get('--voices') || join(dir, 'voices.json'));
+const aliasPath = args.has('--asr-aliases') ? resolve(root, args.get('--asr-aliases')!) : undefined;
+const aliasesSha256 = aliasPath ? createHash('sha256').update(await readFile(aliasPath)).digest('hex') : undefined;
 async function audioInputs() {
   const digest = createHash('sha256').update(String(sourceOnly));
   for (const file of [sourceExport, narrationPath, voicesPath]) {
     if (!existsSync(file)) return undefined;
     digest.update(await readFile(file)).update('\0');
   }
+  const controls = join(dir, 'voice-controls.json');
+  if (existsSync(controls)) digest.update('voice-controls\0').update(await readFile(controls));
   return digest.digest('hex');
 }
 const roomInput = createHash('sha256').update(await readFile(join(roomsDir, room + '.json')))
   .update(playerSeat ? '' : `\0${hostingRevision}`).digest('hex');
-let previousReport: { roomId?: string; roomInput?: string; encoder?: string; theme?: string; completed?: string[]; visuals?: string; captions?: string; audioInputs?: string; asr?: { requestedProvider?: string }; requestedTtsModel?: string | null } | undefined;
+let previousReport: { roomId?: string; roomInput?: string; encoder?: string; theme?: string; completed?: string[]; visuals?: string; captions?: string; audioInputs?: string; asr?: { requestedProvider?: string; aliasesSha256?: string }; requestedTtsModel?: string | null } | undefined;
 if (resumeRequested && existsSync(statusFile)) {
   const savedReport = JSON.parse(await readFile(statusFile, 'utf8')) as NonNullable<typeof previousReport>;
   previousReport = savedReport;
@@ -117,6 +121,7 @@ if (completedBeforeResume.some((stage) => stages.indexOf(stage as typeof stages[
   throw Error('Cannot resume: workflow checkpoint is not contiguous');
 }
 if (previousReport?.asr?.requestedProvider !== undefined && previousReport.asr.requestedProvider !== requestedAsr) resumeStartIndex = Math.min(resumeStartIndex, stages.indexOf('review-audio'));
+if (previousReport?.asr?.aliasesSha256 !== aliasesSha256) resumeStartIndex = Math.min(resumeStartIndex, stages.indexOf('review-audio'));
 if (previousReport?.requestedTtsModel !== undefined && previousReport.requestedTtsModel !== (requestedTtsModel ?? null)) resumeStartIndex = Math.min(resumeStartIndex, stages.indexOf('plan'));
 if (previousReport && (previousReport.roomInput !== roomInput || !existsSync(sourceExport))) resumeStartIndex = 0;
 if (resumeStartIndex > stages.indexOf('tts') && (!previousReport?.audioInputs || previousReport.audioInputs !== await audioInputs() || !existsSync(join(dir, 'clips.json')))) {
@@ -149,7 +154,7 @@ const env = { ...process.env, WEREWOLF_DATA: dataRoot, VIDEO_DATA_DIR: dataRoot,
   VIDEO_VOICES_FILE: resolve(root, args.get('--voices') || `${dir}/voices.json`),
   VIDEO_NARRATION_FILE: resolve(root, args.get('--narration') || `${dir}/narration.json`) };
 // Do not put credentials or the raw room document into workflow reports.
-const report: { roomId: string; roomInput: string; encoder: string; theme: string; visuals: string; captions: string; audioInputs?: string; requestedTtsModel: string | null; completed: string[]; status: string; error?: string; asr: { requestedProvider: string; effectiveProvider?: string; locale?: string; audioSemanticReview: string; report?: string; alignmentProvider?: string; failedClipIds?: string[]; recognitionRequests?: number; alignmentRequests?: number } } = { roomId: room, roomInput, encoder, theme, visuals, captions, audioInputs: previousReport?.audioInputs, requestedTtsModel: requestedTtsModel ?? null, completed: completedBeforeResume, status: 'running', asr: { requestedProvider: requestedAsr, audioSemanticReview: requestedAsr === 'off' ? 'not-checked-explicitly-disabled' : 'pending', ...(alignmentProvider ? { alignmentProvider } : {}) } };
+const report: { roomId: string; roomInput: string; encoder: string; theme: string; visuals: string; captions: string; audioInputs?: string; requestedTtsModel: string | null; completed: string[]; status: string; error?: string; asr: { requestedProvider: string; aliasesSha256?: string; effectiveProvider?: string; locale?: string; audioSemanticReview: string; report?: string; alignmentProvider?: string; failedClipIds?: string[]; recognitionRequests?: number; alignmentRequests?: number } } = { roomId: room, roomInput, encoder, theme, visuals, captions, audioInputs: previousReport?.audioInputs, requestedTtsModel: requestedTtsModel ?? null, completed: completedBeforeResume, status: 'running', asr: { requestedProvider: requestedAsr, aliasesSha256, audioSemanticReview: requestedAsr === 'off' ? 'not-checked-explicitly-disabled' : 'pending', ...(alignmentProvider ? { alignmentProvider } : {}) } };
 await writeFile(statusFile, JSON.stringify(report, null, 2));
 const run = (file: string, extra: string[] = []) => new Promise<void>((ok, fail) => {
   const child = spawn(process.execPath, ['--import', 'tsx', file, ...extra], { cwd: root, env, windowsHide: true, stdio: 'inherit' });
@@ -198,11 +203,11 @@ try {
         const provider = asrProviderForLocale(requestedAsr as AsrProvider | 'auto', source.locale);
         report.asr.effectiveProvider = provider;
         report.asr.report = join(dir, 'output', 'asr-review', 'report.json');
-        if (args.has('--asr-aliases')) JSON.parse(await readFile(resolve(root, args.get('--asr-aliases')!), 'utf8'));
+        if (aliasPath) JSON.parse((await readFile(aliasPath, 'utf8')).replace(/^\uFEFF/, ''));
         if (provider === 'local') await ensureLocalAsrReady(dataRoot, () => run('scripts/asr/service.mjs', ['start', '--data-dir', dataRoot]));
         if (existsSync(report.asr.report)) await unlink(report.asr.report);
         let reviewError: unknown;
-        try { await run('scripts/video/review-audio.ts', [`--provider=${provider}`, '--align', ...(args.has('--asr-aliases') ? [`--aliases=${resolve(root, args.get('--asr-aliases')!)}`] : []), ...(alignmentProvider ? [`--alignment-provider=${alignmentProvider}`] : [])]); }
+        try { await run('scripts/video/review-audio.ts', [`--provider=${provider}`, '--align', ...(aliasPath ? [`--aliases=${aliasPath}`] : []), ...(alignmentProvider ? [`--alignment-provider=${alignmentProvider}`] : [])]); }
         catch (error) { reviewError = error; }
         if (!existsSync(report.asr.report)) throw reviewError ?? Error('ASR review did not produce a report');
         const review = JSON.parse(await readFile(report.asr.report, 'utf8')) as { recognitionRequests: number; alignmentRequests: number; items: { clipId: string; status: string }[] };

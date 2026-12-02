@@ -6,7 +6,7 @@
 
 逐版可选择 `war-report` 战报版或 `legacy` 原版；战报不展示不可见资源或未来信息。完整公共规则可在本席导出的 `source.json` 的 `ruleCard` 查阅。旧清单未设置版式时继续使用原版。
 
-完整玩家版核对 `editorial-context.json`、`plan.json`、`voices.json`，保留 `narration.json` 的本席标识与空 `edits`；实际完成原话及权限审核后填写 `review`。按稿剪辑版允许另外撰写观众旁白，须以该席可见事实为依据并通过对应的[编辑稿审阅](edited-video.md)。样片在该席的导出中选事件和分段。
+完整玩家版核对 `editorial-context.json`、`plan.json`、`voices.json`，保留 `narration.json` 的本席标识与空 `edits`；实际完成原话及权限审核后填写 `review`。对本席需要新合成的片段，按[声线导演与逐句核验](voice-directing.md)保留 `clip.text`、`clip.spokenText` 和本席信息边界。按稿剪辑版允许另外撰写观众旁白，须以该席可见事实为依据并通过对应的[编辑稿审阅](edited-video.md)。样片在该席的导出中选事件和分段。
 
 ## 原音与溯源
 

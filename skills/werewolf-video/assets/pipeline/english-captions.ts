@@ -1,3 +1,5 @@
+import { captionBreaks } from './caption-breaks';
+
 /** English cue layout uses submitted text and the original provider time boundaries. */
 type TimedText = { text: string; begin_time: number; end_time: number };
 type Unit = { text: string; begin: number; end: number; first: number; last: number };
@@ -44,6 +46,9 @@ function boundaryCost(left: string, right: string) {
 /** Boundaries are chosen at whole words, favoring natural clauses over hard length caps. */
 export function englishCaptionGroups(words: TimedText[]): { text: string; begin_time: number; end_time: number }[] {
   const units = unitsFromWords(words), n = units.length;
+  const legal = captionBreaks(units.map(unit => unit.text).join(''), 'en');
+  let offset = 0;
+  const allowed = units.map(unit => { offset += unit.text.length; return legal.has(offset); });
   const cost = Array<number>(n + 1).fill(Infinity), next = Array<number>(n).fill(n); cost[n] = 0;
   for (let i = n - 1; i >= 0; i--) {
     let text = '';
@@ -51,6 +56,7 @@ export function englishCaptionGroups(words: TimedText[]): { text: string; begin_
       text += units[j].text;
       const count = lexical(text).length, chars = text.trim().length, seconds = (units[j].end - units[i].begin) / 1000;
       const final = j === n - 1, endSentence = /[.!?]["'’”)]*\s*$/u.test(text);
+      if (!final && !allowed[j]) continue;
       let penalty = Math.max(0, count - 18) ** 2 * .18 + Math.max(0, chars - 105) ** 2 * .004 + Math.max(0, seconds - 5.2) ** 2 * .8;
       penalty += Math.max(0, 5 - count) * (endSentence ? .25 : 1.2);
       if (seconds < 1.5 && !endSentence) penalty += (1.5 - seconds) * 1.5;

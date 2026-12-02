@@ -235,7 +235,7 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .seat-meta { min-height: 15px; display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; white-space: nowrap; font-size: 10px; line-height: 15px; }.controller-mark, .candidate-mark, .withdrawn-mark { display: inline-flex; align-items: center; gap: 3px; color: #b9c9e6; }.day .controller-mark { color: #668080; }.candidate-mark { color: #c1deff; }.day .candidate-mark { color: #426c96; }.withdrawn-mark { color: #d0bba8; }.day .withdrawn-mark { color: #816f5a; }.seat-role { display: inline-block; padding: 0 3px; border-radius: 3px; background: #122f4a; color: #b7d3f7; font-size: 10px; }.seat-role.wolf { color: #f6b8c1; background: #523747; }.seat-role.villager { color: #b5e5c9; background: #274f4b; }.day .seat-role { background: #dde8f0; color: #426397; }.day .seat-role.wolf { background: #f1d9d9; color: #9c475b; }.day .seat-role.villager { background: #d6e6ca; color: #467450; }
 .sheriff-badge { position: absolute; right: -12px; top: -11px; width: 29px; height: 31px; display: grid; place-items: center; color: #f6c956; filter: drop-shadow(0 2px 0 #755839); background: radial-gradient(ellipse, #56402d 40%, transparent 42%); }.sheriff-badge svg { fill: #e8b954; stroke: #725028; stroke-width: 1; }
 .self-badge { position: absolute; left: -9px; top: -8px; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; border: 1px solid #f0dcff; background: #836ab0; color: #fff3ff; font-size: 10px; }.me .seat-portrait { box-shadow: 0 0 0 2px #bda2f3, 0 0 13px #bb9ef333; }.mate .seat-portrait { border-color: #e59da7; }
-.dead .seat-portrait > .avatar-art { filter: grayscale(.9) brightness(.72); }.day .dead .seat-portrait > .avatar-art { filter: grayscale(.9) brightness(.85); }.dead-badge { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); background: #573746e8; color: #ffdcdf; border: 1px solid #d18a95; padding: 1px 5px; border-radius: 5px; font-size: 10px; white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.dead .seat-portrait > .avatar-art { filter: grayscale(.9) brightness(.72); }.day .dead .seat-portrait > .avatar-art { filter: grayscale(.9) brightness(.85); }
 .seat-activity { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 2px 7px; border: 1px solid #b6e6ca; border-radius: 6px; background: #286651; color: #e0ffdf; font-size: 10px; white-space: nowrap; box-shadow: 0 2px 0 #1c3c37; }.seat-activity.action { background: #685337; border-color: #f2d498; color: #fff0c7; }.speaking { border-color: #b7e1b9; box-shadow: 0 4px 0 #285145, 0 0 0 3px #a5e4c340, 0 0 24px #b4ffbc33; }.speaking .seat-portrait { border-color: #c5f1bd; }.speaking-bars { height: 11px; display: flex; align-items: center; gap: 2px; }.speaking-bars i { width: 2px; height: 8px; background: #d5f6c9; border-radius: 2px; animation: voice-turn 1s ease-in-out infinite alternate; }.speaking-bars i:nth-child(2) { height: 11px; animation-delay: -.5s; }.speaking-bars i:nth-child(3) { height: 5px; animation-delay: -.25s; }.is-paused .speaking-bars i { animation-play-state: paused; }
 .scene-footer { display: flex; gap: 20px; justify-content: space-between; align-items: center; padding: 14px 23px 17px; color: #d9e1e2; font-size: 11px; }.scene-footer > span { display: inline-flex; align-items: center; gap: 6px; }.scene-footer .dim { color: #abb9ca; }.live-dot { width: 6px; height: 6px; background: #b5e8bd; border-radius: 50%; box-shadow: 0 0 9px #b5e8bd55; margin-right: 3px; }.scene-legend { gap: 6px !important; }.scene-legend svg:not(:first-child) { margin-left: 8px; }.scene-hint { font-size: 10px; color: #b3c2d7; }.day .scene-footer, .day .scene-hint, .day .scene-footer .dim { color: #49675b; }.day .live-dot { background: #3d916a; }
 .seat-inspector { position: relative; display: flex; align-items: center; gap: 12px; background: #172b49f5; border: 1px solid #a1afd16b; border-radius: 10px; margin: 0 20px; padding: 12px 14px; color: #e9e3d7; }.seat-inspector > div { flex: 1; min-width: 0; }.seat-inspector b { display: block; font-size: 12px; overflow-wrap: anywhere; }.seat-inspector span { display: block; font-size: 11px; color: #b7c8de; }.seat-inspector > svg { color: #f2db9b; }.day .seat-inspector { background: #faf9e9f5; border-color: #b2c3a0; color: #354f49; }.day .seat-inspector span { color: #61796c; }
@@ -281,7 +281,10 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .speech-controls select.speech-source { width: auto; max-width: 100%; flex: 1; min-width: 110px; }
 .speech-controls .row { gap: 6px; }
 .speech-controls .btn { white-space: normal; }
-.speech-read { margin-left: 6px; padding: 1px 6px; font-size: 10px; }
+.speech.is-playing .bubble { border-color: var(--gold-ink); box-shadow: 0 0 0 1px var(--gold-ink); }
+.speech .who { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.speech-playing { margin-inline-start: auto; color: var(--gold-ink); white-space: nowrap; }
+.speech-read { margin-inline-start: auto; display: inline-grid; place-items: center; min-width: 28px; min-height: 24px; padding: 2px; }
 .thought-panel { display: flex; flex-direction: column; max-height: max(140px, 28dvh); }
 .thought-panel > h3 { flex: none; }
 .thought-content { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -377,8 +380,7 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 }
 
 /* 原创出局原因徽记；详细原因只由服务端按视角下发。 */
-.death-mark { display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: #ffe0d4; line-height: 1; }
-.dead-badge { padding: 5px 7px; border-radius: 10px; background: #352733ed; border-color: #ce9b91; box-shadow: 0 3px 10px #0008; }
+.death-mark { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #ffe0d4; line-height: 1; }
 .god-table .death-mark { color: var(--text); }
 .timing-settings { margin: 10px 0 18px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .timing-settings summary { cursor: pointer; font-weight: 600; }
@@ -390,8 +392,9 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 @media (max-width: 520px) { .timing-table input { width: 72px; } .timing-settings summary small { display: block; margin-left: 0; } }
 
 .death-symbol { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 27px; font-size: 10px; font-weight: 600; white-space: nowrap; }
-.death-mark { gap: 5px; }
-.dead-badge { padding: 5px 6px; }
+.portrait-deaths { position: absolute; inset: 0; z-index: 6; display: block; }
+.portrait-deaths .death-symbol { position: absolute; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; }
+.portrait-deaths svg { display: block; width: 100%; height: 100%; }
 
 /* 三语标签长度不同，票型与控制区允许自然换行。 */
 .vote-row { grid-template-columns: minmax(4.8em, max-content) minmax(0, 1fr); }
@@ -426,15 +429,9 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .preset-option-title > span { flex-shrink: 0; color: var(--muted); font-size: 12px; }
 .setup-preset p { margin: 5px 0 0; }
 .home-presets .preset-directory { max-width: 36rem; }
-.table-center:has(.table-caption), .table-center:has(.table-action) { width: min(48%, 460px); pointer-events: auto; }
-.table-caption, .table-action { color: #fff8e8; background: #10232be8; border: 1px solid #d9c18a99; border-radius: 10px; padding: 10px 14px; text-shadow: none; overflow-wrap: anywhere; }
-.table-caption-meta { display: flex; justify-content: center; gap: 8px; align-items: baseline; margin-bottom: 4px; }
-.table-caption-meta span { font-size: 11px; color: #e5dbc1; }
-.table-caption details summary { white-space: pre-wrap; cursor: pointer; text-align: left; max-height: 12em; overflow: auto; }
-.table-caption details:not([open]) summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.table-center:has(.table-action) { width: min(48%, 460px); pointer-events: auto; }
+.table-action { color: #fff8e8; background: #10232be8; border: 1px solid #d9c18a99; border-radius: 10px; padding: 10px 14px; text-shadow: none; overflow-wrap: anywhere; }
 .table-action { font-size: clamp(15px, 1.5vw, 22px); font-weight: 700; }
-.council-seat.caption-speaker { outline: 3px solid #fbe09b; outline-offset: 2px; }
-.council-seat.mentioned { border: 3px dashed #ffdf84; }
 .seat-control { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px; }
 .theater-mode { max-width: none; }
 .theater-mode .theater-secondary { display: none; }
@@ -449,7 +446,6 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .scene-caption .eyebrow { display: none; }
 .council-board { margin-top: 0; }
 @media (min-width: 1051px) { .game { gap: 12px; } .theater-mode .game { grid-template-columns: minmax(0, 1fr) 380px; } .theater-mode .council-board { height: max(600px, min(calc(43cqw + 250px), 820px)); } }
-@media (max-width: 580px) { .game-wrap { padding-inline: 6px; } .scene-caption { padding: 7px 10px 0; } .scene-caption h2 { font-size: 16px; } .table-center:has(.table-caption), .table-center:has(.table-action) { width: 48%; } .table-caption, .table-action { padding: 6px 7px; font-size: 11px; } .table-caption-meta span { font-size: 9px; } }
 
 .connection-status { position: sticky; top: 0; z-index: 40; }
 @media (min-width: 761px) { .home-hero { height: 430px; } .hero-copy { padding-top: 35px; } .hero-copy h1 { margin: 12px 0; font-size: clamp(36px, 3.5vw, 52px); } .hero-copy p { margin-bottom: 16px; } .hero-tableau { top: 16px; } }
@@ -459,7 +455,6 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .seat-number, .role-corner { z-index: 10; }
 .role-corner { max-width: calc(100% - 14px); white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
 .sheriff-badge, .self-badge, .seat-election { z-index: 7; }
-.dead-badge { top: 32%; z-index: 6; padding: 2px 4px; }
 
 
 /* Keep contrast behind the copy while leaving the illustration visible around it. */
@@ -484,6 +479,9 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 
 /* The authorized identity relic and number stay on the portrait's lower edge. */
 .role-relic.role-corner { display: inline-flex; align-items: center; gap: 2px; right: -12px; bottom: -5px; max-width: calc(100% - 2px); min-height: 20px; padding: 1px 3px 1px 1px !important; border: 1px solid #d3b981; border-radius: 5px; background: #182f3e; color: #fff4d8; box-shadow: 0 2px 0 #10222c; font-size: 9px !important; line-height: 1.1; }
-.role-relic-art { display: block; flex: 0 0 22px; width: 22px; height: 22px; background-image: url('/art/moon-village/role-tokens-v2.webp'); background-size: 400% 300%; background-repeat: no-repeat; }
+.role-relic-art { display: block; flex: 0 0 22px; width: 22px; height: 22px; }
+span.role-relic-art { background-image: url('/art/moon-village/role-tokens-v2.webp'); background-size: 400% 300%; background-repeat: no-repeat; }
 .role-relic-name { min-width: 0; overflow-wrap: anywhere; text-align: center; }
 @media (max-width: 580px) { .role-relic.role-corner { right: -9px; max-width: calc(100% - 4px); font-size: 8px !important; } .role-relic-art { flex-basis: 18px; width: 18px; height: 18px; } }
+
+@media (max-width: 580px) { .game-wrap { padding-inline: 6px; } .scene-caption { padding: 7px 10px 0; } .scene-caption h2 { font-size: 16px; } .table-center:has(.table-action) { width: 48%; } .table-action { padding: 6px 7px; font-size: 11px; } }

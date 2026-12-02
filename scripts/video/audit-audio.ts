@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { audioInspectionVersion, inspectAudio, type AudioInspection } from './audio-inspection';
 import { readPcm, wavHeader } from './audio';
 import { captionsFromWords } from './timeline';
+import { assertAudioVoiceControl } from './clip-voice-controls';
 import { FPS, projectDir, type Clip } from './project';
 import type { AudioMeta } from './tts-types';
 import { assertPreviousAlignment, effectiveAudioAlignment, type AlignmentSummary } from './audio-alignment';
@@ -44,6 +45,7 @@ export async function auditAudio(directory: string, reportFile = resolve(directo
     const timelineAlignment = timeline?.clips.find((item) => item.id === clip.id)?.captionAlignment;
     let alignmentError: string | undefined, alignment: AlignmentSummary | undefined = oldAlignment ?? timelineAlignment;
     try {
+      assertAudioVoiceControl(clip, meta);
       if (meta.text !== clip.spokenText) throw Error('Audio text differs from the recorded script');
       if (meta.bytes !== bytes.length) throw Error('Audio bytes differ from the saved metadata');
       const selected = await effectiveAudioAlignment(clip.audioFile, meta, script.locale ?? 'zh-CN');

@@ -9,6 +9,7 @@ import { preparePlayerAudio } from './player-audio-provenance';
 import { environmentForVoiceCatalog } from './tts-config';
 import { synthesizeQwen } from './qwen';
 import { reuseMasterAudio, useMasterVoices } from './master-audio';
+import { loadClipVoiceControls } from './clip-voice-controls';
 
 const prepared = process.argv.includes('--prepared-clips');
 const voiceKeysArg = process.argv.find((arg) => arg.startsWith('--voice-keys='));
@@ -37,7 +38,8 @@ if (!process.env.VIDEO_TTS_PROVIDER || process.env.VIDEO_TTS_PROVIDER === 'qwen-
   // A saved Plus cast must never inherit a previous Flash run's paid endpoint.
   Object.assign(process.env, environmentForVoiceCatalog(voices));
 }
-const clips = prepared ? JSON.parse(await readFile(`${projectDir}/clips.json`, 'utf8')) as ReturnType<typeof buildClips> : buildClips(script);
+const clips = await loadClipVoiceControls(projectDir, prepared ? JSON.parse(await readFile(`${projectDir}/clips.json`, 'utf8')) as ReturnType<typeof buildClips> : buildClips(script), source, voices);
+if (clips.some(clip => clip.voiceControl) && process.env.VIDEO_TTS_PROVIDER && process.env.VIDEO_TTS_PROVIDER !== 'qwen-token-plan') throw Error('Voice controls require the Qwen TTS provider');
 const synthesisClips = clips.filter((clip) =>
   (!selectedVoiceKeys || selectedVoiceKeys.includes(clip.voiceKey)) &&
   (!selectedClipIds || selectedClipIds.includes(clip.id)));
@@ -73,7 +75,7 @@ if (process.argv.includes('--plan-only')) {
 }
 const recordPlayerAudio = await preparePlayerAudio(source, voices, clips);
 await mkdir(`${projectDir}/audio`, { recursive: true });
-const reused = await reuseMasterAudio(source, synthesisClips, recordPlayerAudio, buildClips(script), script);
+const reused = await reuseMasterAudio(source, synthesisClips, recordPlayerAudio, clips, script, voices);
 const damaged = synthesisClips.filter(clip => recordPlayerAudio?.invalid.has(clip.id));
 if (damaged.length) throw Error(damaged.map(clip => recordPlayerAudio!.invalid.get(clip.id)).join('\n'));
 for (const id of recordPlayerAudio?.reused ?? []) reused.add(id);

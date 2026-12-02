@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { videoChaptersFromEvents } from './video-chapters';
 import type { VoiceProfile, AudioMeta } from './qwen';
+import type { VoiceControl } from './tts-types';
 export const FPS = 30;
 export const SAMPLE_RATE = 24000;
 export const roomId = process.env.VIDEO_ROOM || 'e6220f1238';
@@ -15,7 +16,7 @@ export interface Cast { seat: number; name: string; role: string; roleName: stri
 export interface Fact { sourceSeq: number; day: number; phase: string; type: string; audience: 'public' | number[]; spoken: boolean; text: string; data: Record<string, any> }
 export interface Entry { sourceSeq: number; type: string; speaker: string; voiceKey: string; seat?: number; text: string; visibility: string; data: Record<string, any> }
 export interface Script { version?: number; publicModelLabels?: boolean; englishPossessiveClips?: string[]; speechParts?: Record<string, string[]>; locale?: string; uiLocale?: string; roomId: string; perspective: string; playerSeat?: number; presetName: string; status: string; ruleCard?: string; /** Public role composition; player exports include this without revealing seat assignments. */ publicRoles?: string[]; sample?: boolean; sourceOnly?: boolean; cast: Cast[]; events: Fact[]; chapters: { day: number; phase: string; title: string; entries: Entry[] }[]; result: any }
-export interface Clip extends Entry { id: string; day: number; phase: string; chapter: string; part: number; parts: number; spokenText: string; audioFile: string }
+export interface Clip extends Entry { id: string; day: number; phase: string; chapter: string; part: number; parts: number; spokenText: string; audioFile: string; voiceControl?: VoiceControl }
 export interface TimedClip extends Clip { captionSource?: 'script'; frames: number; startFrame: number; audioDuration: number; audioMeta: AudioMeta; captions: { text: string; start: number; end: number }[]; envelope: number[]; normalizedAudioSha256?: string; captionAlignment?: import('./audio-alignment').AlignmentSummary }
 export async function loadScript(context?: { roomId: string; dataDir: string; playerSeat?: number }): Promise<Script> {
   const seat = context ? (context.playerSeat === undefined ? undefined : String(context.playerSeat)) : process.env.VIDEO_PLAYER_SEAT;
@@ -70,9 +71,10 @@ const legacyVoiceInstructions: Readonly<Record<string, string>> = {
   "seat-12": "请用普通话配音。一位知性、细心、思路清楚的年轻女生，语速稳健，强调证据与因果，像同学认真讨论推理。语气自然，有温度，不要客服或新闻播音腔。",
 };
 const legacySeerCue = "请用标准普通话扮演狼人杀法官，像真人在桌边自然主持。整句话顺畅、连贯地说出来，把“预言家请睁眼”作为一个完整短句自然连读，不要拆成单字或单词点读，不要在“预言家”和“请睁眼”之间停顿，不要拉长单字。逗号处只作很轻的换气，然后自然接上后半句。声音平稳、清楚、自然，不要朗诵腔，不要擅自添加文字。";
-export function clipVoiceProfile(voices: VoiceCatalog, clip: Pick<Clip, 'voiceKey' | 'data'> & { id?: string }, sourceLocale?: string): VoiceProfile {
+export function clipVoiceProfile(voices: VoiceCatalog, clip: Pick<Clip, 'voiceKey' | 'data'> & { id?: string; voiceControl?: VoiceControl }, sourceLocale?: string): VoiceProfile {
   const profile = voices.profiles[clip.voiceKey];
   if (!profile) throw Error(`No voice for ${clip.voiceKey}`);
+  if (profile.voiceControl) throw Error('Voice controls must belong to individual clips');
   const cue = clip.voiceKey === 'judge' && clip.data.presentationOnly ? voices.judgeCues?.[clip.data.presentationKey] : undefined;
   if (cue?.instruction !== undefined && (typeof cue.instruction !== 'string' || !cue.instruction.trim())) throw Error('Invalid judge cue instruction');
   if (cue?.rate !== undefined && (!Number.isFinite(cue.rate) || cue.rate <= 0)) throw Error('Invalid judge cue rate');
@@ -82,7 +84,7 @@ export function clipVoiceProfile(voices: VoiceCatalog, clip: Pick<Clip, 'voiceKe
   if (seed !== undefined && (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)) throw Error('Invalid clip synthesis seed');
   const clipVolume = clip.id ? voices.clipVolumes?.[clip.id] : undefined;
   if (clipVolume !== undefined && (!Number.isFinite(clipVolume) || clipVolume < 0 || clipVolume > 100)) throw Error('Invalid clip synthesis volume');
-  if (!cue && seed === undefined && clipInstruction === undefined && clipVolume === undefined && sourceLocale === undefined) return profile;
+  if (!cue && seed === undefined && clipInstruction === undefined && clipVolume === undefined && sourceLocale === undefined && !clip.voiceControl) return profile;
   let instruction = clipInstruction ?? cue?.instruction ?? profile.instruction;
   if (sourceLocale !== undefined) {
     let language: string;
@@ -95,12 +97,12 @@ export function clipVoiceProfile(voices: VoiceCatalog, clip: Pick<Clip, 'voiceKe
     }
     const languageHints = profile.locale === sourceLocale && profile.languageHints?.length
       ? profile.languageHints : [language === 'yue' ? 'zh' : language];
-    return { ...profile, instruction, rate: cue?.rate ?? profile.rate, locale: sourceLocale, languageHints, ...(clipVolume === undefined ? {} : { volume: clipVolume }), ...(seed === undefined ? {} : { seed }) };
+    return { ...profile, instruction, rate: cue?.rate ?? profile.rate, locale: sourceLocale, languageHints, ...(clipVolume === undefined ? {} : { volume: clipVolume }), ...(seed === undefined ? {} : { seed }), ...(clip.voiceControl ? { voiceControl: clip.voiceControl } : {}) };
   }
-  return { ...profile, instruction, rate: cue?.rate ?? profile.rate, ...(clipVolume === undefined ? {} : { volume: clipVolume }), ...(seed === undefined ? {} : { seed }) };
+  return { ...profile, instruction, rate: cue?.rate ?? profile.rate, ...(clipVolume === undefined ? {} : { volume: clipVolume }), ...(seed === undefined ? {} : { seed }), ...(clip.voiceControl ? { voiceControl: clip.voiceControl } : {}) };
 }
 export async function loadVoices(): Promise<VoiceCatalog> {
-  const file = process.env.VIDEO_VOICES_FILE;
+  const file = process.env.VIDEO_VOICES_FILE || join(projectDir, 'voices.json');
   // Preparation creates the per-project voice file; initial defaults remain in the repository.
   return JSON.parse(await readFile(file && existsSync(file) ? file : 'scripts/video/voices.json', 'utf8')) as VoiceCatalog;
 }

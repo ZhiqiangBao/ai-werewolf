@@ -7,7 +7,7 @@ export function speakerIdentity(script: Pick<Script, 'cast'> & Partial<Pick<Scri
   if (clip.seat !== undefined) {
     const player = script.cast.find((c) => c.seat === clip.seat);
     if (!player) throw Error(`Missing speaker seat ${clip.seat}`);
-    const marker = clip.data.systemFallback ? '系统托管' : clip.type === 'hosting.choice' ? '行动转述' : clip.type === 'wolf.chat' ? '狼队密谈' : '';
+    const marker = clip.type === 'wolf.chat' ? '狼队密谈' : '';
     return { kind: 'player' as const, seat: player.seat, title: player.role === 'unknown' ? videoText(locale, '{0}号', player.seat) : videoText(locale, '{0}号 · {1}', player.seat, videoRole(locale, player.role, player.roleName)), name: player.name, marker: marker ? videoText(locale, marker) : '' };
   }
   return clip.voiceKey === 'commentator'

@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { projectDir, loadScript, loadVoices, dataDir } from './project';
 import { draftNarration } from './narration';
+import { actionVoiceCredits, completeHosting } from './hosting';
 import { syncPublishCopy } from './publish-copy';
 import { applyCharacterVoices, themeVoiceBindings } from './character-voices';
 import { artManifest, bindTheme } from './avatar-theme';
@@ -13,6 +14,7 @@ import { masterProject, useMasterVoices } from './master-audio';
 
 const FLASH_MODEL = 'qwen-audio-3.1-tts-flash';
 const PLUS_MODEL = 'qwen-audio-3.0-tts-plus';
+const PLUS_31_MODEL = 'qwen-audio-3.1-tts-plus';
 
 function hasReusableTargetVoices(catalog: VoiceCatalog, model: string, cast: { voiceKey: string }[]) {
   const modelBindings = catalog.modelVoiceBindings?.[model];
@@ -22,6 +24,7 @@ function hasReusableTargetVoices(catalog: VoiceCatalog, model: string, cast: { v
     if (typeof voice !== 'string' || !voice.trim()) return false;
     if (model === FLASH_MODEL) return voice.startsWith(`${FLASH_MODEL}-`);
     if (model === PLUS_MODEL) return voice.startsWith(`${PLUS_MODEL}-`);
+    if (model === PLUS_31_MODEL) return voice.startsWith(`${PLUS_31_MODEL}-`);
     return false;
   });
 }
@@ -92,10 +95,12 @@ if (script.perspective === 'player') {
 const artManifestFile = join(projectDir, 'art-manifest.json');
 await writeFile(artManifestFile, JSON.stringify(artManifest(theme, script.cast, voices), null, 2));
 const raw = script.perspective === 'god' ? JSON.parse(await readFile(`${dataDir}/rooms/${script.roomId}.json`, 'utf8')) : null;
-if (raw) await syncPublishCopy(projectDir, raw, script);
+const planned = script.perspective === 'god' && process.env.VIDEO_SOURCE_ONLY !== '1' ? completeHosting(script, script) : script;
+const actionCredits = actionVoiceCredits(planned.chapters.flatMap(chapter => chapter.entries));
+if (raw) await syncPublishCopy(projectDir, raw, planned);
 const editorialContextFile = `${projectDir}/editorial-context.json`;
 await writeFile(editorialContextFile, JSON.stringify({ roomId: script.roomId, presetName: script.presetName, ruleCard: script.ruleCard,
-  cast: script.cast,
+  cast: script.cast, actionCredits,
   facts: script.events.filter((e) => !['speech', 'wolf.chat', 'review'].includes(e.type)).map(({ sourceSeq, day, phase, type, text, data }) => ({ sourceSeq, day, phase, type, text, data })),
   playerSpeechIndex: script.chapters.flatMap((c) => c.entries.filter((e) => e.seat !== undefined).map((e) => ({ sourceSeq: e.sourceSeq, day: c.day, phase: c.phase, seat: e.seat, kind: e.data.kind ?? e.type, characters: e.text.length, opening: e.text.slice(0, 90) }))),
   review: script.events.findLast((e) => e.type === 'review')?.data,
@@ -103,7 +108,7 @@ await writeFile(editorialContextFile, JSON.stringify({ roomId: script.roomId, pr
 const summary = { roomId: script.roomId, preset: script.presetName, playerCount: script.cast.length, perspective: script.perspective, playerSeat: script.playerSeat,
   playerEntries: script.chapters.flatMap((c) => c.entries).filter((e) => e.seat !== undefined).length,
   sourceCharacters: script.chapters.flatMap((c) => c.entries).reduce((s, e) => s + e.text.length, 0),
-  theme, artManifestFile, narrationFile, voiceFile, editorialContextFile, omittedJudgeEntries: Object.values(narration?.edits ?? {}).filter((e: any) => e?.omit).length,
+  actionCredits, theme, artManifestFile, narrationFile, voiceFile, editorialContextFile, omittedJudgeEntries: Object.values(narration?.edits ?? {}).filter((e: any) => e?.omit).length,
   cast: script.cast.map((c) => {
     const notes = raw?.seats?.find((s: any) => s.seat === c.seat);
     return { seat: c.seat, name: c.name, roleName: c.roleName, controller: notes?.controller ?? 'unknown', model: notes?.controller === 'human' ? null : notes?.model ?? null,

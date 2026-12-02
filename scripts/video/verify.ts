@@ -1,3 +1,4 @@
+import { actionVoiceCredits } from './hosting';
 import { readProjectEncodingEnvironment } from './production-settings';
 import { assertFullNarration } from './editorial';
 import assert from 'node:assert/strict';
@@ -71,7 +72,8 @@ assert(Math.abs(Number(picture.duration) - Number(picture.nb_frames) / FPS) < 2 
 assert(Math.abs(Number(audio.duration) - timeline.duration) < .05);
 assert.equal(media.chapters.length, source.chapters.length);
 const bitrate = await verifyEncodingRate(video, settings, ffprobe);
-const report = { bitrate, roomId: source.roomId, video, bytes: (await stat(video)).size, durationSeconds: timeline.duration, frames: timeline.frames,
+const actionCredits = actionVoiceCredits(timeline.clips);
+const report = { actionCredits, bitrate, roomId: source.roomId, video, bytes: (await stat(video)).size, durationSeconds: timeline.duration, frames: timeline.frames,
   resolution: '1920×1080', fps: FPS, chapters: media.chapters.length, clips: timeline.clips.length, captions,
   originalPlayerEntriesPreserved: sourcePlayers.length, privateWolfChatIncluded: source.events.some((e) => e.type === 'wolf.chat'), perspective: source.perspective, playerSeat: source.playerSeat, factsUnchanged: true,
   validationScope: 'script-and-timing-only', audioSemanticReview: 'not-checked', voiceIdentityReview: 'not-checked',

@@ -3,62 +3,35 @@ import { qwenCacheKey } from '../src/speech/qwen';
 import { environmentForTtsModel, environmentForVoiceCatalog, resolveTtsModelConfig, selectVoiceCatalogModel } from '../../../scripts/video/tts-config';
 import { clipVoiceProfile } from '../../../scripts/video/project';
 
-it('selects the 3.1 Flash route and migrates project voices from one CLI model choice', () => {
-  const config = resolveTtsModelConfig('qwen-audio-3.1-tts-flash');
-  expect(config.endpoint).toBe('https://maas.qianwenaiapi.com/api/v1/services/audio/tts/SpeechSynthesizer');
-  expect(config.apiKeyEnv).toBe('DASHSCOPE_API_KEY');
-  const catalog = selectVoiceCatalogModel({
-    model: 'qwen-audio-3.0-tts-plus',
-    theme: 'gufeng',
-    profiles: {
-      commentator: { voice: 'old-commentator', label: '解说', rate: 1, instruction: '' },
-      judge: { voice: 'old-judge', label: '法官', rate: 1, instruction: '' },
-      'seat-1': { voice: 'old-seat', label: '1号', rate: 1, instruction: '' },
-    },
-  }, 'qwen-audio-3.1-tts-flash');
-  expect(catalog.model).toBe('qwen-audio-3.1-tts-flash');
-  expect(catalog.profiles.commentator.voice).toBe('longanlingxin_v3.1');
-  expect(catalog.profiles.judge.voice).toBe('longshu_v3.1');
-  expect(catalog.profiles['seat-1'].voice).toBe('huozhuoshi_v3.1');
-});
+const legacy = 'qwen-audio-3.0-tts-plus', flash = 'qwen-audio-3.1-tts-flash', plus = 'qwen-audio-3.1-tts-plus';
+const dashscope = 'https://maas.qianwenaiapi.com/api/v1/services/audio/tts/SpeechSynthesizer';
+const cast = ['commentator', 'judge', 'seat-1'];
+const profiles = Object.fromEntries(cast.map(key => [key, { voice: 'old-' + key, label: key, rate: 1, instruction: '' }]));
 
-it('rejects a model that has no route and voice catalog', () => {
-  expect(() => resolveTtsModelConfig('unknown-tts-model')).toThrow('Unsupported TTS model');
-});
-
-it('clears inherited endpoint routing for the legacy model and selects the Flash route explicitly', () => {
-  expect(environmentForTtsModel('qwen-audio-3.0-tts-plus')).toEqual({
-    VIDEO_TTS_MODEL: 'qwen-audio-3.0-tts-plus',
-    VIDEO_TTS_ENDPOINT: '',
-    VIDEO_TTS_API_KEY_ENV: 'WEREWOLF_TTS_API_KEY',
-  });
-  expect(environmentForTtsModel('qwen-audio-3.1-tts-flash')).toEqual({
-    VIDEO_TTS_MODEL: 'qwen-audio-3.1-tts-flash',
-    VIDEO_TTS_ENDPOINT: 'https://maas.qianwenaiapi.com/api/v1/services/audio/tts/SpeechSynthesizer',
-    VIDEO_TTS_API_KEY_ENV: 'DASHSCOPE_API_KEY',
-  });
-});
-
-it('migrates a Flash project back to compatible Plus voices instead of leaving _v3.1 IDs', () => {
-  const catalog = selectVoiceCatalogModel({
-    model: 'qwen-audio-3.1-tts-flash',
-    profiles: {
-      commentator: { voice: 'longanlingxin_v3.1', label: '解说', rate: 1, instruction: '' },
-      judge: { voice: 'longshu_v3.1', label: '法官', rate: 1, instruction: '' },
-      'seat-1': { voice: 'huozhuoshi_v3.1', label: '1号', rate: 1, instruction: '' },
-    },
-  }, 'qwen-audio-3.0-tts-plus');
-  expect(catalog.model).toBe('qwen-audio-3.0-tts-plus');
-  expect(catalog.profiles.commentator.voice).toBe('longanlingxin');
-  expect(catalog.profiles.judge.voice).toBe('qwen-audio-3.0-tts-plus-longshuojizhu');
-  expect(catalog.profiles['seat-1'].voice).toBe('qwen-audio-3.0-tts-plus-longxinruixuan');
-});
-
-it('uses the selected model route even when saved endpoint and key settings belong to the other model', () => {
-  for (const model of ['qwen-audio-3.0-tts-plus', 'qwen-audio-3.1-tts-flash']) {
-    const wrongRoute = resolveTtsModelConfig(model.includes('3.0') ? 'qwen-audio-3.1-tts-flash' : 'qwen-audio-3.0-tts-plus');
-    expect(environmentForVoiceCatalog({ model, profiles: {}, endpoint: wrongRoute.endpoint, apiKeyEnv: wrongRoute.apiKeyEnv })).toEqual(environmentForTtsModel(model));
+it('migrates each cast voice when switching between Flash, Plus and the legacy model', () => {
+  const migrated = selectVoiceCatalogModel({ model: legacy, theme: 'gufeng', profiles }, flash);
+  for (const [catalog, model, expected] of [
+    [migrated, flash, ['longanlingxin_v3.1', 'longshu_v3.1', 'huozhuoshi_v3.1']],
+    [selectVoiceCatalogModel(migrated, legacy), legacy, ['longanlingxin', 'qwen-audio-3.0-tts-plus-longshuojizhu', 'qwen-audio-3.0-tts-plus-longxinruixuan']],
+  ] as const) {
+    expect(catalog.model).toBe(model);
+    expect(cast.map(key => catalog.profiles[key].voice)).toEqual(expected);
   }
+  const upgraded = selectVoiceCatalogModel(migrated, plus);
+  expect(environmentForVoiceCatalog(upgraded)).toEqual(environmentForTtsModel(plus));
+  expect(upgraded.profiles['seat-1'].voice).toBe('xunanchuan_v3.1');
+});
+
+it.each([
+  [legacy, '', 'WEREWOLF_TTS_API_KEY'], [flash, dashscope, 'DASHSCOPE_API_KEY'], [plus, dashscope, 'DASHSCOPE_API_KEY'],
+])('selects the %s route even when the saved catalog points at the other endpoint', (model, endpoint, apiKeyEnv) => {
+  const expected = { VIDEO_TTS_MODEL: model, VIDEO_TTS_ENDPOINT: endpoint, VIDEO_TTS_API_KEY_ENV: apiKeyEnv };
+  expect(environmentForTtsModel(model)).toEqual(expected);
+  const wrong = resolveTtsModelConfig(model === legacy ? flash : legacy);
+  expect(environmentForVoiceCatalog({ model, profiles: {}, endpoint: wrong.endpoint, apiKeyEnv: wrong.apiKeyEnv })).toEqual(expected);
+});
+it('rejects an unknown route', () => {
+  expect(() => resolveTtsModelConfig('unknown-tts-model')).toThrow('Unsupported TTS model');
 });
 
 it('binds cache identity to endpoint as well as model and request input', () => {
@@ -69,18 +42,13 @@ it('binds cache identity to endpoint as well as model and request input', () => 
 });
 
 it('applies a validated clip volume without changing the seat voice', () => {
-  const profile = clipVoiceProfile({
-    model: 'qwen-audio-3.1-tts-flash',
-    profiles: { 'seat-1': { voice: 'qwen-audio-3.1-tts-flash-vd-example', label: '1号', rate: 1, instruction: '' } },
-    clipVolumes: { '008-1': 30 },
-  }, { id: '008-1', voiceKey: 'seat-1', data: {} });
-  expect(profile.voice).toBe('qwen-audio-3.1-tts-flash-vd-example');
-  expect(profile.volume).toBe(30);
-  expect(() => clipVoiceProfile({
-    model: 'qwen-audio-3.1-tts-flash',
-    profiles: { 'seat-1': { voice: 'voice', label: '1号', rate: 1, instruction: '' } },
-    clipVolumes: { '008-1': 101 },
-  }, { id: '008-1', voiceKey: 'seat-1', data: {} })).toThrow('Invalid clip synthesis volume');
+  const voice = 'qwen-audio-3.1-tts-flash-vd-example';
+  const clip = { id: '008-1', voiceKey: 'seat-1', data: {} };
+  const withVolume = (volume: number) => clipVoiceProfile({
+    model: flash, profiles: { 'seat-1': { voice, label: '1号', rate: 1, instruction: '' } }, clipVolumes: { [clip.id]: volume },
+  }, clip);
+  expect(withVolume(30)).toMatchObject({ voice, volume: 30 });
+  expect(() => withVolume(101)).toThrow('Invalid clip synthesis volume');
 });
 
 it('rejects an unknown custom profile when its voice is incompatible with the selected model', () => {

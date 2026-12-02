@@ -125,7 +125,7 @@ function SpeechControls({ player }: { player: SpeechPlayback }) {
       </select></label>
     </div>
     <div className="small muted" role="status" style={{ marginTop: 8 }}>
-      {player.yielding ? t('轮到你行动，自动朗读已让行。手动重听会继续播放，行动倒计时仍在进行。') : player.current ? t('{0}：{1}号发言{2}', t(player.failed ? '等待重试' : player.loading ? '正在准备' : player.paused ? '已暂停' : '正在朗读'), player.current.seat, player.queued ? ` · ${t('后续 {0} 条', player.queued)}` : '') : player.paused ? t('自动朗读已暂停{0}。', player.queued ? ` · ${t('待播 {0} 条', player.queued)}` : '') : player.enabled ? t('等待当前视角的新发言，重连不会重读历史。') : t('开启后先读最新一条，再按顺序朗读当前视角的新发言；「朗读」可重听单条。')}
+      {player.yielding ? t('轮到你行动，朗读已暂停。手动重听时行动仍会计时。') : player.current ? t('{0}：{1}号发言{2}', t(player.failed ? '等待重试' : player.loading ? '正在准备' : player.paused ? '已暂停' : '正在朗读'), player.current.seat, player.queued ? ` · ${t('后续 {0} 条', player.queued)}` : '') : player.paused ? t('自动朗读已暂停{0}。', player.queued ? ` · ${t('待播 {0} 条', player.queued)}` : '') : player.enabled ? t('等待新发言。') : t('开启后朗读最新发言及后续发言，也可单独重听。')}
     </div>
     {player.overriding && <div className="small muted">{t('正在手动重听，行动倒计时仍在进行。')}</div>}
     {player.source === 'browser' && <div className="tiny muted">{t('原生音色由系统提供；部分浏览器的语速调整在下一条朗读时生效。')}</div>}

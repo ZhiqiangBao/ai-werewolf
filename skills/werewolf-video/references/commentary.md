@@ -2,6 +2,8 @@
 
 本节给 AI agent 和真人制作者同样的写作方法。`narration.json` 的自动内容是起稿模板，程序没有代替制作者读懂整局、选择看点和润色。完成下列工作后再开始正式配音。
 
+`narration.json` 中的 `text`、`after` 只写实际要说出的解说正文。逐句 TTS 表达控制另见[声线导演与逐句核验](voice-directing.md)：控制标签和 SSML 不写进解说正文、玩家原话、字幕或画面前景；它们只能控制朗读表现，清除标签并解码 XML 实体后的文本仍须与 `clip.spokenText` 逐字相同。
+
 ## 读什么、产出什么
 
 运行 `video:make --room=ROOM_ID --prepare-only` 后，从本局 `plan.json` 找到 `editorialContextFile`、`narrationFile` 和 `voiceFile`。默认位于 `data/video/ROOM_ID/`；指定独立制作目录时以实际路径为准。
@@ -50,6 +52,8 @@
 ```
 
 把实际的条目合并进本局已有 `edits`，不要把示例的 20 当成自己房间的锚点。完整格式与原法官模板处理见 [准备材料中的编辑格式](preproduction.md#写回准确的编辑格式)。
+
+玩家原话保持原样；不要为改善配音而改写 `text` 或 `after` 中的引用。需要控制解说声线时，在项目 `voice-controls.json` 中按实际片段设置，操作方式和可复制格式见[声线导演与逐句核验](voice-directing.md)。
 
 ## 可交给任意文本模型的写作任务
 

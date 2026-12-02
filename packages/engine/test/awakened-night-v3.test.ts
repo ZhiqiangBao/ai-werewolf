@@ -174,10 +174,10 @@ describe('觉醒隐狼夜间版本 3', () => {
     const lines = hosted.chapters.flatMap((chapter) => chapter.entries).filter((entry) => entry.sourceSeq === knife?.seq);
     expect(lines.map((entry) => entry.text)).toEqual([
       '狼人请睁眼，请提交今晚的攻击目标。',
-      `系统托管，4号的攻击目标记为${knife?.payload.target}号。`,
+      `4号的刀口是${knife?.payload.target}号。`,
       '狼人请闭眼。',
     ]);
-    expect(lines[1]).toMatchObject({ type: 'hosting.judge', voiceKey: 'judge', data: { actionSummary: true } });
+    expect(lines[1]).toMatchObject({ type: 'hosting.judge', voiceKey: 'judge', data: { actionSummary: true, systemFallback: true } });
     expect(lines[1]).not.toHaveProperty('seat');
     expect(lines.some((entry) => entry.text.includes('我今晚'))).toBe(false);
   });
@@ -226,9 +226,9 @@ describe('觉醒隐狼与普通狼刀的上帝视频台词', () => {
     const texts = (seq: number) => hosted.chapters[0].entries.filter((item) => item.sourceSeq === seq).map((item) => item.text);
     expect(texts(1)).toEqual(['觉醒隐狼请睁眼。', '觉醒隐狼请提交本夜行动。', '我模仿5号。', '觉醒隐狼请闭眼。']);
     expect(hosted.chapters[0].entries.find((item) => item.text === '我模仿5号。')).toMatchObject({ speaker: '觉醒隐狼', seat: 4, voiceKey: 'seat-4' });
-    expect(texts(2)).toEqual(['觉醒隐狼请睁眼。', '觉醒隐狼请提交本夜行动。', '系统托管，4号本夜不发动技能。', '觉醒隐狼请闭眼。']);
-    expect(hosted.chapters[0].entries.find((item) => item.text.startsWith('系统托管'))).not.toHaveProperty('seat');
-    expect(texts(3)).toEqual(['狼人请睁眼，请提交今晚的攻击目标。', '我今晚刀10号。', '系统托管，4号今晚空刀。', '狼人请闭眼。']);
+    expect(texts(2)).toEqual(['觉醒隐狼请睁眼。', '觉醒隐狼请提交本夜行动。', '4号今晚没有发动技能。', '觉醒隐狼请闭眼。']);
+    expect(hosted.chapters[0].entries.find((item) => item.data.actionSummary)).not.toHaveProperty('seat');
+    expect(texts(3)).toEqual(['狼人请睁眼，请提交今晚的攻击目标。', '我今晚刀10号。', '4号今晚没有落刀。', '狼人请闭眼。']);
     const wolfLine = hosted.chapters[0].entries.find((item) => item.text === '我今晚刀10号。');
     expect(wolfLine).toMatchObject({ speaker: '5号狼人', seat: 5, voiceKey: 'seat-5' });
     expect(hosted.chapters[0].entries.some((item) => item.seat === 4 && item.text.includes('我今晚'))).toBe(false);

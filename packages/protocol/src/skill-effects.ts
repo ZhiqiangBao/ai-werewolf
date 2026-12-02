@@ -7,24 +7,7 @@ export const LEGACY_SKILL_EFFECT_DURATION_MS = 1800;
 
 const roleCells = ['unknown', 'villager', 'werewolf', 'seer', 'witch', 'guard', 'hunter', 'idiot', 'wolf_king', 'miracle_merchant', 'mirror_maiden', 'awakened_wolf'];
 const skillCells: Record<SkillEffectKind, number> = { guard: 0, inspect: 1, poison: 2, shot: 3, wolf: 4, mimic: 5, heal: 6, gift: 7, badge: 8 };
-const roleRelicFallback: Record<string, string> = {
-  white_wolf_king: 'wolf_king',
-  wolf_beauty: 'werewolf',
-  knight: 'hunter',
-  dream_catcher: 'guard',
-  gargoyle: 'awakened_wolf',
-  gravekeeper: 'seer',
-  nightmare: 'werewolf',
-  blood_moon_apostle: 'wolf_king',
-  demon_hunter: 'hunter',
-  wolf_witch: 'witch',
-  pure_white_maiden: 'mirror_maiden',
-  cupid: 'miracle_merchant',
-  admirer: 'villager',
-  time_wolf_queen: 'wolf_king',
-  crow: 'seer',
-};
-export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(roleRelicFallback[visibleRole] ?? visibleRole));
+export const roleRelicCell = (visibleRole: string) => Math.max(0, roleCells.indexOf(visibleRole));
 export const skillRelicCell = (kind: SkillEffectKind) => skillCells[kind];
 
 /** A portrait-relative pose shared by the web and offline canvas renderers. */

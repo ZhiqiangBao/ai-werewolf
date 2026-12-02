@@ -1,3 +1,4 @@
+import { actionVoiceCredits } from './hosting';
 import { readProjectEncodingEnvironment } from './production-settings';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -62,7 +63,7 @@ const report = { bitrate, video, bytes: (await stat(video)).size, durationSecond
   validationScope: 'script-and-timing-only', audioSemanticReview: 'not-checked', voiceIdentityReview: 'not-checked',
   timestampSources: [...new Set(timeline.clips.map((clip) => clip.captionAlignment ? `external-transcript:${clip.captionAlignment.engine}` : 'provider'))],
   audioWaveformAuditPassed: true,
-  reconstructedActionChoicesLabeled: true, reusedAudio: synthesis?.reusedAudio ?? selection.reusedAudio,
+  actionCredits: actionVoiceCredits(timeline.clips), reusedAudio: synthesis?.reusedAudio ?? selection.reusedAudio,
   audioVideoDifferenceSeconds: Math.abs(Number(audio.duration) - Number(picture.duration)),
   chapters: info.chapters.length, resolution: `${picture.width}×${picture.height}`, codec: picture.codec_name };
 await writeFile(`${projectDir}/output/sample-verification.json`, JSON.stringify(report, null, 2));

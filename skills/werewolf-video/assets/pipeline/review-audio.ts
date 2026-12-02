@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { LOCAL_GGUF_FILE, LOCAL_GGUF_SHA256, MIMO_ASR_MODEL, QWEN_ASR_MODEL, QWEN_DASHSCOPE_ASR_MODEL, asrAudioSha256, asrProviderForLocale, assertCanonicalAsrWav, localModelIdentity, parseCloudAsrResponse, transcribeAudio, validLocalRuntime, type AsrProvider, type AsrResult } from '../../packages/session/src/asr';
 import { reviewAudioContent, type AudioContentReview, type TranscriptAlias } from './audio-content-review';
+import { extractVoiceControls } from './voice-controls';
+import { assertAudioVoiceControl, assertCurrentClipVoiceControls } from './clip-voice-controls';
 import { compareAsrText } from './asr-comparison';
 import { assertAuthorizedProject, assertPlayerSources } from './integrity';
 import { dataDir, ffmpeg, projectDir, type Clip, type Script, type VoiceCatalog } from './project';
@@ -18,7 +20,7 @@ import { readPcm } from './audio';
 
 type AliasMap = Record<string, TranscriptAlias[]>;
 export interface BatchReviewOptions { directory?: string; provider?: AsrProvider | 'auto'; aliases?: AliasMap; asrDataDir?: string; signal?: AbortSignal; align?: boolean; alignmentProvider?: 'qwen-token-plan' | 'qwen-dashscope'; clipIds?: string[] }
-export interface BatchReviewItem { clipId: string; status: 'matching' | 'needs-review' | 'failure'; audioSha256?: string; inputAudioSha256?: string; sourceSha256?: string; transcriptSha256?: string; aliasesSha256?: string; settingsSha256?: string; transcriptFile?: string; cached?: boolean; truncated?: boolean | null; contentReview?: AudioContentReview; comparison?: ReturnType<typeof compareAsrText>; reason?: string; alignment?: string; alignmentProvider?: string; alignmentCached?: boolean; recognitionRequests?: number; alignmentRequests?: number }
+export interface BatchReviewItem { clipId: string; status: 'matching' | 'needs-review' | 'failure'; spokenControlTerms?: string[]; audioSha256?: string; inputAudioSha256?: string; sourceSha256?: string; transcriptSha256?: string; aliasesSha256?: string; settingsSha256?: string; transcriptFile?: string; cached?: boolean; truncated?: boolean | null; contentReview?: AudioContentReview; comparison?: ReturnType<typeof compareAsrText>; reason?: string; alignment?: string; alignmentProvider?: string; alignmentCached?: boolean; recognitionRequests?: number; alignmentRequests?: number }
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const cloudIdentity = (provider: Exclude<AsrProvider, 'local'>) => provider === 'qwen-token-plan' ? { model: QWEN_ASR_MODEL, revision: null } : provider === 'qwen-dashscope' ? { model: QWEN_DASHSCOPE_ASR_MODEL, revision: null } : { model: MIMO_ASR_MODEL, revision: null };
 const stable = (value: unknown): string => Array.isArray(value) ? `[${value.map(stable).join(',')}]` : value && typeof value === 'object' ? `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}` : JSON.stringify(value);
@@ -32,6 +34,19 @@ function validCloudResult(result: AsrResult, inputSha: string, provider: Exclude
     const expected = cloudIdentity(provider), parsed = parseCloudAsrResponse(provider, result.rawResult);
     return result.provider === provider && result.inputAudioSha256 === inputSha && result.model === expected.model && result.revision === expected.revision && result.options?.language === 'auto' && result.text === parsed.text && result.truncated === parsed.truncated;
   } catch { return false; }
+}
+
+/** Check the untouched ASR response before a homophone alias can hide a spoken tag. */
+export function spokenControlTerms(source: string, transcript: string, tokens: string[]): string[] {
+  const terms = new Set(tokens.flatMap(token => token.startsWith('[')
+    ? [token.slice(1, -1)] : token.match(/[a-z]+(?:-[a-z]+)*/gi) ?? []));
+  const words = (value: string) => value.toLowerCase().match(/[a-z]+/g) ?? [];
+  const expected = words(source), heard = words(transcript);
+  return [...terms].filter(term => {
+    const phrase = words(term);
+    const count = (input: string[]) => input.filter((_, i) => phrase.every((word, j) => input[i + j] === word)).length;
+    return phrase.length > 0 && count(heard) > count(expected);
+  });
 }
 
 /** Use one deterministic 16 kHz PCM representation for every selected provider. */
@@ -61,6 +76,7 @@ export async function reviewVideoAudio(options: BatchReviewOptions = {}, transcr
     await assertPlayerRawAudio(source, JSON.parse(await readFile(join(directory, 'voices.json'), 'utf8')) as VoiceCatalog, selected);
   }
   assertPlayerSources(source, script, clips);
+  await assertCurrentClipVoiceControls(directory, clips, source);
   const locale = source.locale, aliases = options.aliases ?? {};
   const provider = asrProviderForLocale(options.provider ?? 'auto', locale);
   assert(typeof locale === 'string', 'ASR requires an explicit locale');
@@ -91,6 +107,7 @@ export async function reviewVideoAudio(options: BatchReviewOptions = {}, transcr
       if (!/^[a-zA-Z0-9_-]+$/.test(clip.id) || resolve(clip.audioFile) !== resolve(directory, 'audio', `${clip.id}.wav`)) throw Error('Audio path does not belong to this project');
       const rawAudio = await readFile(clip.audioFile), metadataBytes = await readFile(`${clip.audioFile}.json`), meta = JSON.parse(metadataBytes.toString('utf8'));
       if (meta.text !== clip.spokenText || meta.bytes !== rawAudio.length) throw Error('Audio metadata differs from the submitted clip');
+      assertAudioVoiceControl(clip, meta);
       const rawSha = digest(rawAudio), canonical = await canonicalAsrAudio(clip.audioFile, join(output, 'scratch')), inputSha = asrAudioSha256(canonical);
       if (digest(await readFile(clip.audioFile)) !== rawSha || digest(await readFile(`${clip.audioFile}.json`)) !== digest(metadataBytes)) throw Error('Audio or metadata changed during ASR review');
       let recognized: AsrResult | undefined, cacheKey = '', serviceInstanceSha256: string | undefined;
@@ -145,8 +162,10 @@ export async function reviewVideoAudio(options: BatchReviewOptions = {}, transcr
           const review = reviewAudioContent({ audio: rawAudio, sourceText: clip.spokenText, transcript: recognized.text, locale, aliases: aliases[clip.id] ?? [] });
           item.contentReview = review;
           item.comparison = compareAsrText(clip.spokenText, recognized.text, locale, aliases[clip.id] ?? []);
-          item.status = review.matches ? 'matching' : 'needs-review';
-          if (!review.matches) item.reason = 'Independent transcript differs from the source';
+          if (clip.voiceControl) item.spokenControlTerms = spokenControlTerms(clip.spokenText, recognized.text, extractVoiceControls(clip.voiceControl));
+          item.status = review.matches && !item.spokenControlTerms?.length ? 'matching' : 'needs-review';
+          if (item.spokenControlTerms?.length) item.reason = 'Independent transcript includes voice control words';
+          else if (!review.matches) item.reason = 'Independent transcript differs from the source';
         } catch { item.status = 'needs-review'; item.reason = 'Transcript or explicit aliases require manual review'; }
       }
       if (item.status === 'matching' && options.align) {
@@ -181,7 +200,7 @@ export async function reviewVideoAudio(options: BatchReviewOptions = {}, transcr
       if (options.signal?.aborted) options.signal.throwIfAborted();
       item.status = 'failure';
       // Provider errors are deliberately not copied into reports: they may contain remote text or credentials.
-      item.reason = error instanceof Error && /^(Audio path|Audio metadata|Audio or metadata changed|Video source changed|Local ASR service changed|ASR input conversion|ASR result does not match|ASR cached response is invalid)/.test(error.message) ? error.message : 'ASR recognition failed';
+      item.reason = error instanceof Error && /^(Audio path|Audio metadata|Audio voice control differs|Audio or metadata changed|Video source changed|Local ASR service changed|ASR input conversion|ASR result does not match|ASR cached response is invalid)/.test(error.message) ? error.message : 'ASR recognition failed';
     }
     items.push(item);
     await writeFile(join(output, 'report.json'), JSON.stringify({ format: 'werewolf-audio-asr-review', version: 1, roomId: source.roomId, provider, locale,
@@ -194,7 +213,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { values } = parseArgs({ strict: true, allowPositionals: false, options: { provider: { type: 'string' }, clip: { type: 'string', multiple: true }, aliases: { type: 'string' }, align: { type: 'boolean' }, 'alignment-provider': { type: 'string' }, help: { type: 'boolean' } } });
   if (values.help) { console.log('VIDEO_PROJECT_DIR=DIR node --import tsx scripts/video/review-audio.ts [--provider=auto|local|qwen-token-plan|qwen-dashscope|mimo-token-plan] [--clip=ID ...] [--aliases=JSON_FILE] [--align] [--alignment-provider=qwen-token-plan|qwen-dashscope]'); process.exit(0); }
   const provider = (values.provider ?? 'auto') as AsrProvider | 'auto';
-  const aliases = values.aliases ? JSON.parse(await readFile(resolve(values.aliases), 'utf8')) as AliasMap : undefined;
+  const aliases = values.aliases ? JSON.parse((await readFile(resolve(values.aliases), 'utf8')).replace(/^\uFEFF/, '')) as AliasMap : undefined;
   const report = await reviewVideoAudio({ provider, aliases, align: values.align, clipIds: values.clip, alignmentProvider: values['alignment-provider'] as 'qwen-token-plan' | 'qwen-dashscope' | undefined });
   console.log(JSON.stringify({ roomId: report.roomId, provider: report.provider, matching: report.items.filter((item) => item.status === 'matching').length,
     needsReview: report.items.filter((item) => item.status === 'needs-review').length, failures: report.items.filter((item) => item.status === 'failure').length }));

@@ -70,7 +70,14 @@ export function createAudioAlignment(input: AudioAlignmentInput): ExternalAlignm
   words.forEach((word, index) => { for (const char of [...word.text, ...(word.punctuation ?? '')]) { rawChars.push(char); rawWord.push(index); } });
   const raw = captionSpans(rawChars.join(''), input.locale);
   assert(raw.normalized === normalizedCaptionText(sentence.text, input.locale), 'ASR words differ from their independent transcript');
-  const rawUnits = raw.spans.map((span) => ({ first: Math.min(...rawWord.slice(span.start, span.end)), last: Math.max(...rawWord.slice(span.start, span.end)) }));
+  // ASR may print consecutive seat calls as “786” while measuring three separate
+  // words. Keep those measured edges whenever tokenwise normalization agrees.
+  // A genuine multi-token number still joins over its source span below.
+  const byWord = words.flatMap((word, index) =>
+    [...normalizedCaptionText(word.text + (word.punctuation ?? ''), input.locale)]
+      .map(char => ({ char, first: index, last: index })));
+  const rawUnits = byWord.map(unit => unit.char).join('') === raw.normalized ? byWord
+    : raw.spans.map(span => ({ first: Math.min(...rawWord.slice(span.start, span.end)), last: Math.max(...rawWord.slice(span.start, span.end)) }));
   const replacements = aliases.map((alias) => ({ source: normalizedCaptionText(alias.source, input.locale), transcript: normalizedCaptionText(alias.transcript, input.locale) })).sort((a, b) => b.transcript.length - a.transcript.length);
   assert(replacements.every((a) => a.source && a.transcript), 'Empty normalized alias');
   const normalizedChars = [...raw.normalized], mapped: string[] = [], units: { first: number; last: number }[] = [];

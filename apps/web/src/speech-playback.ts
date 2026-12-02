@@ -4,7 +4,7 @@ import type { Projection, RoomBrief, ViewResponse } from '@werewolf/protocol';
 
 interface Entry { item: SpeechItem; manual: boolean; failed: boolean; error: string }
 export interface PlaybackState {
-  enabled: boolean; paused: boolean; current: SpeechItem | null; queued: number;
+  enabled: boolean; playing: boolean; paused: boolean; current: SpeechItem | null; queued: number;
   loading: boolean; error: string; failed: boolean; yielding: boolean; overriding: boolean;
 }
 export interface DecisionWindow { id: string; availableAt?: number }
@@ -36,7 +36,7 @@ export class SpeechPlaybackController {
 
   constructor(private notify: (state: PlaybackState) => void) {}
   snapshot(): PlaybackState {
-    return { enabled: this.enabled, paused: this.paused, current: this.current?.item ?? null,
+    return { enabled: this.enabled, playing: !!this.driver && !this.loading && !this.paused && !this.yielding(), paused: this.paused, current: this.current?.item ?? null,
       queued: this.queue.length + (this.suspended ? 1 : 0), loading: this.loading,
       error: this.error, failed: !!this.current?.failed, yielding: this.yielding(), overriding: this.override };
   }

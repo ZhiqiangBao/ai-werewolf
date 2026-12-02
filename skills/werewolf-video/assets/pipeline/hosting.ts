@@ -2,7 +2,26 @@ import type { Entry, Script } from './project';
 import { replay } from './replay';
 import { videoText } from './video-locale';
 
-export const hostingRevision = 'recorded-seat-choices-v9-cupid';
+export const hostingRevision = 'recorded-seat-choices-v10-in-world';
+
+/** Production credits use the same authorized entries as the render. Do not
+ * include private targets or player dialogue in public description metadata. */
+export function actionVoiceCredits(entries: readonly Entry[]) {
+  return entries.flatMap(entry => {
+    const acted = entry.type === 'hosting.choice';
+    const automatic = entry.data.actionSummary === true;
+    if (!entry.data.presentationOnly || (!acted && !automatic)) return [];
+    return [{
+      sourceSeq: entry.sourceSeq,
+      replayThrough: entry.data.replayThrough as number,
+      cue: entry.data.presentationKey as string,
+      kind: acted ? 'recorded-choice' as const : 'automatic-summary' as const,
+      voiceKey: entry.voiceKey,
+      visibility: entry.visibility,
+      provenance: entry.data.provenance as string,
+    }];
+  });
+}
 const witchFirst = new Set(['witch.save', 'witch.no_save']);
 const witchLast = new Set(['witch.poison', 'witch.no_poison']);
 const required = new Set(['phase', 'witch.knife', 'witch.targets', ...witchFirst, ...witchLast, 'witch.idle', 'sheriff.start', 'sheriff.order', 'speech.order', 'vote.result', 'dawn', 'badge.transfer', 'badge.tear', 'wolf_beauty.charm.pick', 'knight.duel', 'dream_catcher.dream', 'gargoyle.result', 'gargoyle.skip', 'gargoyle.knife', 'gravekeeper.result', 'gravekeeper.none', 'nightmare.fear', 'nightmare.skip', 'nightmare.feared', 'nightmare.wolf_feared', 'demon_hunter.hunt', 'demon_hunter.skip', 'blood_moon.sealed', 'blood_moon.defer', 'wolf_witch.result', 'wolf_witch.skip', 'pure_white.result', 'pure_white.skip', 'cupid.link', 'cupid.lovers', 'cupid.lover_death', 'admirer.target', 'time_wolf.seal', 'time_wolf.skip', 'time_wolf.sealed', 'crow.mark', 'crow.skip', 'crow.curse']);
@@ -108,12 +127,12 @@ export function completeHosting(source: Script, edited: Script): Script {
         speaker: seat === undefined ? '法官' : (speaker ?? `${seat}号`), voiceKey: seat === undefined ? 'judge' : `seat-${seat}`,
         ...(seat === undefined ? {} : { seat }), text, visibility: fact ? (fact.audience === 'public' ? 'public' : 'private') : anchor.visibility,
         data: { presentationOnly: true, presentationKey: key, replayThrough: anchor.sourceSeq - 1,
-          provenance: seat === undefined ? '流程衔接' : '按该事件记录的行动转述，非玩家原话',
+          provenance: data.actionSummary ? '法官播报记录中的托管行动' : seat === undefined ? '流程衔接' : '按该事件记录的行动转述，非玩家原话',
           ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) } });
     };
     const summary = (seat: number, kind: 'kill' | 'pass', target?: unknown) => kind === 'kill'
-      ? (target === null ? t('系统托管，{0}号今晚空刀。', seat) : typeof target === 'number' ? t('系统托管，{0}号的攻击目标记为{1}号。', seat, target) : undefined)
-      : t('系统托管，{0}号本夜不发动技能。', seat);
+      ? (target === null ? t('{0}号今晚没有落刀。', seat) : typeof target === 'number' ? t('{0}号的刀口是{1}号。', seat, target) : undefined)
+      : t('{0}号今晚没有发动技能。', seat);
     for (const [index, original] of chapter.entries.entries()) {
       let e = bySeq.get(original.sourceSeq) ?? (required.has(original.type) ? original : undefined);
       const appendCommentary = () => entries.push(...editedEntries.filter((comment) => comment.sourceSeq === original.sourceSeq && comment.data.editorialAfter));
@@ -145,7 +164,7 @@ export function completeHosting(source: Script, edited: Script): Script {
           const backed = roleSeat !== undefined && automatic(original, roleSeat);
           if (backed) {
             const text = summary(roleSeat, 'kill', d.target);
-            if (text) cue(original, 'wolf-summary', text, undefined, { actionSummary: true });
+            if (text) cue(original, 'wolf-summary', text, undefined, { actionSummary: true, systemFallback: true });
           } else {
             choice('wolf-choice', roleSeat, line, { target: d.target }, t('觉醒隐狼'));
           }
@@ -155,7 +174,7 @@ export function completeHosting(source: Script, edited: Script): Script {
             const [seat, target] = pick as [number, number | null];
             if (automatic(original, seat)) {
               const text = summary(seat, 'kill', target);
-              if (text) cue(original, `wolf-summary-${seat}`, text, undefined, { actionSummary: true });
+              if (text) cue(original, `wolf-summary-${seat}`, text, undefined, { actionSummary: true, systemFallback: true });
               continue;
             }
             const awakened = source.cast.find((player) => player.seat === seat)?.role === 'awakened_wolf';
@@ -171,7 +190,7 @@ export function completeHosting(source: Script, edited: Script): Script {
         const line = hostingChoice(locale, e.type, d);
         if (backed && roleSeat !== undefined) {
           const text = e.type === 'awakened.dream' ? original.text : summary(roleSeat, 'pass');
-          if (text) cue(original, 'awakened-summary', text, undefined, { actionSummary: true });
+          if (text) cue(original, 'awakened-summary', text, undefined, { actionSummary: true, systemFallback: true });
         } else choice('awakened-choice', roleSeat, line, { target: d.target }, t('觉醒隐狼'));
         judge(t('觉醒隐狼请闭眼。'));
       } else if (e.type === 'mirror.result' || e.type === 'mirror.skip') {
@@ -188,7 +207,7 @@ export function completeHosting(source: Script, edited: Script): Script {
         cue(original, `${key}-open`, t(merchant ? '奇迹商人请睁眼。' : '幸运儿请睁眼。'));
         const line = hostingChoice(locale, e.type, d);
         choice(`${key}-choice`, roleSeat, line);
-        const report = automatic(original, roleSeat) ? [t('系统托管。').trim(), original.text] : !line ? [original.text] : [];
+        const report = automatic(original, roleSeat) || !line ? [original.text] : [];
         if (line && !automatic(original, roleSeat) && e.type === 'lucky.inspect' && (d.result === 'wolf' || d.result === 'good')) {
           report.push(t('查验结果是{0}。', t(d.result === 'wolf' ? '查验结果：狼人' : '查验结果：好人')));
         }
@@ -202,18 +221,18 @@ export function completeHosting(source: Script, edited: Script): Script {
       if ((e.type === 'gargoyle.result' || e.type === 'gargoyle.skip') && roleSeat !== undefined) {
         cue(original, 'gargoyle-open', t('石像鬼请睁眼，请选择查验目标或跳过。'));
         choice('gargoyle-choice', roleSeat);
-        judge([automatic(original, roleSeat) ? t('系统托管。') : '', original.text, t('石像鬼请闭眼。')].join(separator));
+        judge([original.text, t('石像鬼请闭眼。')].join(separator));
       }
       if (['wolf_witch.result', 'wolf_witch.skip', 'pure_white.result', 'pure_white.skip'].includes(e.type) && roleSeat !== undefined) {
         const wolfWitch = e.type.startsWith('wolf_witch.');
         cue(original, 'exact-inspect-open', t(wolfWitch ? '狼巫请睁眼，请选择查验目标或跳过。' : '纯白之女请睁眼，请选择查验目标或跳过。'));
         choice('exact-inspect-choice', roleSeat);
-        judge([automatic(original, roleSeat) ? t('系统托管。') : '', original.text, t(wolfWitch ? '狼巫请闭眼。' : '纯白之女请闭眼。')].join(separator));
+        judge([original.text, t(wolfWitch ? '狼巫请闭眼。' : '纯白之女请闭眼。')].join(separator));
       }
       if (e.type === 'gargoyle.knife' && roleSeat !== undefined) {
         cue(original, 'gargoyle-knife-open', t('石像鬼请睁眼，请提交今晚的攻击目标。'));
         choice('gargoyle-knife-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('石像鬼请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('石像鬼请闭眼。')].filter(Boolean).join(separator));
       }
       if (e.type === 'witch.knife' || e.type === 'witch.targets') {
         // Announce only the attack information the witch actually received.
@@ -237,7 +256,7 @@ export function completeHosting(source: Script, edited: Script): Script {
         const backed = automatic(original, roleSeat) || (save !== undefined && automatic(save, roleSeat));
         const line = e.type === 'witch.no_poison' ? t('今晚不用药。') : hostingChoice(locale, e.type, d);
         if (!backed) choice('witch-choice', roleSeat, line);
-        const result = backed ? [t('系统托管。').trim(), ...(['witch.save', 'witch.poison'].includes(e.type) ? [original.text] : [])] : [];
+        const result = backed && ['witch.save', 'witch.poison'].includes(e.type) ? [original.text] : [];
         if (poison?.type === 'witch.poison') result.push(t('确认对{0}号使用解药。', d.target));
         else result.push(t('女巫请闭眼。'));
         judge(result.join(separator));
@@ -269,37 +288,37 @@ export function completeHosting(source: Script, edited: Script): Script {
       if (e.type === 'dream_catcher.dream' && roleSeat !== undefined) {
         cue(original, 'dream-open', t('摄梦人请睁眼，请选择梦游目标。'));
         choice('dream-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('摄梦人请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('摄梦人请闭眼。')].filter(Boolean).join(separator));
       }
       if ((e.type === 'nightmare.fear' || e.type === 'nightmare.skip') && roleSeat !== undefined) {
         cue(original, 'nightmare-open', t('噩梦之影请睁眼，请选择恐惧目标或跳过。'));
         choice('nightmare-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('噩梦之影请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('噩梦之影请闭眼。')].filter(Boolean).join(separator));
       }
       if ((e.type === 'demon_hunter.hunt' || e.type === 'demon_hunter.skip') && roleSeat !== undefined) {
         cue(original, 'demon-hunter-open', t('猎魔人请睁眼，请选择狩猎目标或跳过。'));
         choice('demon-hunter-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('猎魔人请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('猎魔人请闭眼。')].filter(Boolean).join(separator));
       }
       if (e.type === 'cupid.link' && roleSeat !== undefined) {
         cue(original, 'cupid-open', t('丘比特请睁眼，请选择两名情侣。'));
         choice('cupid-choice', roleSeat, hostingChoice(locale, e.type, d), { firstSeat: d.firstSeat, secondSeat: d.secondSeat });
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('丘比特请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('丘比特请闭眼。')].filter(Boolean).join(separator));
       }
       if (e.type === 'admirer.target' && roleSeat !== undefined) {
         cue(original, 'admirer-open', t('暗恋者请睁眼，请选择暗恋对象。'));
         choice('admirer-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('暗恋者请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('暗恋者请闭眼。')].filter(Boolean).join(separator));
       }
       if ((e.type === 'time_wolf.seal' || e.type === 'time_wolf.skip') && roleSeat !== undefined) {
         cue(original, 'time-wolf-open', t('蚀时狼妃请睁眼，请选择封锁目标或跳过。'));
         choice('time-wolf-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('蚀时狼妃请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('蚀时狼妃请闭眼。')].filter(Boolean).join(separator));
       }
       if ((e.type === 'crow.mark' || e.type === 'crow.skip') && roleSeat !== undefined) {
         cue(original, 'crow-open', t('乌鸦请睁眼，请选择标记目标或跳过。'));
         choice('crow-choice', roleSeat);
-        judge((automatic(original, roleSeat) ? t('系统托管。') + original.text : '') + t('乌鸦请闭眼。'));
+        judge([automatic(original, roleSeat) ? original.text : '', t('乌鸦请闭眼。')].filter(Boolean).join(separator));
       }
       let skipOrderRepeat = false;
       if (e.type === 'speech.order') {

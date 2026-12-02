@@ -47,7 +47,8 @@ function disclosedCue(script: Script, clip: EffectClip, fact: Script['events'][n
   }
   return fact.type === 'awakened.knife' && fallback && clip.type === 'hosting.judge' &&
     clip.data.presentationKey === 'wolf-summary' && clip.data.actionSummary === true &&
-    clip.text === videoText(script.locale ?? 'zh-CN', '系统托管，{0}号的攻击目标记为{1}号。', actor, fact.data.target);
+    ['{0}号的刀口是{1}号。', '系统托管，{0}号的攻击目标记为{1}号。'].some(key =>
+      clip.text === videoText(script.locale ?? 'zh-CN', key, actor, fact.data.target));
 }
 
 /** Animate a recorded fact or its validated target disclosure, once per included timeline. */

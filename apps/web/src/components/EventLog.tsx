@@ -4,7 +4,7 @@ import { gameRecordEvents, nightRoundSummary, projectNightRound } from '@werewol
 import { gameText } from '@werewolf/protocol';
 import { useI18n } from '../i18n';
 import { audienceText, phaseLabel, seatName, seatStyle } from '../util';
-import { PhaseIcon } from './Icons';
+import { Icon, PhaseIcon } from './Icons';
 import { VoteChart } from './VoteChart';
 import { Avatar } from './Avatar';
 
@@ -16,6 +16,7 @@ interface Props {
   mode: LogMode;
   mySeat?: number;
   onRead?: (event: GameEvent) => void;
+  playingSeq?: number;
   controls?: ReactNode;
   locale: string | undefined;
   roles?: { seat: number; role: string }[];
@@ -31,7 +32,7 @@ const SPEECH_KIND: Record<string, string> = {
 
 const DEATH_TYPES = new Set(['exile', 'explode', 'hunter.shot', 'wolf_king.shot', 'white_wolf_king.take', 'idiot.flip', 'wolf_beauty.charm', 'knight.duel.wolf', 'knight.duel.good', 'cupid.lover_death']);
 
-export function EventLog({ events, seats, mode, mySeat, onRead, controls, locale, roles }: Props) {
+export function EventLog({ events, seats, mode, mySeat, onRead, playingSeq, controls, locale, roles }: Props) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -111,7 +112,7 @@ export function EventLog({ events, seats, mode, mySeat, onRead, controls, locale
               <Fragment key={e.seq}>
                 {divider}
                 {e.type !== 'phase' && (
-                  <EventItem e={e} nameOf={nameOf} scope={scopeLabel(e)} onRead={onRead} locale={locale} roles={roles} />
+                  <EventItem e={e} nameOf={nameOf} scope={scopeLabel(e)} onRead={onRead} playing={e.seq === playingSeq} locale={locale} roles={roles} />
                 )}
               </Fragment>
             );
@@ -133,7 +134,7 @@ export function EventLog({ events, seats, mode, mySeat, onRead, controls, locale
   );
 }
 
-function EventItem({ e, nameOf, scope, onRead, locale, roles }: { e: GameEvent; nameOf: (s: number) => string; scope: string | null; onRead?: (event: GameEvent) => void; locale?: string; roles?: { seat: number; role: string }[] }) {
+function EventItem({ e, nameOf, scope, onRead, playing, locale, roles }: { playing: boolean; e: GameEvent; nameOf: (s: number) => string; scope: string | null; onRead?: (event: GameEvent) => void; locale?: string; roles?: { seat: number; role: string }[] }) {
   const { t } = useI18n();
   const p = e.payload;
   const meta = scope ? <span className="meta">{scope}</span> : null;
@@ -143,13 +144,15 @@ function EventItem({ e, nameOf, scope, onRead, locale, roles }: { e: GameEvent; 
     const wolf = e.type === 'wolf.chat';
     const kind = gameText(locale, wolf ? '狼队密谈' : (SPEECH_KIND[p.kind as string] ?? '普通发言'));
     return (
-      <div className={`speech ${wolf ? 'wolfchat' : (p.kind as string)}`} style={seatStyle(seat)}>
+      <div className={`speech ${wolf ? 'wolfchat' : (p.kind as string)}${playing && !wolf ? ' is-playing' : ''}`} style={seatStyle(seat)}>
         <span className="log-avatar"><Avatar seat={seat} size={34} /><b>{seat}</b></span>
         <div>
           <div className="who">
-            {nameOf(seat)} · {kind}
+            <span>{nameOf(seat)}{(wolf || (p.kind && p.kind !== 'discussion')) ? ` · ${kind}` : ''}</span>{' '}
             {meta}
-            {!wolf && onRead && <button className="btn sm ghost speech-read" aria-label={t('朗读 {0} 的{1}', seat, kind)} onClick={() => onRead(e)}>{t('朗读')}</button>}
+            {!wolf && (playing
+              ? <span className="speech-playing" role="status">{t('正在朗读')}</span>
+              : onRead && <button type="button" className="btn sm ghost speech-read" title={t('朗读')} aria-label={t('朗读 {0} 的{1}', seat, kind)} onClick={() => onRead(e)}><Icon name="speaker" size={15} /></button>)}
           </div>
           <div className="bubble">{p.content as string}</div>
         </div>

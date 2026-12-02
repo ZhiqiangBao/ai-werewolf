@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { clipVoiceProfile, buildClips, loadScript, dataDir, type Clip, type Script, type TimedClip, type VoiceCatalog } from './project';
+import { assertAudioVoiceControl, assertCurrentClipVoiceControls } from './clip-voice-controls';
 import { assertPlayerRawAudio } from './player-audio-provenance';
 import { assertPlayerSources, fileDigest } from './integrity';
 import { readPcm, wavHeader } from './audio';
@@ -131,6 +132,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   const selection = JSON.parse(selectionBytes.toString()) as Selection, narration = JSON.parse(narrationBytes.toString()) as NarrationManifest;
   const source = JSON.parse(sourceBytes.toString()) as Script, script = JSON.parse(await readFile(join(sourceDir, 'script.json'), 'utf8')) as Script;
   const clips = JSON.parse(await readFile(join(sourceDir, 'clips.json'), 'utf8')) as Clip[], voices = JSON.parse(await readFile(join(sourceDir, 'voices.json'), 'utf8')) as VoiceCatalog;
+  await assertCurrentClipVoiceControls(sourceDir, clips, source, voices);
   const bound = JSON.parse(await readFile(join(sourceDir, 'avatar-theme.json'), 'utf8'));
   assert((source.perspective === 'god' || source.perspective === 'player') && script.perspective === source.perspective && source.status === 'ended' && script.status === 'ended', 'Only completed god or player projects are supported');
   assert(source.roomId === script.roomId && selection.roomId === source.roomId && narration.roomId === source.roomId && selection.sourceSha256 === hash(sourceBytes) && narration.sourceSha256 === hash(sourceBytes), 'Wrong room or source hash');
@@ -173,6 +175,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
     }
     const bytes = await readFile(file), actualHash = hash(bytes); assert(/^[a-f0-9]{64}$/.test(expectedHash) && actualHash === expectedHash, 'Audio hash mismatch');
     const meta = JSON.parse(await readFile(file + '.json', 'utf8'));
+    if (item.kind === 'source') assertAudioVoiceControl(clip, meta);
     if (item.kind === 'source' && masterClips.has(clip.id)) { model = meta.model; voice = meta.voice; }
     assert.equal(meta.model, model, 'Audio model mismatch'); assert.equal(meta.voice, voice, 'Audio voice mismatch'); assert.equal(meta.text, expectedText, 'Audio text mismatch'); assert.equal(meta.bytes, bytes.length, 'Audio byte count mismatch');
     const { samples, sampleRate } = await readPcm(file); assert.equal(sampleRate, 24000, 'Expected 24 kHz PCM'); assert.equal(inspectAudio(samples, sampleRate).issues.length, 0, 'Audio waveform failed inspection');

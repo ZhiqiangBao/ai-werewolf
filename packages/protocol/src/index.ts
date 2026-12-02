@@ -600,5 +600,5 @@ export type { LocalizedMessage } from './errors';
 
 export { ACTION_KINDS, DEFAULT_GAME_TIMING, actionKind, defaultGameTiming, parseGameTiming } from './timing';
 export type { ActionKind, ActionTiming, GameTiming } from './timing';
-export { deathCauses, deathLabel, deathShortLabel, DEATH_GLYPHS } from './death-presentation';
+export { deathCauses, deathLabel, deathShortLabel, portraitDeathMarks, DEATH_GLYPHS } from './death-presentation';
 export type { DeathCause, SeatDeathView } from './death-presentation';

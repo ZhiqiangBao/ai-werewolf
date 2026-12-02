@@ -136,7 +136,7 @@ it('上帝配音稿按真实选择分配席位声线，每轮女巫不用药只�
     [22, 'seat-8', '我投3号。'],
   ]);
   expect(clips.filter((clip) => clip.voiceKey === 'judge' && ['witch.no_save', 'witch.no_poison', 'witch.save', 'witch.poison'].includes(clip.type)).map((clip) => clip.text))
-    .toEqual(['女巫请闭眼。', '女巫请闭眼。', '系统托管。女巫请闭眼。', '女巫请闭眼。']);
+    .toEqual(['女巫请闭眼。', '女巫请闭眼。', '女巫请闭眼。', '女巫请闭眼。']);
   expect(script.events).toEqual(source.events);
   expect(() => assertPlayerSources(source, script, clips)).not.toThrow();
   expect(() => assertPlayerSources(source, script, [{ ...choices[0], seat: 9, voiceKey: 'seat-9' }])).toThrow(/wrong actor/);

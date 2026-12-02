@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, open, readFile, rm, stat, writeFile, readdir, rename } from 'node:fs/promises';
 import { resolve, join, relative, isAbsolute } from 'node:path';
 import { buildClips, clipVoiceProfile, loadScript, dataDir, type Clip, type Script, type VoiceCatalog } from './project';
+import { assertAudioVoiceControl, assertCurrentClipVoiceControls, loadClipVoiceControls } from './clip-voice-controls';
 import { assertPlayerRawAudio } from './player-audio-provenance';
 import { assertFullNarration } from './editorial';
 import { assertPlayerSources, fileDigest } from './integrity';
@@ -63,6 +64,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
   const script = JSON.parse(await readFile(join(sourceDir, 'script.json'), 'utf8')) as Script;
   const clips = JSON.parse(await readFile(join(sourceDir, 'clips.json'), 'utf8')) as Clip[];
   const voices = JSON.parse(await readFile(join(sourceDir, 'voices.json'), 'utf8')) as VoiceCatalog;
+  await assertCurrentClipVoiceControls(sourceDir, clips, source, voices);
   const bound = JSON.parse(await readFile(join(sourceDir, 'avatar-theme.json'), 'utf8'));
   const full = !!(options?.full || options?.fullPlayer), sample = !!options?.sample;
   assert(!(full && sample), 'Full and sample modes are mutually exclusive');
@@ -80,7 +82,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     assert(review && (review.approved === true || review.status === 'approved') && review.playerSeat === source.playerSeat && review.sourceSha256 === hash(sourceBytes) && review.visibleFactsOnly === true && review.clipsSha256 === hash(JSON.stringify(selection.clips)), 'Player selection requires source-bound review of visible facts only');
   }
   assert(selection.theme === bound.theme && ['campus','storybook','gufeng','fantasy','urban','future'].includes(selection.theme), 'Avatar theme mismatch');
-  const expected = buildClips(script);
+  const expected = await loadClipVoiceControls(sourceDir, buildClips(script), source, voices);
   if (sample) {
     const selected = JSON.parse(await readFile(join(sourceDir, 'sample-selection.json'), 'utf8'));
     assert.equal(selected.roomId, source.roomId, 'Sample selection belongs to another room');
@@ -140,6 +142,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     assert(typeof item.quote === 'string' && item.quote.trim() && typeof item.factReview === 'string' && item.factReview.trim() && typeof item.audioReview === 'string' && item.audioReview.trim() && typeof item.excerptNote === 'string' && item.excerptNote.trim(), 'Missing quote or factual/excerpt review');
     const bytes = await readFile(file); assert.equal(hash(bytes), item.audioSha256, 'Audio hash mismatch');
     const meta = JSON.parse(await readFile(file + '.json', 'utf8'));
+    assertAudioVoiceControl(clip, meta);
     const voice = clipVoiceProfile(voices, clip, source.locale ?? 'zh-CN');
     if (!masterClips.has(clip.id)) {
       assert.equal(meta.voice, voice.voice, 'Audio voice differs from catalog'); assert.equal(meta.model, voices.model, 'Audio model differs from catalog');
@@ -148,14 +151,14 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
     const { samples, sampleRate } = await readPcm(file); assert.equal(sampleRate, 24000, 'Expected 24 kHz PCM');
     const inspection = inspectAudio(samples, sampleRate); assert.equal(inspection.issues.length, 0, 'Audio waveform failed inspection');
     const choice = await effectiveAudioAlignment(file, meta, source.locale ?? 'zh-CN');
-    const words = choice.meta.sentences.flatMap((sentence: any) => sentence.words);
+    const mapped = sourceCaptionWords(choice.meta, source.locale ?? 'zh-CN');
     const audioLimitMs = samples.length / sampleRate * 1000;
-    assert(words.every((word: any) => Number.isFinite(word.begin_time) && Number.isFinite(word.end_time) && word.begin_time >= 0 && word.end_time >= word.begin_time && word.end_time <= audioLimitMs + 1), `Word timing exceeds source audio: ${clip.id} max=${Math.max(...words.map((word: any) => word.end_time))} limit=${audioLimitMs}`);
+    assert(mapped.every(word => word.begin_time >= 0 && word.end_time >= word.begin_time && word.end_time <= audioLimitMs + 1),
+      `Word timing exceeds source audio: ${clip.id}`);
     const printedText = layout === 'war-report' ? clip.text : undefined;
     const captions = captionsFromWords(choice.meta, samples.length / sampleRate, source.locale ?? 'zh-CN', printedText);
     assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(printedText ?? clip.spokenText), 'Caption text mismatch');
     assert(captions.every(c => c.start >= 0 && c.end <= samples.length / sampleRate + .001), 'Caption out of bounds');
-    const mapped = sourceCaptionWords(choice.meta, source.locale ?? 'zh-CN');
     const hasRange = item.wordStart !== undefined || item.wordEnd !== undefined;
     let cut: { wordStart: number; wordEnd: number; firstBeginMs: number; lastEndMs: number; sampleStart: number; sampleEnd: number } | undefined;
     let selectedPcm = samples, selectedCaptions = captions, selectedWords = mapped;

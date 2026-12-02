@@ -1,0 +1,72 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { extractVoiceControls, filterVoiceControlWords, validateVoiceControl } from '../src/speech/voice-controls';
+import { synthesizeQwen } from '../src/speech/qwen';
+import { sourceCaptionWords } from '../../../scripts/video/timeline';
+import { loadClipVoiceControls } from '../../../scripts/video/clip-voice-controls';
+
+const model = 'qwen-audio-3.1-tts-plus';
+const profile = { voice: 'xunanchuan_v3.1', label: 'test', locale: 'ja-JP', rate: 1, instruction: '' };
+const dirs: string[] = [];
+afterEach(async () => { vi.restoreAllMocks(); await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true }))); });
+it('filters measured control tokens and split or mixed SSML and paralinguistic tokens without changing source words', () => {
+  const control = { ttsText: '<speak>[scornful]俺が<break time="500ms"/>[gasp]警長。</speak>', enableSsml: true };
+  validateVoiceControl('俺が警長。', control, model, profile);
+  const labels = ['<sp', 'eak>[scor', 'nful]俺', 'が<break ', 'time="500ms"/>[ga', 'sp]警', '長。</speak>'];
+  const words = labels.map((text, i) => ({ text, begin_time: i * 200, end_time: i * 200 + 100 }));
+  const raw = JSON.stringify(words), filtered = filterVoiceControlWords(words, control);
+  expect(filtered.map(w => w.text).join('')).toBe('俺が警長。'); expect(JSON.stringify(words)).toBe(raw);
+  const meta = { cacheKey: 'x', model, voice: profile.voice, text: '俺が警長。', voiceControl: control, bytes: 1, sentences: [{ index: 0, text: '', words }] };
+  expect(sourceCaptionWords(meta, 'ja-JP').map(w => w.text).join('')).toBe(meta.text);
+  expect(extractVoiceControls(control)).toEqual(['<speak>', '[scornful]', '<break time="500ms"/>', '[gasp]', '</speak>']);
+});
+it('rejects equal-length Chinese label substitutions and uniform times while accepting documented numeric readings', () => {
+  const control = { ttsText: '[angry]二号大于等于五号', enableSsml: false };
+  const words = [{ text: '[angry]', begin_time: 0, end_time: 0 }, { text: '2号', begin_time: 100, end_time: 400 }, { text: '≥', begin_time: 500, end_time: 900 }, { text: '5号', begin_time: 1000, end_time: 1200 }];
+  const meta = { cacheKey: 'x', model, voice: profile.voice, text: '二号大于等于五号', voiceControl: control, bytes: 1, sentences: [{ index: 0, text: '', words }] };
+  expect(sourceCaptionWords(meta, 'zh-CN').map(w => w.text).join('')).toBe(meta.text);
+  expect(() => sourceCaptionWords({ ...meta, sentences: [{ index: 0, text: '', words: [{ ...words[1], text: '三号' }, ...words.slice(2)] }] }, 'zh-CN')).toThrow(/labels differ/);
+  const legacy = { ...meta, text: '睁眼', voiceControl: undefined, sentences: [{ index: 0, text: '', words: [{ ...words[1], text: '争眼' }] }] };
+  expect(sourceCaptionWords(legacy, 'zh-CN').map(word => word.text).join('')).toBe('睁眼');
+  const uniform = Array.from({ length: 25 }, (_, i) => ({ text: '人', begin_time: i * 300, end_time: (i + 1) * 300 }));
+  expect(() => sourceCaptionWords({ ...meta, text: '人'.repeat(25), voiceControl: undefined, sentences: [{ index: 0, text: '', words: uniform }] }, 'zh-CN')).toThrow(/uniformly spaced/);
+});
+it('rejects changed text, unsupported model or voice language, and malformed SSML before requesting audio', () => {
+  const check = (ttsText: string, text = '你好', p = { ...profile, voice: 'longanhuan_v3.1', locale: 'zh-CN' }) => validateVoiceControl(text, { ttsText, enableSsml: true }, model, p);
+  expect(() => check('<speak rate="garbage">你好</speak>')).toThrow(); expect(() => check('<speak><break time="1ms"/>你好</speak>')).toThrow();
+  expect(() => check('<speak><phoneme alphabet="bogus" ph="x">你好</phoneme></speak>')).toThrow(); expect(() => check('<speak><say-as interpret-as="bogus">你好</say-as></speak>')).toThrow();
+  expect(() => check('<speak><say-as interpret-as="digits"><break/>你好</say-as></speak>')).toThrow(); expect(() => check('<speak>您好</speak>')).toThrow('exactly');
+  expect(() => validateVoiceControl('你好', { ttsText: '[angry]你好', enableSsml: false }, 'unsupported', profile)).toThrow();
+  expect(() => check('<speak>你好</speak>', '你好', { ...profile, voice: 'yuxiaoyun_v3.1', locale: 'ja-JP' })).toThrow();
+  expect(() => check('<speak>你好</speak>', '你好', { ...profile, voice: `${model}-vd-test`, locale: 'zh-CN' })).toThrow('SSML');
+  expect(() => check('<speak>你<break/>好</speak>')).not.toThrow();
+});
+it('sends actual SSML input, preserves provider metadata, reuses exact requests and archives the previous recording', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'voice-controls-')); dirs.push(dir); const file = join(dir, 'clip.wav');
+  const wav = Buffer.alloc(1200); wav.write('RIFF'); let calls = 0, invalidBody = false; const sent: any[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    calls++; const body = JSON.parse(String(init?.body)); sent.push(body.input);
+    const tag = body.input.text.match(/\[[^\]]+\]/)[0];
+    const first = { output: { sentence: { index: 0, words: [{ text: tag.slice(0, 3), begin_time: 0, end_time: 0 }] } } };
+    const last = { output: { original_text: body.input.text, sentence: { index: 1, words: [{ text: tag.slice(3), begin_time: 0, end_time: 0 }, { text: '俺', begin_time: 154, end_time: invalidBody ? 154 : 400 }] }, audio: { data: wav.toString('base64') }, finish_reason: 'stop' } };
+    return new Response(`data: ${JSON.stringify(first)}\n\ndata: ${JSON.stringify(last)}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
+  });
+  const options = { endpoint: 'https://example.invalid/tts', apiKey: 'test' }, control = { ttsText: '<speak>[angry]俺</speak>', enableSsml: true };
+  const first = await synthesizeQwen('俺', { ...profile, voiceControl: control }, model, file, options);
+  expect(sent[0].text).toBe(control.ttsText); expect(sent[0].enable_ssml).toBe(true); expect(first.text).toBe('俺');
+  expect((first.providerMetadata?.[0].output as any).sentence.words[0]).toEqual({ text: '[an', begin_time: 0, end_time: 0 });
+  expect(sourceCaptionWords(first, 'ja-JP').map(w => w.text).join('')).toBe('俺');
+  await synthesizeQwen('俺', { ...profile, voiceControl: control }, model, file, options); expect(calls).toBe(1);
+  await synthesizeQwen('俺', { ...profile, voiceControl: { ttsText: '[serious]俺', enableSsml: false } }, model, file, options); expect(calls).toBe(2); expect(sent[1]).not.toHaveProperty('enable_ssml');
+  const history = await readdir(join(dir, 'history')); expect(history).toHaveLength(1);
+  const old = JSON.parse(await readFile(join(dir, 'history', history[0], 'audio.wav.json'), 'utf8')); expect(old.request.input.text).toBe(control.ttsText);
+  const clip = { id: '001-1', voiceKey: 'judge', data: {}, spokenText: '俺' } as any;
+  const manuscript = { format: 'werewolf-voice-controls', version: 1, clips: { [clip.id]: control } };
+  await writeFile(join(dir, 'voice-controls.json'), '\uFEFF' + JSON.stringify(manuscript));
+  const clips = await loadClipVoiceControls(dir, [clip], { locale: 'ja-JP' } as any, { model, profiles: { judge: profile } });
+  expect(clips[0].voiceControl).toEqual(control);
+  invalidBody = true;
+  await expect(synthesizeQwen('俺', { ...profile, voiceControl: control }, model, join(dir, 'invalid.wav'), options)).rejects.toThrow('Invalid provider word metadata');
+});

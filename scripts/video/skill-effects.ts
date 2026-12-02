@@ -1,3 +1,5 @@
+import { paintEmblem } from './paint-emblem';
+import { ROLE_RELIC_GLYPHS } from '../../packages/protocol/src/role-relics';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { roleRelicCell, skillRelicCell, skillMotionFrame, skillEffectFrame, type SkillEffectKind, type SkillSpritePose } from '../../packages/protocol/src/skill-effects';
@@ -24,7 +26,9 @@ function paintCell(ctx: CanvasRenderingContext2D, atlas: Atlas, cell: number, co
   ctx.drawImage(atlas, cell % columns * w, Math.floor(cell / columns) * h, w, h, x, y, size, size);
 }
 export function drawRoleRelic(ctx: CanvasRenderingContext2D, atlas: Atlas, visibleRole: string, x: number, y: number, size: number) {
-  paintCell(ctx, atlas, roleRelicCell(visibleRole), 4, x, y, size);
+  const glyph = ROLE_RELIC_GLYPHS[visibleRole];
+  if (glyph) paintEmblem(ctx, glyph.layers, x, y, size);
+  else paintCell(ctx, atlas, roleRelicCell(visibleRole), 4, x, y, size);
 }
 
 /**

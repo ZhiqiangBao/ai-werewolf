@@ -1,7 +1,8 @@
+import { ROLE_RELIC_GLYPHS } from '../../../../packages/protocol/src/role-relics';
 import { deathLabel, gameText, type SeatDeathView } from '@werewolf/protocol';
 import { useI18n } from '../i18n';
 import { DeathMark } from './DeathMark';
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import type { Catalog, GodSeatInfo, Projection, RoomBrief, SeatInfo } from '@werewolf/protocol';
 import { concreteIdentity, publicActivity, publicElection, seatIdentity, seatPosition, seatRelationships, type VisibleIdentity } from '../game-ui';
 import { phaseLabel, roleTone, seatStyle } from '../util';
@@ -19,14 +20,11 @@ interface Props {
   roles?: GodSeatInfo[];
   deaths?: SeatDeathView[];
   effectScope: string;
-  caption?: ReactNode;
-  captionSpeaker?: number;
-  mentionedSeats?: number[];
 }
 
 const art = '/art/moon-village/';
 
-export function SeatRing({ projection: p, room, catalog, roles, deaths = [], effectScope, caption, captionSpeaker, mentionedSeats = [] }: Props) {
+export function SeatRing({ projection: p, room, catalog, roles, deaths = [], effectScope }: Props) {
   const { t, locale: uiLocale } = useI18n();
   const locale = p.locale ?? room.locale;
   const gt = (source: string, ...args: unknown[]) => gameText(locale, source, ...args);
@@ -71,7 +69,7 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
         <div className="table-fallback" aria-hidden="true" />
         <img className="council-table" src={art + 'table-' + (p.phase === 'day' ? 'day' : 'night') + '-v1.webp'} alt="" draggable={false} />
         <div className="table-center">
-          {effect ? <div className="table-action" role="status">{actionLabel} → {gt('{0}号', effect.target)}</div> : caption || <>
+          {effect ? <div className="table-action" role="status">{actionLabel} → {gt('{0}号', effect.target)}</div> : <>
             <PhaseIcon phase={p.status === 'ended' ? 'end' : p.phase} size={30} />
             <div className="day-label">{dayLabel}</div>
             <div className="table-rule" />
@@ -90,8 +88,8 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
           const withdrawn = election.phase === 'running' && election.withdrawn.has(s.seat);
           const brief = room.seats.find((seat) => seat.seat === s.seat);
           const control = brief?.modelLabel || (brief?.controller === 'human' ? t('真人') : brief?.controller === 'ai' ? brief.model === null ? t('模拟玩家') : 'AI' : t('未知'));
-          const states = [captionSpeaker === s.seat ? t('字幕发言人') : '', mentionedSeats.includes(s.seat) ? t('发言中提及') : '', control,s.alive ? gt('存活') : deathLabel(deathFor(s.seat), locale), s.sheriff ? gt('警长') : '', candidate ? gt('已上警') : '', withdrawn ? gt('已退水') : '', activity === 'speech' ? gt('正在发言') : activity === 'action' ? p.stage : '', roleName ?? knownAlignment ?? '', s.seat === me ? t('我') : ''].filter(Boolean);
-          const cls = ['council-seat', position.cos > .8 ? 'seat-side-right' : position.cos < -.8 ? 'seat-side-left' : '', !s.alive ? 'dead' : '', s.seat === me ? 'me' : '', activity === 'speech' ? 'speaking' : activity === 'action' ? 'acting' : '', s.sheriff ? 'is-sheriff' : '', picked === s.seat ? 'selected' : '', captionSpeaker === s.seat ? 'caption-speaker' : '', mentionedSeats.includes(s.seat) ? 'mentioned' : ''].filter(Boolean).join(' ');
+          const states = [control,s.alive ? gt('存活') : deathLabel(deathFor(s.seat), locale), s.sheriff ? gt('警长') : '', candidate ? gt('已上警') : '', withdrawn ? gt('已退水') : '', activity === 'speech' ? gt('正在发言') : activity === 'action' ? p.stage : '', roleName ?? knownAlignment ?? '', s.seat === me ? t('我') : ''].filter(Boolean);
+          const cls = ['council-seat', position.cos > .8 ? 'seat-side-right' : position.cos < -.8 ? 'seat-side-left' : '', !s.alive ? 'dead' : '', s.seat === me ? 'me' : '', activity === 'speech' ? 'speaking' : activity === 'action' ? 'acting' : '', s.sheriff ? 'is-sheriff' : '', picked === s.seat ? 'selected' : ''].filter(Boolean).join(' ');
           return (
             <button key={s.seat} className={cls} style={{ '--cos': position.cos, '--sin': position.sin, '--speech-side-offset': '0px', '--seat-outset-y': position.sin < -.7 ? '-10px' : '14px', '--mobile-outset-y': position.sin < -.7 ? '-6px' : '0px', '--mx': position.mobileX + '%', '--my': position.mobileY + '%', ...seatStyle(s.seat) } as CSSProperties}
               aria-label={t('{0} {1}，{2}', gt('{0}号', s.seat), s.name, states.join('，'))} aria-pressed={picked === s.seat} onClick={() => setPicked(picked === s.seat ? null : s.seat)}>
@@ -100,10 +98,12 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
                 {effect?.target === s.seat && <SkillAnimation key={effect.sourceSeq} kind={effect.kind} mobileMirror={position.mobileX >= 80} onComplete={() => completeEffect(effect.sourceSeq)} />}
                 {s.sheriff && <span className="sheriff-badge" title={gt('警长')}><Icon name="sheriff" size={26} /></span>}
                 {s.seat === me && <span className="self-badge">{t('我')}</span>}
-                {identity && <span className={'role-relic role-corner ' + (identity.tone ?? roleTone(catalog, role))} title={identity.source === 'god' || identity.source === 'public' ? roleName : t('{0}（仅你可见）', identity.source === 'inspection' ? t('查验结果：{0}', roleName) : identity.source === 'teammate' ? t('狼队同伴：{0}', roleName) : roleName)} aria-hidden="true">{roleRelicCell(identity.role) > 0 && <span className="role-relic-art" style={{ backgroundPosition: relicPosition(roleRelicCell(identity.role), 4, 3) }} />}<span className="role-relic-name">{identity.name}</span></span>}
+                {identity && <span className={'role-relic role-corner ' + (identity.tone ?? roleTone(catalog, role))} title={identity.source === 'god' || identity.source === 'public' ? roleName : t('{0}（仅你可见）', identity.source === 'inspection' ? t('查验结果：{0}', roleName) : identity.source === 'teammate' ? t('狼队同伴：{0}', roleName) : roleName)} aria-hidden="true">{ROLE_RELIC_GLYPHS[identity.role]
+                  ? <RoleIcon role={identity.role} className="role-relic-art" />
+                  : roleRelicCell(identity.role) > 0 && <span className="role-relic-art" style={{ backgroundPosition: relicPosition(roleRelicCell(identity.role), 4, 3) }} />}<span className="role-relic-name">{identity.name}</span></span>}
                 {knownAlignment && <span className={'role-relic role-corner ' + (alignment.tone ?? '')} title={alignment.source === 'autopsy' ? t('{0}（仅你可见）', knownAlignment) : knownAlignment} aria-hidden="true"><span className="role-relic-name">{knownAlignment}</span></span>}
                 {candidate ? <span className="candidate-mark seat-election" title={gt('已上警')}><Icon name="flag" size={11} />{gt('上警')}</span> : withdrawn ? <span className="withdrawn-mark seat-election" title={gt('已退水')}><Icon name="withdraw" size={11} />{gt('退水')}</span> : null}
-                {!s.alive && <span className="dead-badge"><DeathMark causes={deathFor(s.seat)} locale={locale} /></span>}
+                {!s.alive && <DeathMark portrait causes={deathFor(s.seat)} locale={locale} />}
               </span>
               <span className="seat-control" title={control}>{control}</span><span className="seat-name" title={s.name === s.seat + '号' || s.name === gt('{0}号', s.seat) ? t('可在开局前设置昵称') : s.name}>{s.name === s.seat + '号' || s.name === gt('{0}号', s.seat) ? t('未命名') : s.name}</span>
             </button>

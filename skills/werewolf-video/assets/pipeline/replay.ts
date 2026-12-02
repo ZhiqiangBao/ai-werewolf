@@ -130,6 +130,9 @@ export function replay(script: Script, seq: number): ReplayState {
     if (ownPrivate && e.type === 'gravekeeper.result' && typeof p.target === 'number' && (p.alignment === 'wolf' || p.alignment === 'good')) {
       state.alignments.set(p.target, p.alignment);
     }
+    if (ownPrivate && e.type === 'seer.result' && typeof p.target === 'number' && (p.result === 'wolf' || p.result === 'good')) {
+      state.alignments.set(p.target, p.result);
+    }
     if (e.audience === 'public' && e.type === 'white_wolf_king.take' && typeof p.target === 'number') {
       state.alive.delete(p.target);
       state.deaths.set(p.target, deathCauses('white_wolf_king', [...(pendingDeaths.get(p.target) ?? []), 'white_wolf_king'], script.perspective === 'god'));

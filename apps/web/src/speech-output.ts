@@ -59,8 +59,8 @@ export function serverSpeechOutput(audio: HTMLAudioElement, roomId: string, toke
         url = URL.createObjectURL(blob); audio.src = url; audio.playbackRate = rate;
         audio.onended = () => { if (own === generation) events.ended(); };
         audio.onerror = () => { if (own === generation) events.failed(text('音频播放失败，可重听该条或选择其他来源。')); };
-        events.ready();
-        if (!paused) try { await audio.play(); } catch { if (own === generation) events.blocked(text('请点击继续播放以启用声音。')); }
+        if (!paused) try { await audio.play(); } catch { if (own === generation) events.blocked(text('请点击继续播放以启用声音。')); return; }
+        if (own === generation) events.ready();
       } catch (e) { if (own === generation) events.failed((e as Error).message); }
     },
     pause() { paused = true; audio.pause(); },

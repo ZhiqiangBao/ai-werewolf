@@ -4,7 +4,7 @@
 
 ## 语言路由与 workflow
 
-`video:make` 按选定的 TTS 模型配音，默认使用 DashScope 的 `qwen-audio-3.1-tts-flash`。本地服务用于中文和英语 ASR，ASR 路由与 TTS 模型独立。[批量 TTS](tts-batch.md)
+`video:make` 按选定的 TTS 模型配音，默认使用 DashScope 的 `qwen-audio-3.1-tts-flash`。本地服务用于中文和英语 ASR，ASR 路由与 TTS 模型独立。控制标签可能出现在服务商词级元数据中，字幕必须回映到项目原稿并经过音频核对；见[声线导演与逐句核验](voice-directing.md)和[批量 TTS](tts-batch.md)。
 
 `pnpm video:make` 支持：
 
@@ -68,6 +68,8 @@ pnpm video:make --room=latest --asr-provider=qwen-dashscope
 ```
 
 只用于批准的专名或正字法差异。别名不能掩盖漏词、增词、翻译或 instruction 读入；报告会记录别名表的 hash。
+
+`--asr-aliases=FILE` 的路径相对运行命令时的当前目录，并整体优先于制作清单的映射；清单路径相对清单自身。`asrAliases` 可给单一文件路径，或按视角映射，例如 `{ "god": "asr/god.json", "player-5": "asr/player-5.json" }`。命令行覆盖时不要假设它会按版本自动拆成不同视角的别名文件。只添加已核实为同音的拼写差异；如果实际发音不同，应修正音频并重新试听，不能用别名把错误读音判为通过。
 
 ## 本地服务的启停与配置
 

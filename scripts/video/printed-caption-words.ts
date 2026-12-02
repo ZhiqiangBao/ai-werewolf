@@ -1,3 +1,4 @@
+import { attachCaptionPunctuation } from './caption-breaks';
 import { spokenText } from './project';
 import type { Word } from './qwen';
 
@@ -71,5 +72,5 @@ export function printedCaptionWords(words: readonly TimedWord[], printedText: st
   if (first || printedOffset !== segments.length || result.map((word) => word.text).join('') !== printedText) {
     throw Error('Printed text cannot be aligned to source word boundaries');
   }
-  return result;
+  return attachCaptionPunctuation(result);
 }

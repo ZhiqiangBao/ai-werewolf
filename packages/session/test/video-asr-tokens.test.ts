@@ -3,16 +3,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { wavHeader } from '../../../scripts/video/audio';
+import { spokenControlTerms } from '../../../scripts/video/review-audio';
 import { createAudioAlignment, effectiveAudioAlignment, saveAudioAlignment } from '../../../scripts/video/audio-alignment';
 
 type Token = { text: string; begin_time: number; end_time: number; punctuation?: string };
 const token = (text: string, begin_time: number, end_time: number): Token => ({ text, begin_time, end_time });
 function input(text: string, words: Token[], locale = 'en') {
-  const audio = Buffer.alloc(44 + 16000 * 2 * 3);
-  audio.write('RIFF', 0); audio.writeUInt32LE(audio.length - 8, 4); audio.write('WAVEfmt ', 8);
-  audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22);
-  audio.writeUInt32LE(16000, 24); audio.writeUInt32LE(32000, 28); audio.writeUInt16LE(2, 32); audio.writeUInt16LE(16, 34);
-  audio.write('data', 36); audio.writeUInt32LE(audio.length - 44, 40);
+  const samples = 16000 * 3;
+  const audio = Buffer.concat([wavHeader(samples, 16000), Buffer.alloc(samples * 2)]);
   const metadata = Buffer.from(JSON.stringify({ text, bytes: audio.length, sentences: [] }));
   const response = { rawAudioSha256: createHash('sha256').update(audio).digest('hex'), sourcePromptProvided: false,
     model: 'synthetic', result: { output: { sentence: { text, words } } } };
@@ -32,6 +31,13 @@ describe('external ASR token alignment', () => {
     expect(result.words[0].begin_time).toBe(words.find((word) => /[\p{L}\p{N}]/u.test(word.text))!.begin_time);
     expect(result.words.at(-1)!.end_time).toBe(words.filter((word) => /[\p{L}\p{N}]/u.test(word.text)).at(-1)!.end_time);
     expect(result.wordTimesSha256).toBe(createHash('sha256').update(JSON.stringify(words)).digest('hex'));
+  });
+  it('keeps independently timed seat calls apart when the recognizer prints one digit string', () => {
+    const example = input('七、八、六', [token('7', 10, 200), token('8', 1350, 1500), token('6', 1550, 1740)], 'zh');
+    example.response.result.output.sentence.text = '786';
+    expect(align(example).words.map(word => word.begin_time)).toEqual([10, 1350, 1550]);
+    expect(spokenControlTerms('Seriously, be serious.', 'Serious. Seriously, be serious.', ['[serious]'])).toEqual(['serious']);
+    expect(spokenControlTerms('Be serious.', 'Be serious.', ['[serious]', '<break/>'])).toEqual([]);
   });
   it('rejects omitted and extra lexical tokens, changed numbers, invalid ordering and bounds', () => {
     const base = [token('seat', 10, 100), token(' ', 100, 110), token('two', 120, 240)];

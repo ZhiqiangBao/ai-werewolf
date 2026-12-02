@@ -142,6 +142,7 @@ export function assertPlayerSources(source: Script, script: Script, clips: Clip[
     assert.equal(clip.seat, expected.seat, 'Action narration assigned to the wrong actor');
     assert.equal(clip.text, expected.text, 'Action narration added unrecorded speech');
     assert.equal(clip.visibility, expected.visibility, 'Action narration changed the recorded audience');
+    assert.equal(clip.data.provenance, expected.data.provenance, 'Action narration lost its source attribution');
     assert.equal(clip.data.target, expected.data.target, 'Action narration changed the recorded target');
     assert.equal(clip.data.firstSeat, expected.data.firstSeat, 'Action narration changed the first linked seat');
     assert.equal(clip.data.secondSeat, expected.data.secondSeat, 'Action narration changed the second linked seat');

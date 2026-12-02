@@ -61,15 +61,20 @@ const models: Record<string, TtsModelConfig> = {
     apiKeyEnv: 'DASHSCOPE_API_KEY',
     voices: flashRoleVoices,
   },
+  'qwen-audio-3.1-tts-plus': {
+    model: 'qwen-audio-3.1-tts-plus', endpoint: DASHSCOPE_ENDPOINT, apiKeyEnv: 'DASHSCOPE_API_KEY',
+    voices: { commentator: 'longanlingxin_v3.1', judge: 'longanfengyue_v3.1' },
+  },
 };
 
 export function resolveTtsModelConfig(model: string): TtsModelConfig {
   const config = models[model];
-  if (!config) throw Error(`Unsupported TTS model: ${model}; choose qwen-audio-3.0-tts-plus or qwen-audio-3.1-tts-flash`);
+  if (!config) throw Error(`Unsupported TTS model: ${model}; choose qwen-audio-3.0-tts-plus, qwen-audio-3.1-tts-flash or qwen-audio-3.1-tts-plus`);
   return config;
 }
 
 function compatibleVoice(voice: string, model: string): boolean {
+  if (model === 'qwen-audio-3.1-tts-plus') return ['longanlingxin_v3.1', 'xunanchuan_v3.1', 'longanhuan_v3.1', 'longanfengyue_v3.1'].includes(voice) || voice.startsWith(model + '-');
   if (model === 'qwen-audio-3.1-tts-flash') return voice.endsWith('_v3.1') || voice.startsWith('qwen-audio-3.1-tts-flash-');
   return voice.startsWith('qwen-audio-3.0-tts-plus-') || Object.values(plusVoices).includes(voice);
 }
@@ -81,7 +86,7 @@ function compatibleVoice(voice: string, model: string): boolean {
  */
 export function selectVoiceCatalogModel(catalog: VoiceCatalog, model: string): VoiceCatalog {
   const config = resolveTtsModelConfig(model);
-  const flashVoices = model === 'qwen-audio-3.1-tts-flash' ? selectThemeFlashVoices(catalog) : undefined;
+  const flashVoices = model === 'qwen-audio-3.1-tts-flash' ? selectThemeFlashVoices(catalog) : model === 'qwen-audio-3.1-tts-plus' ? selectThemePlusVoices(catalog) : undefined;
   const profiles = Object.fromEntries(Object.entries(catalog.profiles).map(([key, profile]) => {
     const binding = catalog.modelVoiceBindings?.[model]?.[key] ?? (model === 'qwen-audio-3.1-tts-flash' ? catalog.flashVoiceBindings?.[key] : undefined);
     if (!binding && catalog.model === model && compatibleVoice(profile.voice, model)) return [key, profile];
@@ -94,6 +99,15 @@ export function selectVoiceCatalogModel(catalog: VoiceCatalog, model: string): V
     throw Error(`No compatible ${model} voice for profile ${key}; choose a registered profile or provide a compatible custom voice`);
   }));
   return { ...catalog, model: config.model, endpoint: config.endpoint, apiKeyEnv: config.apiKeyEnv, profiles };
+}
+
+function selectThemePlusVoices(catalog: VoiceCatalog): Record<string, string> {
+  if (!catalog.theme) throw Error('Plus voice selection requires a theme-bound voice catalog');
+  let female = 0;
+  return Object.fromEntries(Object.keys(catalog.profiles).filter(key => /^seat-\d+$/.test(key)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5))).map(key => {
+    const gender = characterGender(catalog.theme!, Number(key.slice(5)));
+    return [key, gender === '男' ? 'xunanchuan_v3.1' : ['longanlingxin_v3.1', 'longanhuan_v3.1', 'longanfengyue_v3.1'][female++ % 3]];
+  }));
 }
 
 function selectThemeFlashVoices(catalog: VoiceCatalog): Record<string, string> {

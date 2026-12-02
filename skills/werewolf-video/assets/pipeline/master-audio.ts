@@ -3,7 +3,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { existsSync } from 'node:fs';
 import { copyFile, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { dataDir, projectDir, loadScript, type Clip, type Script, type VoiceCatalog } from './project';
+import { dataDir, projectDir, loadScript, clipVoiceProfile, type Clip, type Script, type VoiceCatalog } from './project';
+import { qwenRequestInput } from './qwen';
+import { preserveAudio } from './audio-cache';
 import { readPcm, wavHeader } from './audio';
 import { inspectAudio } from './audio-inspection';
 import { createHash } from 'node:crypto';
@@ -75,6 +77,8 @@ async function repartition(directory: string, source: Script, target: Clip, targ
   const clean = (text: string) => text.replace(/\s/gu, '');
   const desired = targets.sort((a, b) => a.part - b.part);
   const originals = candidates.sort((a, b) => a.part - b.part);
+  // A requested delivery cannot be proven equivalent after re-segmentation.
+  if (desired.some(c => c.voiceControl) || originals.some(c => c.voiceControl)) return false;
   if (!desired.length || !originals.length || originals.some((clip, i) => clip.part !== i + 1 || clip.parts !== originals.length) || desired.some((clip, i) => clip.part !== i + 1 || clip.parts !== desired.length) || clean(desired.map(c => c.spokenText).join('')) !== clean(originals.map(c => c.spokenText).join(''))) return false;
   const index = desired.findIndex(c => c.id === target.id);
   if (index < 0) return false;
@@ -137,7 +141,7 @@ async function repartition(directory: string, source: Script, target: Clip, targ
 }
 
 /** Import only audio anchored to the same visible event. */
-export async function reuseMasterAudio(source: Script, clips: Clip[], record?: ((clip: Clip, meta: AudioMeta, origin?: 'master', sourceAudioSha256?: string[]) => Promise<void>) & { reused?: Set<string>; masterCurrent?: (clip: Clip, meta: AudioMeta, hashes: string[]) => Promise<boolean> }, allClips: Clip[] = clips, targetScript: Script = source) {
+export async function reuseMasterAudio(source: Script, clips: Clip[], record?: ((clip: Clip, meta: AudioMeta, origin?: 'master', sourceAudioSha256?: string[]) => Promise<void>) & { reused?: Set<string>; masterCurrent?: (clip: Clip, meta: AudioMeta, hashes: string[]) => Promise<boolean> }, allClips: Clip[] = clips, targetScript: Script = source, voices?: VoiceCatalog) {
   const located = await masterProject(source);
   if (!located) return new Set<string>();
   const { directory, master } = located;
@@ -168,6 +172,7 @@ export async function reuseMasterAudio(source: Script, clips: Clip[], record?: (
       if (sameUnprovenGodAudio || (record?.masterCurrent && stagedHashes && await record.masterCurrent(originalClip, stagedMeta, stagedHashes))) {
         await unlink(clip.audioFile); await unlink(`${clip.audioFile}.json`); return;
       }
+      await preserveAudio(originalClip.audioFile);
       await rename(clip.audioFile, originalClip.audioFile);
       await rename(`${clip.audioFile}.json`, `${originalClip.audioFile}.json`);
       if (existsSync(`${clip.audioFile}.alignment.json`)) await rename(`${clip.audioFile}.alignment.json`, `${originalClip.audioFile}.alignment.json`);
@@ -192,6 +197,7 @@ export async function reuseMasterAudio(source: Script, clips: Clip[], record?: (
       }
       continue;
     }
+    if (!isDeepStrictEqual(matches[0].voiceControl, clip.voiceControl)) continue;
     const old = join(directory, 'audio', basename(matches[0].audioFile));
     if (!existsSync(old)) continue;
     if (!existsSync(`${old}.json`)) throw Error(`alignment-required: ${old} (missing metadata)`);
@@ -199,13 +205,15 @@ export async function reuseMasterAudio(source: Script, clips: Clip[], record?: (
       const meta = JSON.parse(await readFile(`${old}.json`, 'utf8')) as AudioMeta;
       const audio = await readFile(old);
       assert.equal(meta.text, clip.spokenText);
+      if (!isDeepStrictEqual(meta.voiceControl, clip.voiceControl)) continue;
+      if (clip.voiceControl && (!voices || meta.model !== voices.model || !meta.request || !isDeepStrictEqual(meta.request.input, qwenRequestInput(clip.spokenText, clipVoiceProfile(voices, clip, source.locale ?? 'zh-CN'), voices.model)) || meta.request.endpoint !== (process.env.VIDEO_TTS_ENDPOINT?.trim() || 'https://token-plan.maas.qianwenaiapi.com/api/v1/services/audio/tts/SpeechSynthesizer'))) continue;
       assert.equal(meta.bytes, audio.length);
       const pcm = await readPcm(old);
       assert(!inspectAudio(pcm.samples, pcm.sampleRate).issues.length, `audio-repair-required: ${old}`);
       const aligned = await effectiveAudioAlignment(old, meta, source.locale ?? 'zh-CN');
       captionsFromWords(aligned.meta, pcm.samples.length / pcm.sampleRate, source.locale ?? 'zh-CN');
       let lastBegin = 0, lastEnd = 0;
-      for (const word of aligned.meta.sentences.flatMap(sentence => sentence.words)) {
+      for (const word of sourceCaptionWords(aligned.meta, source.locale ?? 'zh-CN')) {
         assert(Number.isFinite(word.begin_time) && Number.isFinite(word.end_time) && word.begin_time >= lastBegin && word.end_time >= lastEnd && word.end_time > word.begin_time && word.end_time <= pcm.samples.length * 1000 / pcm.sampleRate + 1, 'Invalid source word timing');
         lastBegin = word.begin_time; lastEnd = word.end_time;
       }
@@ -213,6 +221,7 @@ export async function reuseMasterAudio(source: Script, clips: Clip[], record?: (
       const safeMeta: AudioMeta = { cacheKey: createHash('sha256').update(await readFile(`${old}.json`)).digest('hex'),
         model: meta.model, voice: meta.voice, text: clip.spokenText, bytes: audio.length,
         sentences: [{ index: 0, text: clip.spokenText, words: sourceCaptionWords(aligned.meta, source.locale ?? 'zh-CN').map(word => ({ text: word.text, begin_time: word.begin_time, end_time: word.end_time })) }],
+        ...(meta.voiceControl ? { voiceControl: meta.voiceControl, request: meta.request, providerMetadata: meta.providerMetadata } : {}),
         ...(aligned.meta.alignment ? { alignment: { method: aligned.meta.alignment.method, engine: 'source-word-boundaries' } } : {}) };
       await copyFile(old, clip.audioFile);
       await writeFile(`${clip.audioFile}.json`, JSON.stringify(safeMeta, null, 2));

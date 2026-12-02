@@ -4,8 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { encodingSettings } from './encoding';
 import { fontFingerprint } from './fonts';
 
-export const stillSceneRevision = 'decoded-stills-straight-rgba-v8-cupid';
-export const captionRevision = 'shared-captions-v10-cupid';
+export const stillSceneRevision = 'decoded-stills-straight-rgba-v10-transparent-emblems';
+export const captionRevision = 'shared-captions-v12-paired-rosters';
 
 export type VideoLayout = 'legacy' | 'war-report';
 
@@ -27,9 +27,9 @@ export async function visualFingerprints(layout: VideoLayout, locale: string) {
     return hash.digest('hex');
   };
   const fonts = [locale, ...['zh-CN', 'en', 'ja'].map(fontFingerprint)].join(':');
-  const timeline = await hashFiles(['./timeline.ts', './captions.ts', './printed-caption-words.ts', './english-captions.ts', './geometry.ts', './fonts.ts', './mentions.ts', '../../packages/protocol/src/mentions.ts']);
+  const timeline = await hashFiles(['./timeline.ts', './captions.ts', './caption-breaks.ts', './printed-caption-words.ts', './english-captions.ts', './geometry.ts', './fonts.ts', './mentions.ts', '../../packages/protocol/src/mentions.ts']);
   const art = layout === 'war-report' ? ['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => '../../apps/web/public/art/moon-village/' + name) : [];
-  const render = await hashFiles([...art, './scene.ts', './render.ts', './vertical-scene.ts', './vertical-highlight.ts', './edited-video.ts', './video-effect.ts', './skill-effects.ts', './skill-effects-core.ts', './palette.ts', './transitions.ts', './replay.ts', './rule-strip.ts', './rule-cards.ts', './speaker.ts', './video-locale.ts', './video-perspective.ts', './render-wave.ts', './avatar-theme.ts', './death-glyphs.ts', './video-chapters.ts', './mentions.ts', './vote-display.ts', './model-labels.ts', '../../packages/protocol/src/skill-effects.ts', '../../packages/protocol/src/mentions.ts', '../../packages/protocol/src/vote-display.ts', '../../packages/protocol/src/model-labels.ts', '../../packages/protocol/src/death-glyphs.ts', '../../packages/protocol/src/video-chapters.ts', '../../packages/protocol/src/locale.ts']);
+  const render = await hashFiles([...art, './scene.ts', './render.ts', './vertical-scene.ts', './vertical-highlight.ts', './edited-video.ts', './video-effect.ts', './skill-effects.ts', './skill-effects-core.ts', './palette.ts', './transitions.ts', './replay.ts', './rule-strip.ts', './rule-cards.ts', './speaker.ts', './video-locale.ts', './video-perspective.ts', './render-wave.ts', './avatar-theme.ts', './paint-emblem.ts', './emblem.ts', '../../packages/protocol/src/emblem.ts', './death-overlay.ts', './death-glyphs.ts', './role-relics.ts', './video-chapters.ts', './mentions.ts', './vote-display.ts', './model-labels.ts', '../../packages/protocol/src/skill-effects.ts', '../../packages/protocol/src/mentions.ts', '../../packages/protocol/src/vote-display.ts', '../../packages/protocol/src/model-labels.ts', '../../packages/protocol/src/death-glyphs.ts', '../../packages/protocol/src/role-relics.ts', '../../packages/protocol/src/video-chapters.ts', '../../packages/protocol/src/locale.ts']);
   return { layout, fonts, timeline, render, captionRevision, stillSceneRevision };
 }
 

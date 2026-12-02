@@ -1,6 +1,8 @@
 import { readFile, writeFile, mkdir, open } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { projectDir, FPS, SAMPLE_RATE, spokenText, type Clip, type TimedClip, type VoiceCatalog } from './project';
+import { filterVoiceControlWords } from './voice-controls';
+import { assertAudioVoiceControl, assertCurrentClipVoiceControls } from './clip-voice-controls';
 import type { AudioMeta } from './qwen';
 import { readPcm, wavHeader } from './audio';
 import { inspectAudio } from './audio-inspection';
@@ -94,8 +96,7 @@ export function normalizedCaptionText(text: string, locale: string) {
   return captionContent(text).toLocaleLowerCase('en');
 }
 
-function strictCaptionWords(meta: AudioMeta, language: 'en' | 'ja') {
-  const timedWords = meta.sentences.flatMap((sentence) => sentence.words);
+function strictCaptionWords(meta: AudioMeta, timedWords: AudioMeta['sentences'][number]['words'], language: 'en' | 'ja' | 'zh') {
   if (!timedWords.length) throw Error('Missing provider word timestamps; alignment is required');
   const source = [...meta.text], expected = normalizedSpans(meta.text, language);
   const normalizedWords = timedWords.map((word) => normalizedSpans(word.text, language).normalized);
@@ -123,10 +124,17 @@ function strictCaptionWords(meta: AudioMeta, language: 'en' | 'ja') {
 
 /** Provider labels locate sounds; the submitted script remains the spelling authority. */
 export function sourceCaptionWords(meta: AudioMeta, locale = 'zh-CN') {
-  assertNonUniformWordTimes(meta.sentences.flatMap((sentence) => sentence.words));
+  const filtered = filterVoiceControlWords(meta.sentences.flatMap((sentence) => sentence.words), meta.voiceControl);
+  assertNonUniformWordTimes(filtered);
+  if (meta.voiceControl) for (let i = 0; i < filtered.length; i++) {
+    const word = filtered[i], previous = filtered[i - 1];
+    assert(Number.isFinite(word.begin_time) && Number.isFinite(word.end_time) && word.begin_time >= 0 && word.end_time > word.begin_time && (!previous || word.begin_time >= previous.begin_time && word.end_time >= previous.end_time), 'Invalid or out-of-order provider timestamps; realignment is required');
+  }
   const language = new Intl.Locale(locale).language;
-  if (language === 'en' || language === 'ja') return strictCaptionWords(meta, language);
-  const timedWords = meta.sentences.flatMap((s) => s.words);
+  // Historical Chinese labels can use a homophone (e.g. 争眼 for 睁眼).
+  // Tagged recordings bind exact normalized words; old recordings retain their original gate.
+  if (language === 'en' || language === 'ja' || (language === 'zh' && meta.voiceControl)) return strictCaptionWords(meta, filtered, language);
+  const timedWords = filtered;
   if (!timedWords.length) throw Error('Missing provider word timestamps; alignment is required');
   const source = [...meta.text], positions = spokenPositions(meta.text);
   const counts = timedWords.map((w) => spokenPositions(w.text).length);
@@ -169,38 +177,16 @@ export function seatMentionCues(words: readonly TimedWord[], validSeats: readonl
   });
 }
 
-function legacyCaptions(sourceWords: TimedWord[], duration: number, locale: string) {
-  const words = new Intl.Locale(locale).language === 'en' ? englishCaptionGroups(sourceWords) : sourceWords;
-  const captions: { text: string; start: number; end: number }[] = [];
-  let text = '', start = 0, end = 0;
-  const flush = () => { if (text.trim()) captions.push({ text, start, end: Math.min(duration, end + .12) }); text = ''; };
-  if (new Intl.Locale(locale).language === 'en') {
-    for (const w of words) captions.push({ text: w.text, start: Math.max(0, w.begin_time / 1000 - .06), end: Math.min(duration, w.end_time / 1000 + .12) });
-  } else for (const w of words) {
-    const leading = w.text.match(/^[，。！？；、,.!?;：:]+/)?.[0] ?? '';
-    if (text && (text.length >= 23 || (leading && text.length >= 9) || w.begin_time / 1000 - end > .55)) {
-      text += leading; flush();
-    }
-    const part = !text && leading ? w.text.slice(leading.length) : w.text;
-    if (!part) continue;
-    if (!text) start = Math.max(0, w.begin_time / 1000 - .06);
-    text += part; end = w.end_time / 1000;
-  }
-  flush();
-  return captions;
-}
-
 export function captionsFromWords(meta: AudioMeta, duration: number, locale = 'zh-CN', printedText?: string) {
   const aligned = sourceCaptionWords(meta, locale);
   const sourceWords = printedText === undefined ? aligned : printedCaptionWords(aligned, printedText, locale);
-  const language = new Intl.Locale(locale).language;
-  const captions = printedText === undefined ? legacyCaptions(sourceWords, duration, locale) : language === 'en'
-    ? englishCaptionGroups(sourceWords).map((w) => ({
+  const captions = new Intl.Locale(locale).language === 'en'
+    ? englishCaptionGroups(sourceWords).map(w => ({
       text: w.text,
       start: Math.max(0, w.begin_time / 1000 - .06),
       end: Math.min(duration, w.end_time / 1000 + .12),
     }))
-    : groupCjkCaptionsFromWords(sourceWords, duration);
+    : groupCjkCaptionsFromWords(sourceWords, duration, { locale });
   for (let i = 0; i < captions.length; i++) {
     const c = captions[i]; if (i + 1 < captions.length) c.end = Math.min(c.end, captions[i + 1].start);
     assert(c.end > c.start && c.end <= duration + .001, 'Invalid timestamped caption');
@@ -229,6 +215,7 @@ export async function buildTimeline() {
   const layout = resolveVideoLayout();
   const clips = JSON.parse(await readFile(`${projectDir}/clips.json`, 'utf8')) as Clip[];
   const { source } = await assertAuthorizedProject(clips);
+  await assertCurrentClipVoiceControls(projectDir, clips, source);
   const validSeats = source.cast.map((c) => c.seat);
   const assOpts = { layout, locale: source.locale ?? 'zh-CN', validSeats };
   const previous = existsSync(`${projectDir}/timeline.json`) ? JSON.parse(await readFile(`${projectDir}/timeline.json`, 'utf8')) as { clips: TimedClip[] } : undefined;
@@ -240,6 +227,7 @@ export async function buildTimeline() {
   for (const clip of clips) {
     const meta = JSON.parse(await readFile(`${clip.audioFile}.json`, 'utf8')) as AudioMeta;
     assert.equal(meta.text, clip.spokenText, `Stale audio: ${clip.id}`);
+    assertAudioVoiceControl(clip, meta);
     const pcm = await readPcm(clip.audioFile); assert.equal(pcm.sampleRate, SAMPLE_RATE);
     const choice = await effectiveAudioAlignment(clip.audioFile, meta, source.locale ?? 'zh-CN');
     assertPreviousAlignment(choice.summary, previous?.clips.find((item) => item.id === clip.id)?.captionAlignment);
@@ -279,7 +267,8 @@ export async function buildTimeline() {
     const choice = selected.get(clip.id)!;
     const captions = captionsFromWords(choice.meta, audioDuration, source.locale ?? 'zh-CN', layout === 'war-report' ? clip.text : undefined);
     assert.equal(captionContent(captions.map((c) => c.text).join('')), captionContent(layout === 'war-report' ? clip.text : clip.spokenText), `Caption text changed in ${clip.id}`);
-    const providerLabels = audioMeta.sentences.flatMap((s) => s.words.map((w) => w.text)).join('');
+    const providerWords = filterVoiceControlWords(audioMeta.sentences.flatMap(sentence => sentence.words), audioMeta.voiceControl);
+    const providerLabels = providerWords.map(word => word.text).join('');
     if (captionContent(providerLabels) !== captionContent(clip.spokenText)) captionAudit.push({ id: clip.id, submitted: clip.spokenText, providerLabels, correctedCaption: captions.map((c) => c.text).join('') });
     const out = { ...clip, startFrame, frames, audioDuration, audioMeta, captions, envelope, ...(choice.summary ? { captionAlignment: choice.summary } : {}),
       ...(layout === 'war-report' ? { captionSource: 'script' as const } : {}),

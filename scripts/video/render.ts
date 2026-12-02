@@ -173,7 +173,6 @@ function turningPointText(clip: TimedClip): string | null {
   }
   if (clip.type === 'badge.transfer' && typeof clip.data.to === 'number') return t('警徽移交 {0}号', clip.data.to);
   if (clip.type === 'badge.tear') return t('警徽撕毁');
-  if (clip.type === 'game.end') return t('对局结束');
   return null;
 }
 

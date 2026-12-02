@@ -60,6 +60,18 @@ export async function preparePlayerAudio(source: Script, voices: VoiceCatalog, c
         }
         if (!reusable.has(clip.id)) invalid.set(clip.id, 'Player audio waveform needs repair: ' + clip.id);
       } catch (error) { invalid.set(clip.id, error instanceof Error ? error.message : String(error)); }
+      // A deliberate control-only edit may replace a still-authentic prior recording.
+      if (invalid.has(clip.id) && wavExists && metadataExists && proof.clips[clip.id]) {
+        try {
+          const old = JSON.parse(await readFile(`${clip.audioFile}.json`, 'utf8')) as AudioMeta;
+          const { voiceControl: _current, ...base } = clip;
+          const previous = old.voiceControl ? { ...base, voiceControl: old.voiceControl } : base;
+          if (JSON.stringify(old.voiceControl) !== JSON.stringify(clip.voiceControl)) {
+            await checkClip(proof, source, voices, previous);
+            invalid.delete(clip.id);
+          }
+        } catch { /* Keep altered or otherwise unverified audio blocked. */ }
+      }
     }
   }
   let pending = Promise.resolve();

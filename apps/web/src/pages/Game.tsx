@@ -11,7 +11,7 @@ import { EventLog } from '../components/EventLog';
 import { GodPanel } from '../components/GodPanel';
 import { Logo, PhaseIcon } from '../components/Icons';
 import { AVATAR_STYLES, applyAvatarStyle, initializeAvatarStyle } from '../avatar-style';
-import { TableWithCaption } from '../components/TableWithCaption';
+import { SeatRing } from '../components/SeatRing';
 import { TaskPanel } from '../components/TaskPanel';
 import { ThoughtFeed } from '../components/ThoughtFeed';
 import { HumanLobby, HumanStatus } from '../components/HumanPlayers';
@@ -193,7 +193,7 @@ function HostGame({ roomId, token, room, projection: p, presentation, refresh }:
             {p.result && <ResultBanner result={p.result} locale={p.locale ?? room.locale} />}
             <HumanStatus participants={room.participants ?? []} seats={room.seats} />
             <div className="panel">
-              <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} roles={p.god.roles} deaths={presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
+              <SeatRing projection={p} room={room} catalog={catalog} roles={p.god.roles} deaths={presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>
             <div className="panel">
               <div className="tabs">
@@ -230,7 +230,7 @@ function HostGame({ roomId, token, room, projection: p, presentation, refresh }:
             </div>
           </div>
           <div className="game-right">
-            <EventLog events={p.events} seats={p.seats} mode="god" roles={p.god.roles} locale={p.locale ?? room.locale} onRead={speech.read} controls={<SpeechPlaybackSettings player={speech} />} />
+            <EventLog events={p.events} seats={p.seats} mode="god" roles={p.god.roles} locale={p.locale ?? room.locale} onRead={speech.read} playingSeq={speech.playing ? speech.current?.seq : undefined} controls={<SpeechPlaybackSettings player={speech} />} />
             <ThoughtFeed thoughts={p.thoughts} seats={p.seats} events={p.events} locale={p.locale ?? room.locale} />
           </div>
         </div>
@@ -298,14 +298,14 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
           <div className="game-left">
             {p.result && <ResultBanner result={p.result} personalResult={p.me?.personalResult} locale={p.locale ?? room.locale} />}
             <div className="panel">
-              <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
+              <SeatRing projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>
             <TaskPanel projection={p} locale={p.locale ?? room.locale} human={human} paused={room.paused} availableAt={data.presentation?.actionAvailableAt} onAct={act} />
             {p.me && <IdentityCard me={p.me} catalog={catalog} locale={p.locale ?? room.locale} />}
             <RuleCard text={p.ruleCard} locale={p.locale ?? room.locale} />
           </div>
           <div className="game-right">
-            <EventLog events={p.events} seats={p.seats} mode="seat" roles={p.me ? [{ seat: p.me.seat, role: p.me.role }] : []} locale={p.locale ?? room.locale} mySeat={room.seat} onRead={speech.read} controls={<SpeechPlaybackSettings player={speech} />} />
+            <EventLog events={p.events} seats={p.seats} mode="seat" roles={p.me ? [{ seat: p.me.seat, role: p.me.role }] : []} locale={p.locale ?? room.locale} mySeat={room.seat} onRead={speech.read} playingSeq={speech.playing ? speech.current?.seq : undefined} controls={<SpeechPlaybackSettings player={speech} />} />
             <ThoughtFeed thoughts={p.thoughts} seats={p.seats} events={p.events} locale={p.locale ?? room.locale} />
           </div>
         </div>
@@ -369,13 +369,13 @@ function WatchView({ roomId, token, data, error, disconnected }: { roomId: strin
           <div className="game-left">
             {p.result && <ResultBanner result={p.result} locale={p.locale ?? room.locale} />}
             <div className="panel">
-              <TableWithCaption speech={speech} projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
+              <SeatRing projection={p} room={room} catalog={catalog} deaths={data.presentation?.deaths} effectScope={animationScope(roomId, token, p)} />
             </div>
             <div className="note-box small theater-secondary">{t('观战只能看到公开信息：发言、投票、公布的出局和翻开的身份。')}</div>
             <div className="theater-secondary"><RuleCard text={p.ruleCard} locale={p.locale ?? room.locale} /></div>
           </div>
           <div className="game-right">
-            <EventLog events={p.events} seats={p.seats} mode="spectator" locale={p.locale ?? room.locale} onRead={speech.read} controls={<SpeechPlaybackSettings player={speech} />} />
+            <EventLog events={p.events} seats={p.seats} mode="spectator" locale={p.locale ?? room.locale} onRead={speech.read} playingSeq={speech.playing ? speech.current?.seq : undefined} controls={<SpeechPlaybackSettings player={speech} />} />
           </div>
         </div>
       </div>

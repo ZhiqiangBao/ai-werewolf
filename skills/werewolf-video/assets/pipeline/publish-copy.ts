@@ -4,6 +4,11 @@ import { join } from 'node:path';
 import { authorizedSeatModelLabel, summarizeModelRoster } from './model-labels';
 import { dataDir, loadScript, projectDir, type Script } from './project';
 
+import { actionVoiceCredits } from './hosting';
+
+type PublicationScript = Pick<Script, 'roomId' | 'cast' | 'ruleCard'> &
+  Partial<Pick<Script, 'perspective' | 'version' | 'publicModelLabels' | 'chapters'>>;
+
 interface PublicationRoom {
   seats?: { seat: number; controller?: string; adapter?: string; model?: string }[];
 }
@@ -12,7 +17,7 @@ const END = '<!-- werewolf-publication-details:end -->';
 const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 
 /** Select public labels explicitly; never copy whole seat configuration objects. */
-export function publicationMetadata(room: PublicationRoom, script: Pick<Script, 'roomId' | 'cast' | 'ruleCard'> & Partial<Pick<Script, 'perspective' | 'version' | 'publicModelLabels'>>) {
+export function publicationMetadata(room: PublicationRoom, script: PublicationScript) {
   if (!script.ruleCard?.trim()) throw Error('Missing recorded rule card; export this match before creating publication details');
   let fromRoomConfigOnly = false;
   const godView = script.perspective === 'god';
@@ -27,7 +32,10 @@ export function publicationMetadata(room: PublicationRoom, script: Pick<Script, 
     const model = controller === 'human' ? null : (castLabel ?? configLabel);
     return { seat: c.seat, name: c.name, controller, model };
   });
-  return { roomId: script.roomId, ruleCard: script.ruleCard, fromRoomConfigOnly, seats };
+  const credits = actionVoiceCredits(script.chapters?.flatMap(chapter => chapter.entries) ?? []);
+  return { roomId: script.roomId, ruleCard: script.ruleCard, fromRoomConfigOnly, seats,
+    recordedChoices: credits.some(entry => entry.kind === 'recorded-choice'),
+    automaticSummaries: credits.some(entry => entry.kind === 'automatic-summary') };
 }
 
 export function withPublicationDetails(copy: string, metadata: ReturnType<typeof publicationMetadata>) {
@@ -47,20 +55,28 @@ export function withPublicationDetails(copy: string, metadata: ReturnType<typeof
   const sourceNoteZh = metadata.fromRoomConfigOnly
     ? '模型简称依据本局存档配置列出；真人席位不展示其闲置的模型配置。'
     : '模型简称按本局已授权名单列出；真人席位不展示其闲置的模型配置。';
+  const notes: string[] = [];
+  if (metadata.recordedChoices) notes.push(english
+    ? 'Voiced choices follow the actions recorded in this match.'
+    : '片中行动台词依据本局实际选择配音。');
+  if (metadata.automaticSummaries) notes.push(english
+    ? 'The judge voices any automatic decisions included in this edition.'
+    : '片中出现的托管选择由法官播报。');
+  const ruleAndNotes = [metadata.ruleCard.replace(/\n/g, '  \n'), ...notes.map(note => '\n' + note), END];
   const details = shared
-    ? [START, english ? `All ${metadata.seats.length} AI seats use ${roster.sharedModel} with independent conversations.` : `全部 ${metadata.seats.length} 个 AI 席位均使用 ${roster.sharedModel}，各自独立对话。`, '', english ? '## Match rule card' : '## 本局规则卡', '', metadata.ruleCard.replace(/\n/g, '  \n'), END].join('\n')
+    ? [START, english ? `All ${metadata.seats.length} AI seats use ${roster.sharedModel} with independent conversations.` : `全部 ${metadata.seats.length} 个 AI 席位均使用 ${roster.sharedModel}，各自独立对话。`, '', english ? '## Match rule card' : '## 本局规则卡', '', ...ruleAndNotes].join('\n')
     : (english
     ? [START, '## Seats and models', '', sourceNoteEn, '',
-      '| Seat | Name | Model / human |', '| --- | --- | --- |', ...rows, '', '## Match rule card', '', metadata.ruleCard.replace(/\n/g, '  \n'), END]
+      '| Seat | Name | Model / human |', '| --- | --- | --- |', ...rows, '', '## Match rule card', '', ...ruleAndNotes]
     : [START, '## 本局座位与模型', '', sourceNoteZh, '',
-      '| 座位 | 昵称 | 模型／真人 |', '| --- | --- | --- |', ...rows, '', '## 本局规则卡', '', metadata.ruleCard.replace(/\n/g, '  \n'), END]).join('\n');
+      '| 座位 | 昵称 | 模型／真人 |', '| --- | --- | --- |', ...rows, '', '## 本局规则卡', '', ...ruleAndNotes]).join('\n');
   const starts = copy.split(START).length - 1, ends = copy.split(END).length - 1;
   if (!starts && !ends) return copy.trimEnd() + '\n\n' + details + '\n';
   if (starts !== 1 || ends !== 1 || copy.indexOf(START) >= copy.indexOf(END)) throw Error('Publication details markers are malformed');
   return copy.slice(0, copy.indexOf(START)) + details + copy.slice(copy.indexOf(END) + END.length);
 }
 
-export async function syncPublishCopy(directory: string, room: PublicationRoom, script: Pick<Script, 'roomId' | 'cast' | 'ruleCard'> & Partial<Pick<Script, 'perspective' | 'version' | 'publicModelLabels'>>, required = false) {
+export async function syncPublishCopy(directory: string, room: PublicationRoom, script: PublicationScript, required = false) {
   const file = join(directory, 'output/publish-copy.md');
   if (!existsSync(file)) { if (required) throw Error('Write the final title and introduction to output/publish-copy.md first'); return false; }
   const metadata = publicationMetadata(room, script), original = await readFile(file, 'utf8');

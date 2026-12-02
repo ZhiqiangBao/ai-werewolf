@@ -24,7 +24,7 @@ import { asrProviderForLocale, ensureLocalAsrReady, type AsrProvider } from '../
 type Edition = { id: string; kind: 'full' | 'edit' | 'sample'; format: 'horizontal' | 'vertical'; layout?: VideoLayout; playerSeat?: number; cut?: string; selection?: string; materialsDir?: string };
 type Cut = { manuscript: string; reviewFile: string; narrationAsr?: 'qwen-token-plan' };
 type Production = { roomId: string; editions: Edition[]; cuts?: Record<string, Cut>; workDir?: string; dataDir?: string; masterProject?: string; deliveryRoot?: string;
-  uiLocale?: string; theme?: string; ttsModel?: string; asrProvider?: string; alignmentProvider?: string; encoder?: 'auto' | 'cpu' | 'gpu'; encoding?: RateRequest };
+  uiLocale?: string; theme?: string; ttsModel?: string; asrAliases?: string | Record<string,string>; asrProvider?: string; alignmentProvider?: string; encoder?: 'auto' | 'cpu' | 'gpu'; encoding?: RateRequest };
 type Media = { video: string; subtitles: string; visibleSourceSeqs: number[]; expectedMedia: {video:string;subtitles:string}; key: string };
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
@@ -41,8 +41,13 @@ const inside = (parent: string, child: string) => {
   return path !== '' && path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path);
 };
 function validate(job: Production) {
-  fields(job, ['roomId','editions','cuts','dataDir','workDir','deliveryRoot','masterProject','uiLocale','theme','ttsModel','asrProvider','alignmentProvider','encoder','encoding'], 'production');
+  fields(job, ['roomId','editions','cuts','dataDir','workDir','deliveryRoot','masterProject','uiLocale','theme','ttsModel','asrAliases','asrProvider','alignmentProvider','encoder','encoding'], 'production');
   assert(/^[a-zA-Z0-9_-]+$/.test(job.roomId) && job.roomId !== 'latest' && Array.isArray(job.editions) && job.editions.length, 'Specify one room ID and at least one edition');
+  if (job.asrAliases !== undefined) {
+    const path = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+    assert(path(job.asrAliases) || (job.asrAliases && typeof job.asrAliases === 'object' && !Array.isArray(job.asrAliases) &&
+      Object.entries(job.asrAliases).every(([view, file]) => /^(?:god|player-[1-9]\d*)$/.test(view) && path(file))), 'asrAliases requires a file path or paths keyed by view');
+  }
   if (job.uiLocale) videoUiLocale(undefined, job.uiLocale);
   assert(!job.encoder || ['auto','cpu','gpu'].includes(job.encoder), 'Invalid encoder');
   const ids = new Set<string>();
@@ -88,7 +93,7 @@ export async function produce(requestFile: string, args: string[]) {
   const jobPath = resolve(requestFile), base = dirname(jobPath), job = await json<Production>(jobPath);
   validate(job);
   const modes = ['--prepare-only','--check-only','--media-only','--record-publication','--deliver-only'];
-  assert(args.every(a => modes.includes(a) || a === '--reuse-only' || a.startsWith('--edition=') || a.startsWith('--reviewed-by=')), 'Unsupported production option; set shared options in the production JSON');
+  assert(args.every(a => modes.includes(a) || a === '--reuse-only' || a.startsWith('--edition=') || a.startsWith('--reviewed-by=') || a.startsWith('--asr-aliases=')), 'Unsupported production option; set shared options in the production JSON');
   const requestedModes = args.filter(a => modes.includes(a));
   assert(requestedModes.length <= 1, 'Choose one production mode');
   const mode = requestedModes[0] || 'produce';
@@ -106,6 +111,13 @@ export async function produce(requestFile: string, args: string[]) {
   const canonical = join(data, 'video', job.roomId), master = configuredMaster || canonical;
   const usingMaster = !!configuredMaster || hasGodFull || existsSync(join(master, 'source.json'));
   const viewName = (seat?: number) => seat ? 'player-' + seat : 'god';
+  const cliAliases = args.filter(arg => arg.startsWith('--asr-aliases=')).map(arg => arg.slice('--asr-aliases='.length));
+  assert(cliAliases.length <= 1 && cliAliases.every(path => path.trim()), 'Specify one --asr-aliases=FILE');
+  const aliasesFor = (seat?: number) => {
+    if (cliAliases.length) return resolve(cliAliases[0]);
+    const file = typeof job.asrAliases === 'string' ? job.asrAliases : job.asrAliases?.[viewName(seat)];
+    return file ? resolve(base, file) : undefined;
+  };
   const fullFor = (seat?: number) => job.editions.some(e => e.kind === 'full' && e.playerSeat === seat);
   const sourceFor = (seat?: number) => !seat && hasGodFull ? master : join(work, 'sources', viewName(seat));
   const exportFor = (seat?: number) => join(data, 'exports', job.roomId + (seat ? '-player-' + seat : '') + '-video-script.json');
@@ -128,7 +140,7 @@ export async function produce(requestFile: string, args: string[]) {
     ...(seat ? ['--player-seat=' + seat] : []), ...(!fullFor(seat) ? ['--source-only'] : []), ...(job.theme ? ['--theme=' + job.theme] : []),
     ...(job.uiLocale ? ['--video-locale=' + job.uiLocale] : []), ...(job.ttsModel ? ['--tts-model=' + job.ttsModel] : []),
     ...(job.asrProvider ? ['--asr-provider=' + job.asrProvider] : []), ...(job.alignmentProvider ? ['--alignment-provider=' + job.alignmentProvider] : []),
-    '--resume', stage], scoped(seat, sourceFor(seat), !fullFor(seat), layout));
+    ...(aliasesFor(seat) ? ['--asr-aliases=' + aliasesFor(seat)] : []), '--resume', stage], scoped(seat, sourceFor(seat), !fullFor(seat), layout));
   const views = [...new Set([...(hasGodFull ? [undefined] : []), ...editions.map(e => e.playerSeat)])];
   const roomFile = join(data, 'rooms', job.roomId + '.json');
   const pendingFile = (e: Edition) => join(work, 'editions', e.id, 'media.json');
@@ -143,6 +155,12 @@ export async function produce(requestFile: string, args: string[]) {
     }
     const src = sourceFor(e.playerSeat);
     const files = [roomFile, exportFor(e.playerSeat), join(src,'voices.json'), join(src,'narration.json'), join(src,'avatar-theme.json')];
+    const aliases = aliasesFor(e.playerSeat);
+    if (aliases) files.push(aliases);
+    for (const project of new Set([src, ...(usingMaster ? [master] : [])])) {
+      const controls = join(project, 'voice-controls.json');
+      if (existsSync(controls)) files.push(controls);
+    }
     if (e.cut) files.push(resolve(base, job.cuts![e.cut].manuscript), resolve(base, job.cuts![e.cut].reviewFile));
     if (e.selection) files.push(resolve(base, e.selection));
     for (const file of files) digest.update(await readFile(file)).update('\0');
@@ -195,7 +213,10 @@ export async function produce(requestFile: string, args: string[]) {
         const dir = materialsFor(e);
         if (!e.playerSeat && e.kind === 'full') {
           const file = join(dir,'publish-copy.md'), copy = await readFile(file,'utf8');
-          const script = await json<Script>(exportFor()); const details = withPublicationDetails(copy, publicationMetadata(await json(roomFile),script));
+          const scripted = join(sourceFor(), 'script.json');
+          const script = await json<Script>(existsSync(scripted) ? scripted : exportFor());
+          assert(script.roomId === job.roomId && script.perspective === 'god', 'Publication script is not this edition');
+          const details = withPublicationDetails(copy, publicationMetadata(await json(roomFile), script));
           if (details !== copy) await writeFile(file,details);
         }
         await recordPublicationMaterials({ materialsDir: dir, roomId: job.roomId, version: e.id, visibleSourceSeqs: await visible(e), reviewedBy: reviewer! });
@@ -231,7 +252,17 @@ export async function produce(requestFile: string, args: string[]) {
           if (asrProviderForLocale(job.asrProvider as AsrProvider | 'auto',source.locale) === 'local') {
             await ensureLocalAsrReady(data,async () => { execFileSync(process.execPath,[join(root,'scripts/asr/service.mjs'),'start','--data-dir',data],{cwd:root,env:local,windowsHide:true,stdio:'inherit'}); });
           }
-          await child('review-audio',['--provider=' + job.asrProvider,'--align',...clips.map(id => '--clip=' + id),
+          let aliasPath = aliasesFor(seat);
+          if (aliasPath && local.VIDEO_SOURCE_PROJECT) {
+            // A selection keeps source clip IDs, but the review validates only this sample's roster.
+            const all = await json<Record<string, unknown>>(aliasPath);
+            const sourceIds = new Set((await json<Clip[]>(join(src,'clips.json'))).map(clip => clip.id));
+            assert(Object.keys(all).every(id => sourceIds.has(id)), 'ASR aliases contain an unknown source clip');
+            const ids = new Set((await json<Clip[]>(join(local.VIDEO_PROJECT_DIR!,'clips.json'))).map(clip => clip.id));
+            aliasPath = join(local.VIDEO_PROJECT_DIR!, 'selected-asr-aliases.json');
+            await save(aliasPath, Object.fromEntries(Object.entries(all).filter(([id]) => ids.has(id))));
+          }
+          await child('review-audio',['--provider=' + job.asrProvider,'--align',...(aliasPath ? ['--aliases=' + aliasPath] : []),...clips.map(id => '--clip=' + id),
             ...(job.alignmentProvider ? ['--alignment-provider=' + job.alignmentProvider] : [])],local);
         };
         const horizontal = (dir: string) => ({ video: join(dir,'output','latest-match.mp4'), subtitles: join(dir,'subtitles','captions.srt') });

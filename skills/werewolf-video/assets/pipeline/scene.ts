@@ -1,5 +1,5 @@
 import { allRoles } from '../../packages/engine/src/index';
-import { DEATH_GLYPHS } from './death-glyphs';
+import { drawDeathMarks } from './death-overlay';
 import { formatModelShortName } from './model-labels';
 import { normalizeVoteResult } from './vote-display';
 import { createRequire } from 'node:module';
@@ -102,7 +102,22 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v23-cupid';
+export const sceneVersion = 'moon-village-video-v26-seat-emblems';
+
+/** Keep the complete, authorized model identifier legible within a seat plaque. */
+export function modelLabelLines(label: string, maxWidth: number, measure: (value: string) => number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const part of label.match(/[^-]+-?/g) ?? []) {
+    if (line && measure(line + part) > maxWidth) { lines.push(line); line = ''; }
+    for (const character of part) {
+      if (line && measure(line + character) > maxWidth) { lines.push(line); line = ''; }
+      line += character;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
 
 export interface SceneStoryCard {
   headline: string;
@@ -250,7 +265,10 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const tint = identity.kind === 'commentator' ? (clip.phase === 'night' ? '#d3bfff' : '#79549a') : legacyUi.accent;
     round(panel.x, panel.y, panel.width, panel.height, 25, legacyUi.subtitle, legacyUi.borderSoft);
     round(avatar.x - 2, avatar.y - 2, avatar.size + 4, avatar.size + 4, 20, legacyUi.chip, tint, 1.5);
-    if (identity.kind === 'player') portrait(identity.seat, avatar.x, avatar.y, avatar.size, 18, !state.alive.has(identity.seat));
+    if (identity.kind === 'player') {
+      portrait(identity.seat, avatar.x, avatar.y, avatar.size, 18, !state.alive.has(identity.seat));
+      if (!state.alive.has(identity.seat)) drawDeathMarks(g, state.deaths.get(identity.seat) ?? ['other'], avatar.x, avatar.y, avatar.size);
+    }
     else {
       icon(identity.kind === 'judge' ? 'gavel' : 'eye', avatar.x + 17, avatar.y + 17, 50, tint);
       if (identity.kind === 'commentator') {
@@ -284,6 +302,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     round(left - 2, top - 2, 120, 120, 23, '#142932', active ? '#a8ffe1' : '#e4c896', active ? 4 : 2);
     portrait(c.seat, left, top, 116, 21, !alive);
+    if (!alive) drawDeathMarks(g, state.deaths.get(c.seat) ?? ['other'], left, top, 116);
     round(left - 4, top + 88, 35, 31, 11, '#122a37', '#d7ba80', 1.4);
     text(String(c.seat), left + 13, top + 103, 21, '#fff1c9', true, 'center');
     if (c.role !== 'unknown') {
@@ -296,29 +315,6 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     round(left - 10, top + 125, 136, 33, 12, 'rgba(12,31,41,.93)', 'rgba(225,198,150,.38)');
     text(c.name, x, top + 141, 21, alive ? '#fff2d9' : '#a6adb3', true, 'center', 122);
-    if (!alive) {
-      const causes = state.deaths.get(c.seat) ?? ['other' as const];
-      const width = causes.length * 48 + 12;
-      const start = x - width / 2;
-      round(start, top + 22, width, 56, 11, '#352733ed', '#ce9b91');
-      causes.forEach((cause, idx) => {
-        const glyph = DEATH_GLYPHS[cause];
-        g.save();
-        g.translate(start + 16 + idx * 48, top + 27);
-        g.scale(28 / 24, 28 / 24);
-        g.lineCap = 'round';
-        g.lineJoin = 'round';
-        for (const layer of glyph.layers) {
-          const shape = new Path2D(layer.path);
-          if (layer.fill) { g.fillStyle = layer.fill; g.fill(shape); }
-          g.strokeStyle = layer.stroke ?? '#ffe0d4';
-          g.lineWidth = layer.width ?? 1.4;
-          g.stroke(shape);
-        }
-        g.restore();
-        text(t(glyph.shortLabel), start + 30 + idx * 48, top + 66, 12, '#ffe8d5', false, 'center', 46);
-      });
-    }
     if (state.sheriff === c.seat) {
       round(left - 25, top - 29, 58, 58, 18, '#f6d693', '#fff3c7', 2.5);
       icon('badge', left - 16, top - 21, 41, '#70511e');
@@ -372,7 +368,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       icon(ending ? 'badge' : clip.phase === 'night' ? 'moon' : 'sun', left + 25, top + 17, 27, legacyUi.accent);
       text(ending ? t('终局 · {0}获胜', state.result?.winnerName ?? t('胜利阵营')) : videoChapter(locale, clip.day, clip.phase, clip.chapter), left + 64, top + 32, 23, legacyUi.accent, true, 'left', 300);
       text(clip.seat ? t('{0}号 · {1}', clip.seat, script.cast.find((c) => c.seat === clip.seat)?.name) : t(clip.voiceKey === 'commentator' ? (script.perspective === 'player' ? '解说' : '上帝解说') : '法官播报'), cx, top + 77, 26, legacyUi.text, true, 'center', 340);
-      text(t(ending ? '对局已结束' : clip.data.systemFallback ? '系统托管 · 非模型自主发言' : clip.type === 'hosting.choice' ? '行动转述 · 依据对局记录' : clip.type === 'wolf.chat' ? (script.perspective === 'player' ? '狼队密谈' : '狼队密谈 · 上帝观众可见') : clip.seat ? '正在发言' : clip.data.presentationKey === 'vote-open' ? '请投票 · 结果尚未公布' : '对局进行中'), cx, top + 112, 17, legacyUi.muted, false, 'center', 360);
+      text(t(ending ? '对局已结束' : clip.type === 'hosting.choice' ? '行动' : clip.type === 'wolf.chat' ? (script.perspective === 'player' ? '狼队密谈' : '狼队密谈 · 上帝观众可见') : clip.seat ? '正在发言' : clip.data.presentationKey === 'vote-open' ? '请投票 · 结果尚未公布' : '对局进行中'), cx, top + 112, 17, legacyUi.muted, false, 'center', 360);
     }
     if (!options?.hideAudioPill) round(594, voting ? vl.waveY : 588, 240, 40, 14, legacyUi.panel, legacyUi.borderSoft);
   }
@@ -397,7 +393,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     icon(isNight ? 'moon' : 'sun', 778, 51, 25, legacyUi.accent);
     text(videoChapter(locale, clip.day, clip.phase, clip.chapter), 869, 64, 22, legacyUi.text, true, 'center', 145);
     icon('eye', 1457, 51, 28, legacyUi.accent);
-    text(options?.viewLabel ?? (script.perspective === 'player' ? t('{0}号玩家视角', script.playerSeat) : t(script.sample ? '上帝视角 · 非连续节选样品' : '上帝视角 · 完整对局')), 1500, 64, 22, legacyUi.text, false, 'left', 370);
+    text(options?.viewLabel ?? (script.perspective === 'player' ? t('{0}号玩家视角', script.playerSeat) : t('上帝视角')), 1500, 64, 22, legacyUi.text, false, 'left', 370);
 
     round(28, 126, 1375, 799, 30, legacyUi.panelSoft, legacyUi.borderSoft);
     const tw = 1042;
@@ -425,7 +421,6 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     const dynamicFactions = (script.publicRoles ?? script.cast.map((c) => c.role)).some((role) => role === 'cupid' || role === 'admirer');
     text(script.perspective === 'player' || dynamicFactions ? t('存活 {0} 人', state.alive.size) : t('存活 {0} 人     狼人 {1}     好人 {2}', state.alive.size, aliveWolves, state.alive.size - aliveWolves), 1660, 883, 17, legacyUi.muted, false, 'center', 396);
     drawLegacySpeakerPanel(clip, state);
-    text(t(script.sample ? 'AI 配音 · 画面修改样品' : 'AI 配音 · 对局实录'), 1888, 1071, 12, '#c7d7d6', false, 'right');
   }
 
   // =========================================================================
@@ -434,7 +429,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
   function drawTableSpeaker(clip: TimedClip) {
     const identity = speakerIdentity(script, clip, locale);
     const speech = clip.type === 'speech' || clip.type === 'wolf.chat';
-    if (!speech && !identity.marker) return;
+    if (!speech && clip.type !== 'hosting.choice' && !identity.marker) return;
     const name = identity.kind === 'player' ? t('{0}号 · {1}', identity.seat, identity.name) : identity.title;
     text([name, identity.marker].filter(Boolean).join('  ·  '), geom.tableCenter.cx,
       speech ? 427 : 605, 28, '#fff0bb', true, 'center', 655);
@@ -459,31 +454,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     round(left - 2, top - 2, size + 4, size + 4, 22, '#142923', active ? '#a8ffe1' : warUi.borderSoft, active ? 3.5 : 1.5);
     portrait(c.seat, left, top, size, 20, !alive);
 
-    // 死亡边徽放在头像顶部边缘，确保中心 50% 人脸保留区与下方铭牌零遮挡
-    if (!alive) {
-      const causes = state.deaths.get(c.seat) ?? ['other' as const];
-      const width = Math.min(116, causes.length * 44 + 12);
-      const start = x - width / 2;
-      round(start, top - 16, width, 34, 10, '#35222aed', '#e5a49b', 1.4);
-      causes.forEach((cause, idx) => {
-        const glyph = DEATH_GLYPHS[cause];
-        const gx = start + 6 + idx * 44;
-        g.save();
-        g.translate(gx, top - 9);
-        g.scale(20 / 24, 20 / 24);
-        g.lineCap = 'round';
-        g.lineJoin = 'round';
-        for (const layer of glyph.layers) {
-          const shape = new Path2D(layer.path);
-          if (layer.fill) { g.fillStyle = layer.fill; g.fill(shape); }
-          g.strokeStyle = layer.stroke ?? '#ffe0d4';
-          g.lineWidth = layer.width ?? 1.4;
-          g.stroke(shape);
-        }
-        g.restore();
-        text(t(glyph.shortLabel), gx + 28, top + 1, 11, '#ffe8d5', true, 'left', 24);
-      });
-    }
+    if (!alive) drawDeathMarks(g, state.deaths.get(c.seat) ?? ['other'], left, top, size);
 
     if (state.sheriff === c.seat) {
       round(left - 20, top - 20, 44, 44, 14, '#E9C578', '#fff5d6', 2);
@@ -509,10 +480,12 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       text(t(state.alignments.get(c.seat) === 'wolf' ? '狼人' : '好人'), left + (size + 43) / 2, badgeY + 17, 21, tint, true, 'center', size - 50);
     }
     const nameY = top + size + 6;
-    const modelLabel = formatModelShortName(c.modelLabel);
-    round(left - 4, nameY, size + 8, modelLabel ? 56 : 33, 9, '#152822ed');
-    text(c.name, x, nameY + 17, 23, alive ? '#fff4d8' : '#c2c8cc', true, 'center', size - 4);
-    if (modelLabel) text(modelLabel, x, nameY + 42, 18, '#dfd2ac', 'mono', 'center', size - 6);
+    const modelLabel = (script.perspective === 'god' || script.publicModelLabels === true) ? formatModelShortName(c.modelLabel) : null;
+    g.font = fontSpec(18, 'mono');
+    const modelLines = modelLabel ? modelLabelLines(modelLabel, size - 6, value => g.measureText(value).width) : [];
+    round(left - 4, nameY, size + 8, 33 + modelLines.length * 22, 9, '#152822ed');
+    modelLines.forEach((line, index) => text(line, x, nameY + 13 + index * 22, 18, '#dfd2ac', 'mono', 'center', size - 6));
+    text(c.name, x, nameY + 17 + modelLines.length * 22, 23, alive ? '#fff4d8' : '#c2c8cc', true, 'center', size - 4);
   }
 
   function drawWarCentral(clip: TimedClip, state: ReplayState) {
@@ -575,12 +548,14 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
 
     if (ending && state.result) {
-      text(t('终局 · {0}获胜', state.result.winnerName), cx, cy - 88, 45, warUi.accent, 'serif', 'center', 675);
+      round(cx - 266, cy - 165, 532, 116, 22, warUi.panel, warUi.border, 1.5);
+      text(t('对局结束'), cx, cy - 137, 20, warUi.muted, true, 'center', 470);
+      text(t('终局 · {0}获胜', state.result.winnerName), cx, cy - 91, 39, warUi.accent, 'serif', 'center', 470);
       return;
     }
     const card = actionCardForClip(script, clip);
     if (card && relics) drawActionCard(g, relics.skills.actions, card.event, card.viewer, card.throughSeq,
-      actionCardLabel(card.kind, locale, card.event.type), (seat) => t('{0}号', seat), cx, cy - 80, locale);
+      actionCardLabel(card.kind, locale, card.event.type), (seat) => `${t('{0}号', seat)}${card.result ? ` · ${t(card.result === 'wolf' ? '狼人' : '好人')}` : ''}`, cx, cy - 80, locale);
   }
 
   function drawWarRightPanel(clip: TimedClip, state: ReplayState) {
@@ -746,7 +721,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     text(
       options?.viewLabel ?? (script.perspective === 'player'
         ? t('{0}号玩家视角', script.playerSeat)
-        : t(script.sample ? '上帝视角 · 非连续节选样品' : '上帝视角 · 完整对局')),
+        : t('上帝视角')),
       1496, tb.y + 37, 20, warUi.text, false, 'left', 376,
     );
 

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { actionCardForClip, actionCardLabel, drawActionCard } from '../../../scripts/video/action-card';
+import { replay } from '../../../scripts/video/replay';
+import { speakerIdentity } from '../../../scripts/video/speaker';
 import type { GameEvent } from '@werewolf/protocol';
 import type { Script, TimedClip } from '../../../scripts/video/project';
 
@@ -41,5 +43,16 @@ describe('authorized tabletop action card', () => {
     expect(english!.width).toBeGreaterThanOrEqual(340);
     expect(english!.width).toBeLessThanOrEqual(475);
     expect(() => drawActionCard(g, atlas, event, { kind: 'god' }, 11, '守护', () => 'a'.repeat(500), 350, 150)).toThrow(/exceeds/);
+  });
+  it('discloses only the authorized, current seer alignment and never an action provenance label', () => {
+    const fact = { sourceSeq: 11, day: 1, phase: 'night', type: 'seer.result', audience: [8], text: '', data: { target: 6, result: 'wolf', role: 'hunter' } };
+    const script = { perspective: 'player', playerSeat: 8, cast: [{ seat: 8, name: 'A', role: 'seer', roleName: '预言家' }, { seat: 6, name: 'B', role: 'unknown' }], events: [fact] } as unknown as Script;
+    const clip = { sourceSeq: 11, type: 'seer.result', data: {} } as TimedClip;
+    expect(actionCardForClip(script, clip)?.result).toBe('wolf'); expect(replay(script, 11).alignments.get(6)).toBe('wolf'); expect(replay(script, 11).revealed.has(6)).toBe(false);
+    expect(actionCardForClip(script, { ...clip, data: { replayThrough: 10 } })).toBeNull(); expect(replay(script, 10).alignments.has(6)).toBe(false);
+    expect(actionCardForClip({ ...script, playerSeat: 1 }, clip)).toBeNull(); expect(replay({ ...script, playerSeat: 1 }, 11).alignments.has(6)).toBe(false);
+    fact.data.result = 'good'; expect(actionCardForClip(script, clip)?.result).toBe('good'); expect(replay(script, 11).alignments.get(6)).toBe('good');
+    fact.data.result = ''; expect(actionCardForClip(script, clip)?.result).toBeUndefined(); expect(replay(script, 11).alignments.has(6)).toBe(false);
+    for (const locale of ['zh-CN', 'en', 'ja']) expect(speakerIdentity(script, { ...clip, type: 'hosting.choice', seat: 8, data: { systemFallback: true } }, locale).marker).toBe('');
   });
 });

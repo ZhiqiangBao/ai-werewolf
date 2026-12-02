@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { effectiveAudioAlignment } from './audio-alignment';
 import { sourceCaptionWords } from './timeline';
 import type { Clip, Script } from './project';
+import { assertAudioVoiceControl, assertCurrentClipVoiceControls } from './clip-voice-controls';
 
 const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const obj = (v: any) => v && typeof v === 'object' && !Array.isArray(v);
@@ -55,6 +56,7 @@ export async function compileEdit(jobPath: string, checkOnly = false) {
   fields(manuscript, ['roomId', 'title', 'theme', 'items'], 'manuscript');
   const sourceBytes = await readFile(join(sourceDir, 'source.json')), source = JSON.parse(sourceBytes.toString()) as Script;
   const clips = JSON.parse(await readFile(join(sourceDir, 'clips.json'), 'utf8')) as Clip[];
+  await assertCurrentClipVoiceControls(sourceDir, clips, source);
   const theme = JSON.parse(await readFile(join(sourceDir, 'avatar-theme.json'), 'utf8')).theme;
   assert(source.roomId && typeof theme === 'string' && theme, 'Invalid source or theme');
   assert(manuscript.roomId === undefined || manuscript.roomId === source.roomId, 'Wrong room');
@@ -86,6 +88,7 @@ export async function compileEdit(jobPath: string, checkOnly = false) {
     const clip = candidates[0], index = clips.indexOf(clip);
     assert(index > lastIndex && clip.sourceSeq >= lastSeq, 'Source clips out of order'); lastIndex = index; lastSeq = clip.sourceSeq;
     const file = join(sourceDir, 'audio', `${clip.id}.wav`), audio = await readFile(file), meta = JSON.parse(await readFile(file + '.json', 'utf8'));
+    assertAudioVoiceControl(clip, meta);
     assert(meta.text === clip.spokenText && meta.bytes === audio.length, 'Audio metadata differs from source');
     const aligned = await effectiveAudioAlignment(file, meta, source.locale ?? 'zh-CN');
     const words = sourceCaptionWords(aligned.meta, source.locale ?? 'zh-CN');

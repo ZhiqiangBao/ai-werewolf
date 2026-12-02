@@ -18,7 +18,12 @@ export function actionCardForClip(script: Script, clip: TimedClip) {
     audience: fact.audience, text: fact.text, payload: fact.data };
   const throughSeq = clip.data.replayThrough ?? clip.sourceSeq;
   const effect = skillEffectForEvent(event, viewer, throughSeq);
-  return effect ? { event, viewer, throughSeq, kind: effect.kind } : null;
+  if (!effect) return null;
+  // A seer's result is an alignment, not the target's exact role. Never infer it
+  // from cast data or use a clip payload in place of this authorized event.
+  const result = event.type === 'seer.result' && (event.payload.result === 'wolf' || event.payload.result === 'good')
+    ? event.payload.result as 'wolf' | 'good' : undefined;
+  return { event, viewer, throughSeq, kind: effect.kind, result };
 }
 
 export function actionCardLabel(kind: SkillEffectKind, locale: string, eventType?: string): string {

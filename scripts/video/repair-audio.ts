@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFile, writeFile, mkdir, copyFile, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, rename, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { synthesizeSpeech } from './tts';
 import { clipVoiceProfile, projectDir, type Clip, type Script, type VoiceCatalog } from './project';
 import type { SpeechSynthesizer } from './tts-types';
 import { environmentForVoiceCatalog } from './tts-config';
+import { loadClipVoiceControls } from './clip-voice-controls';
 
 interface RepairEntry {
   id: string; status: 'pending' | 'replaced' | 'failed'; oldDigest: string;
@@ -44,6 +45,9 @@ export async function repairAudio(directory: string, options: RepairOptions): Pr
   assert.equal(script.roomId, source.roomId, 'Script and source room differ');
   assert.deepEqual(script.events, source.events, 'Project facts changed');
   assertPlayerSources(source, script, clips);
+  const initialVoices = JSON.parse(await readFile(join(directory, 'voices.json'), 'utf8')) as VoiceCatalog;
+  const currentClips = await loadClipVoiceControls(directory, clips, source, initialVoices);
+  for (let i = 0; i < clips.length; i++) assert.deepEqual(clips[i].voiceControl, currentClips[i].voiceControl, `Voice controls changed for ${clips[i].id}; rerun synthesis first`);
   const audit = options.audit ?? await auditAudio(directory, resolve(directory, 'output/audio-audit-before-repair.json'));
   assert.equal(audit.roomId, source.roomId, 'Audio audit belongs to another room');
   assert.equal(audit.detector, audioInspectionVersion, 'Re-run the audio audit with the current detector');
@@ -73,9 +77,10 @@ export async function repairAudio(directory: string, options: RepairOptions): Pr
     const voicesText = await readFile(voicesFile, 'utf8'), voices = JSON.parse(voicesText) as VoiceCatalog;
     if (!options.synthesize && (!process.env.VIDEO_TTS_PROVIDER || process.env.VIDEO_TTS_PROVIDER === 'qwen-token-plan')) Object.assign(process.env, environmentForVoiceCatalog(voices));
     const profile = clipVoiceProfile(voices, clip, source.locale ?? 'zh-CN'), entry: RepairEntry = { id, status: 'pending', oldDigest: inspected.digest, attempts: [] };
-    const originalMeta = JSON.parse(await readFile(clip.audioFile + '.json', 'utf8')) as { voice?: string; model?: string };
+    const originalMeta = JSON.parse(await readFile(clip.audioFile + '.json', 'utf8')) as { voice?: string; model?: string; voiceControl?: Clip['voiceControl'] };
     assert.equal(originalMeta.voice, profile.voice, `Existing audio voice differs from current seat voice for ${id}`);
     if (originalMeta.model !== undefined) assert.equal(originalMeta.model, voices.model, `Existing audio model differs from voices.json for ${id}`);
+    assert.deepEqual(originalMeta.voiceControl, clip.voiceControl, `Existing audio controls differ for ${id}`);
     report.entries.push(entry); await persist();
     const folder = join(runDirectory, id); await mkdir(folder, { recursive: true });
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -96,6 +101,7 @@ export async function repairAudio(directory: string, options: RepairOptions): Pr
         assert.equal(await readFile(voicesFile, 'utf8'), voicesText, 'Voice settings changed during repair');
         const backup = join(folder, 'original.wav');
         await copyFile(clip.audioFile, backup); await copyFile(clip.audioFile + '.json', backup + '.json');
+        if (existsSync(clip.audioFile + '.alignment.json')) await copyFile(clip.audioFile + '.alignment.json', backup + '.alignment.json');
         await writeFile(join(folder, 'voices-before.json'), voicesText);
         const next: VoiceCatalog = { ...voices, clipSeeds: { ...voices.clipSeeds, [id]: seed } };
         await writeFile(voicesFile + '.repair-partial', JSON.stringify(next, null, 2) + '\n');
@@ -106,8 +112,10 @@ export async function repairAudio(directory: string, options: RepairOptions): Pr
           await rename(voicesFile + '.repair-partial', voicesFile);
           await rename(clip.audioFile + '.repair-partial', clip.audioFile);
           await rename(clip.audioFile + '.json.repair-partial', clip.audioFile + '.json');
+          await unlink(clip.audioFile + '.alignment.json').catch(error => { if (error.code !== 'ENOENT') throw error; });
         } catch (error) {
           await copyFile(backup, clip.audioFile); await copyFile(backup + '.json', clip.audioFile + '.json');
+          if (existsSync(backup + '.alignment.json')) await copyFile(backup + '.alignment.json', clip.audioFile + '.alignment.json');
           await writeFile(voicesFile, voicesText); throw error;
         }
         entry.status = 'replaced'; entry.seed = seed; entry.backup = backup; entry.newDigest = audioDigest(bytes);

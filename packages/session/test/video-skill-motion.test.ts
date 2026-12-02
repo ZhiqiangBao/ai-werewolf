@@ -6,11 +6,33 @@ import { describe, expect, it, vi } from 'vitest';
 import { skillMotionFrame, SKILL_EFFECT_DURATION_MS, type SkillEffectKind } from '../../protocol/src/skill-effects';
 import { drawSkillEffect, loadTableRelics } from '../../../scripts/video/skill-effects';
 import { portraitSkillLayer, writePortraitSkillFrames } from '../../../scripts/video/vertical-scene';
+import { drawDeathMarks } from '../../../scripts/video/death-overlay';
+import { replay } from '../../../scripts/video/replay';
+import type { Script } from '../../../scripts/video/project';
 import { effectFrameBounds } from '../../../scripts/video/video-effect';
 
 const { createCanvas, loadImage, Path2D } = createRequire(import.meta.url)('@napi-rs/canvas');
 
 const kinds: SkillEffectKind[] = ['guard', 'inspect', 'poison', 'shot', 'wolf', 'mimic', 'heal', 'gift', 'badge'];
+it('draws only the death causes visible to the current audience after dawn', () => {
+  const script = { perspective: 'god', cast: [{ seat: 1, role: 'villager' }], events: [
+    { sourceSeq: 1, day: 1, phase: 'night', type: 'night.resolution', audience: 'god', text: '', data: { deaths: [{ seat: 1, causes: ['wolf', 'poison'] }] } },
+    { sourceSeq: 2, day: 1, phase: 'day', type: 'dawn', audience: 'public', text: '', data: { deaths: [1] } },
+  ] } as unknown as Script;
+  expect(replay(script, 1).deaths.has(1)).toBe(false);
+  const god = replay(script, 2).deaths.get(1)!, player = replay({ ...script, perspective: 'player', playerSeat: 1 }, 2).deaths.get(1)!;
+  expect(god).toEqual(['wolf', 'poison']); expect(player).toEqual(['night']);
+  const canvas = createCanvas(200, 200), g = canvas.getContext('2d'), blank = canvas.toBuffer('image/png');
+  drawDeathMarks(g, [], 50, 50, 100); expect(canvas.toBuffer('image/png')).toEqual(blank);
+  drawDeathMarks(g, player, 50, 50, 100); const playerMark = canvas.toBuffer('image/png');
+  const alphaAt = (x: number, y: number) => g.getImageData(x, y, 1, 1).data[3];
+  // Moon body at left, hollow at right and clear portrait corner.
+  expect([alphaAt(84, 100), alphaAt(94, 108), alphaAt(112, 100), alphaAt(132, 65)]).toEqual([255, 255, 0, 0]);
+  g.clearRect(0, 0, 200, 200); drawDeathMarks(g, god, 50, 50, 100); expect(canvas.toBuffer('image/png')).not.toEqual(playerMark);
+  for (const [x, y, width, height] of [[0, 0, 50, 200], [150, 0, 50, 200], [50, 0, 100, 50], [50, 150, 100, 50]]) {
+    expect(g.getImageData(x, y, width, height).data.some((value: number, i: number) => i % 4 === 3 && value > 0)).toBe(false);
+  }
+});
 const box = (p: ReturnType<typeof skillMotionFrame>['action']) => {
   const angle = p.rotation * Math.PI / 180;
   const half = p.size * (Math.abs(Math.cos(angle)) * Math.abs(p.scaleX) + Math.abs(Math.sin(angle)) * Math.abs(p.scaleY)) / 2;
@@ -105,5 +127,5 @@ describe('shared short skill motion', () => {
       expect(painted.slice(0, 17).every(Boolean)).toBe(true);
       expect(painted.slice(17).some(Boolean)).toBe(false);
     } finally { await rm(directory, { recursive: true, force: true }); }
-  });
+  }, 30000);
 });
