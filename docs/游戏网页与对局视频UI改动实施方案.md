@@ -222,6 +222,8 @@ node scripts/video/verify-bundle.mjs
 
 此外对投票提交按钮双击只发出 1 次 `POST /act`。另有几项次要观察，已集中记入 `WEB-MINOR-POLISH`。
 
+2026-12-02 已完成上述网页遗留项和竖屏守护遮挡的修复与复验。[四项归档记录](已解决问题与已实现改进.md#guard-web-video-acceptance)
+
 **隔离长片制作结果（提交 `28e5aa8`，`--media-only --reuse-only`，位于 `data/video/ui-revamp-final/long-project/`）。**
 
 | 版本 | 视角与规格 | 分段与时长 | 平均视频码率 | 音画差 | 产物哈希（SHA-256 前 12 位） |
