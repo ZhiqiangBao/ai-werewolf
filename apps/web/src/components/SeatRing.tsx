@@ -24,6 +24,17 @@ interface Props {
 
 const art = '/art/moon-village/';
 
+function seatControllerText(room: RoomBrief, seatNumber: number, t: ReturnType<typeof useI18n>['t']) {
+  const seat = room.seats.find((entry) => entry.seat === seatNumber);
+  if (!seat) return t('未知');
+  if (seat.controller === 'human') return t('真人');
+  if (room.viewer === 'host') {
+    if (seat.model === null) return t('模拟玩家');
+    if (seat.model) return seat.model;
+  }
+  return seat.modelLabel || 'AI';
+}
+
 export function SeatRing({ projection: p, room, catalog, roles, deaths = [], effectScope }: Props) {
   const { t, locale: uiLocale } = useI18n();
   const locale = p.locale ?? room.locale;
@@ -86,8 +97,7 @@ export function SeatRing({ projection: p, room, catalog, roles, deaths = [], eff
           const activity = publicActivity({ ...p, locale }, s);
           const candidate = election.phase === 'running' && election.candidates.has(s.seat) && !election.withdrawn.has(s.seat);
           const withdrawn = election.phase === 'running' && election.withdrawn.has(s.seat);
-          const brief = room.seats.find((seat) => seat.seat === s.seat);
-          const control = brief?.modelLabel || (brief?.controller === 'human' ? t('真人') : brief?.controller === 'ai' ? brief.model === null ? t('模拟玩家') : 'AI' : t('未知'));
+          const control = seatControllerText(room, s.seat, t);
           const states = [control,s.alive ? gt('存活') : deathLabel(deathFor(s.seat), locale), s.sheriff ? gt('警长') : '', candidate ? gt('已上警') : '', withdrawn ? gt('已退水') : '', activity === 'speech' ? gt('正在发言') : activity === 'action' ? p.stage : '', roleName ?? knownAlignment ?? '', s.seat === me ? t('我') : ''].filter(Boolean);
           const cls = ['council-seat', position.cos > .8 ? 'seat-side-right' : position.cos < -.8 ? 'seat-side-left' : '', !s.alive ? 'dead' : '', s.seat === me ? 'me' : '', activity === 'speech' ? 'speaking' : activity === 'action' ? 'acting' : '', s.sheriff ? 'is-sheriff' : '', picked === s.seat ? 'selected' : ''].filter(Boolean).join(' ');
           return (
@@ -123,10 +133,9 @@ export function SeatInspector({ selected, identity, relationships = [], room, lo
   const { t } = useI18n();
   const gt = (source: string, ...args: unknown[]) => gameText(locale, source, ...args);
   const visible = concreteIdentity(identity);
-  const brief = room.seats.find((seat) => seat.seat === selected.seat);
   return <div className="seat-inspector" aria-label={t('{0}座位详情', gt('{0}号', selected.seat))}>
     {visible && <RoleIcon role={visible.role} size={24} />}
-    <div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathCauses, locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''}{visible ? ` · ${visible.name}` : (identity?.source === 'public' || identity?.source === 'autopsy') && identity.name ? ` · ${identity.name}` : ''} · {brief?.modelLabel || (brief?.controller === 'human' ? t('真人操作') : t('AI 控制'))}</span>{relationships.map((relationship) => <span key={relationship}>{relationship}</span>)}</div>
+    <div><b>{gt('{0}号', selected.seat)} · {selected.name}</b><span>{selected.alive ? gt('存活') : deathLabel(deathCauses, locale)}{selected.sheriff ? ` · ${gt('警长')}` : ''}{visible ? ` · ${visible.name}` : (identity?.source === 'public' || identity?.source === 'autopsy') && identity.name ? ` · ${identity.name}` : ''} · {seatControllerText(room, selected.seat, t)}</span>{relationships.map((relationship) => <span key={relationship}>{relationship}</span>)}</div>
     <button className="icon-button" aria-label={t('关闭座位详情')} onClick={onClose}><Icon name="close" size={17} /></button>
   </div>;
 }

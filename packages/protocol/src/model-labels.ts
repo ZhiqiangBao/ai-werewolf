@@ -26,7 +26,7 @@ const PUBLIC_MODELS = new Set([
   'deepseek-v4-pro', 'deepseek-v4-pro-0813', 'deepseek-v4.1-flash-1017',
   'glm-5', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-5.3-flash', 'kimi-k2', 'kimi-k3',
   'mimo-v2', 'mimo-v2.6-flash', 'mimo-v2.6-pro', 'mimo-v2.6-pro-ultraspeed',
-  'qwen3', 'qwen3.7-plus', 'qwen3.8-flash', 'qwen3.8-max', 'qwen3.8-max-preview', 'qwen4', 'qwen4-max-preview',
+  'qwen3', 'qwen3.7-plus', 'qwen3.8-flash', 'qwen3.8-max', 'qwen3.8-max-preview', 'qwen4', 'qwen4-max-preview', 'qwen4-35b-a3b',
 ]);
 const FORBIDDEN_PATTERNS = [
   /:\/\//i,

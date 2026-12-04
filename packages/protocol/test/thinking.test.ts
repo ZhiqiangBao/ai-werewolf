@@ -6,12 +6,12 @@ const deepseek = 'https://api.deepseek.com';
 const levels = ['low', 'medium', 'high'] as const;
 const supported = (base: string, model: string, protocol: ApiProtocol = 'chat_completions') => thinkingOptions(base, model, protocol).filter((o) => o.supported).map((o) => o.value);
 
-it('OpenAI 官方 Responses 为六个 GPT-6 模型提供五个原生档位，只允许 Terra 和 Luna 关闭', () => {
+it('OpenAI 官方 Responses 按 GPT-6 型号提供五个原生档位及关闭能力', () => {
   const base = 'https://api.openai.com/v1';
-  const models = ['gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna'];
+  const models = ['gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-sol'];
   const efforts = [...levels, 'xhigh', 'max'] as const;
   for (const model of models) {
-    const canTurnOff = model === 'gpt-6.1-terra' || model === 'gpt-6-luna';
+    const canTurnOff = ['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-sol'].includes(model);
     expect(supported(base, model, 'responses')).toEqual(['default', ...(canTurnOff ? ['off'] : []), ...efforts]);
     expect(defaultThinkingMode(base, model, 'responses')).toBe('low');
     expect(thinkingParameters(base, model, 'default', 'responses')).toEqual({});
@@ -44,6 +44,20 @@ it('Qwen4 的三种协议提供真实三档，深度映射 xhigh，默认不额�
       ? { reasoning: { effort: 'none' } }
       : protocol === 'anthropic_messages' ? { thinking: { type: 'disabled' } } : { enable_thinking: false });
   }
+});
+
+it('百炼 Qwen4-35B-A3B 的标准档发送 high，深度档发送 xhigh', () => {
+  const model = 'qwen4-35b-a3b';
+  for (const protocol of ['responses', 'chat_completions'] as const) {
+    expect(supported(aliyun, model, protocol)).toEqual(['default', 'off', ...levels]);
+    expect(defaultThinkingMode(aliyun, model, protocol)).toBe('low');
+    for (const [mode, effort] of [['off', 'none'], ['low', 'low'], ['medium', 'high'], ['high', 'xhigh']] as const) {
+      expect(thinkingParameters(aliyun, model, mode, protocol)).toEqual(protocol === 'responses'
+        ? { reasoning: { effort } } : mode === 'off' ? { enable_thinking: false } : { enable_thinking: true, reasoning_effort: effort });
+    }
+  }
+  expect(supported(aliyun, model, 'anthropic_messages')).toEqual(['default']);
+  expect(supported('https://gateway.invalid/v1', model, 'responses')).toEqual(['default']);
 });
 
 it('DeepSeek 官方当前名称和兼容别名在三种协议下支持关闭与三档', () => {

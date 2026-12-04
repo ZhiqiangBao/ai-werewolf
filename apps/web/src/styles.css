@@ -437,7 +437,7 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .theater-mode .theater-secondary { display: none; }
 @media (min-width: 1251px) { .game { grid-template-columns: minmax(0, 1fr) 400px; } }
 @media (max-width: 760px) { .home-nav .btn { display: inline-flex; } .home-nav { flex-wrap: wrap; padding-block: 10px; } .home-settings { padding: 16px; } }
-@media (max-width: 580px) { .seat-control { display: none; } .game-left:has(#player-action) { display: flex; flex-direction: column; } .game-left:has(#player-action) #player-action { order: -1; } }
+@media (max-width: 580px) { .game-left:has(#player-action) { display: flex; flex-direction: column; } .game-left:has(#player-action) #player-action { order: -1; } }
 
 /* Give the table more of the available frame while keeping the action panel in normal flow. */
 .game-wrap { padding: 12px; }

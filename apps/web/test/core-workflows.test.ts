@@ -8,7 +8,7 @@ import { MemoryStore, RoomManager, SecretBox } from '../../../packages/session/s
 import { seatIdentity } from '../src/game-ui';
 import { ToolForm } from '../src/components/TaskPanel';
 import { I18nProvider } from '../src/i18n';
-import type { GameEvent, GodProjection, RoomBrief } from '@werewolf/protocol';
+import type { GameEvent, RoomBrief } from '@werewolf/protocol';
 import { VoteChart } from '../src/components/VoteChart';
 import { EventLog } from '../src/components/EventLog';
 import { SeatInspector, SeatRing } from '../src/components/SeatRing';
@@ -27,11 +27,11 @@ import { buildHostedVideoScript } from '../src/video';
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => 'zh-CN' }));
 afterEach(() => vi.unstubAllGlobals());
 
-it('房主身份表在座位后显示模型名、真人或模拟玩家，非房主视图不包含模型名', async () => {
+it('房主身份表、头像和座位详情显示实际模型名，非房主视图不包含私有模型名', async () => {
   const manager = new RoomManager({ store: new MemoryStore(), secrets: SecretBox.ephemeral(), tickMs: 0, adapters: { openai_compatible: mockAdapter } });
   try {
     const { roomId, hostToken } = manager.createRoom();
-    const model = 'gpt-6.2-sol';
+    const model = 'MyGateway/Qwen4-35B-A3B';
     const { tokens } = manager.updateSetup(roomId, hostToken, { aiPacingMs: 3000, seats: [
       { seat: 1, controller: 'human', adapter: 'openai_compatible', model: 'hidden-human-config' },
       { seat: 2, adapter: 'mock', model: 'hidden-mock-config' },
@@ -41,13 +41,18 @@ it('房主身份表在座位后显示模型名、真人或模拟玩家，非房�
     manager.start(roomId, hostToken);
     manager.control(roomId, hostToken, 'pause');
     const { room, projection } = manager.view(roomId, hostToken);
-    const html = renderToStaticMarkup(createElement(I18nProvider, null, createElement(GodPanel, { room, projection: projection as GodProjection, catalog: null })));
+    if (!projection || !('god' in projection)) throw new Error('房主应取得对局投影');
+    const html = renderToStaticMarkup(createElement(I18nProvider, null, createElement(GodPanel, { room, projection, catalog: null })));
     expect(html).toContain('<th>座位</th><th>模型</th><th>身份</th>');
     const rows = html.split('<tbody>')[1].split('</tr>');
     expect(rows[0]).toContain('</td><td class="muted">真人</td>');
     expect(rows[1]).toContain('</td><td class="muted">模拟玩家</td>');
     expect(rows[2]).toContain(`</td><td class="muted">${model}</td>`);
     expect(html).not.toContain('hidden-');
+    const ring = renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatRing, { room, projection, catalog: null, effectScope: 'labels' })));
+    expect(ring).toContain(`class="seat-control" title="${model}">${model}</span>`);
+    const detail = renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatInspector, { room, selected: projection.seats[2], onClose() {} })));
+    expect(detail).toContain(` · ${model}</span>`);
     for (const token of [tokens.spectator, ...tokens.seats.slice(0, 3).map((entry) => entry.token)]) {
       expect(manager.view(roomId, token).room.seats.every((seat) => !Object.hasOwn(seat, 'model'))).toBe(true);
     }

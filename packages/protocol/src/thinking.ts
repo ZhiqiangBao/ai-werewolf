@@ -13,6 +13,8 @@ interface ThinkingProfile {
   effort?: Partial<Record<Level, string>>;
 }
 
+const qwen4_35bEffort = { low: 'low', medium: 'high', high: 'xhigh' } as const;
+
 function isOfficialDeepseek(baseUrl: string, model: string): boolean {
   try {
     return new URL(baseUrl).hostname === 'api.deepseek.com' && /^(?:deepseek-flash|deepseek-v4-(?:pro|flash|flash-vision-exp))$/i.test(model);
@@ -35,6 +37,7 @@ function profile(baseUrl: string, name: string): ThinkingProfile {
     /^qwen3\.8-2\.4t/.test(model) || /^(?:minimax[/-])?minimax-m2/i.test(model) ||
     /^deepseek-r1/.test(model) || /^kimi-k2\.7-code/.test(model);
   const base = { switchParam, forced } as const;
+  if (aliyun && model === 'qwen4-35b-a3b') return { ...base, effort: qwen4_35bEffort };
   if (model === 'qwen4-max-preview' || (/^qwen3\.8-(?:max|flash|omni|2\.4t|27b)/.test(model) && !model.includes('preview'))) {
     return { ...base, effort: { low: 'low', medium: 'medium', high: 'xhigh' } };
   }
@@ -69,6 +72,7 @@ const budget: Partial<Record<Level, number>> = { low: 1024, medium: 4096, high: 
 const standardEffort = { low: 'low', medium: 'medium', high: 'high' } as const;
 const openAiGpt6Effort = { ...standardEffort, xhigh: 'xhigh', max: 'max' } as const;
 const openAiGpt6Off = new Map([
+  ['gpt-6-sol', true],
   ['gpt-6.2-sol', false], ['gpt-6.1-sol', false], ['gpt-6.2-astra', false], ['gpt-6-astra', false],
   ['gpt-6.1-terra', true], ['gpt-6-luna', true],
 ]);
@@ -94,6 +98,7 @@ function nativeProfile(baseUrl: string, model: string, protocol: ApiProtocol): N
   if (protocol === 'responses' && isOfficialMimo(baseUrl, model)) return { kind: 'switch', off: true };
   if (isDashscopeEndpoint(baseUrl)) {
     const p = profile(baseUrl, model);
+    if (protocol === 'responses' && model.toLowerCase() === 'qwen4-35b-a3b') return { kind: 'effort', off: true, effort: qwen4_35bEffort };
     const known = /^qwen4-max-preview$/i.test(model) || /^qwen3\.8-(?:max|flash|2\.4t|27b)/i.test(model) || /^deepseek-v4/i.test(model) || /^glm-5\.[23]/i.test(model);
     if (known) {
       const two = /^glm-5\.2(?:-|$)|^deepseek-v4-pro$/i.test(model);
