@@ -147,16 +147,11 @@ it('上帝配音稿按真实选择分配席位声线，每轮女巫不用药只�
     .find((entry) => entry.sourceSeq === 5 && entry.type === 'hosting.choice')?.text).toBe('我把守护送给11号。');
 });
 
-it('授权模型简称、票型归一化、席号提及与回放状态兼容新旧导出', async () => {
-  expect(formatModelShortName('openai/gpt-6.2-sol')).toBe('gpt-6.2-sol');
+it('完整模型名、票型归一化、席号提及与回放状态兼容新旧导出', async () => {
+  expect(formatModelShortName('openai/gpt-6.2-sol')).toBe('openai/gpt-6.2-sol');
   expect(formatModelShortName('https://api.example.com/v1')).toBeNull();
   expect(formatModelShortName('sk-testsecret123456')).toBeNull();
-  expect(formatModelShortName('qwen-audio-3.1-tts-flash')).toBeNull();
-  expect(formatModelShortName('gpt-6.2-sol-private-deployment')).toBeNull();
-  expect(formatModelShortName('openai/private-customer-alias')).toBeNull();
-  expect(formatModelShortName('private/gpt-6.2-sol')).toBeNull();
-  expect(formatModelShortName('deepseek-v4-flash-0731')).toBe('deepseek-v4-flash-0731');
-  expect(formatModelShortName('deepseek-v4.1-flash-1017')).toBe('deepseek-v4.1-flash-1017');
+  for (const name of ['Local/My-Model-vNext', 'Qwen&&Gemma', 'gpt-6.2-sol-private-deployment']) expect(formatModelShortName(name)).toBe(name);
   expect(summarizeModelRoster([
     { controller: 'ai', model: 'deepseek-v4-flash-0731' },
     { controller: 'ai', model: 'deepseek-v4.1-flash-1017' },
@@ -204,11 +199,11 @@ it('授权模型简称、票型归一化、席号提及与回放状态兼容新�
     { seq: 6, day: 1, phase: 'day', type: 'hunter.shot', audience: 'public', text: '6号开枪带走2号。', payload: { shooter: 6, target: 2, role: 'hunter' } },
   ];
   const pScript = buildVideoScript(projectGod(game.state, events), { roomId: 'r1', status: 'ended', paused: false, viewer: 'host', presetName: '九人', seats: game.state.players.map((p) => ({ seat: p.seat, name: p.name, controller: 'ai', model: 'gpt-6.2-sol' })), publicModelLabels: false });
-  expect(pScript.cast.every((c) => !('modelLabel' in c))).toBe(true);
+  expect(pScript.cast.every((c) => c.modelLabel === 'gpt-6.2-sol')).toBe(true);
   const publicRoom: RoomBrief = { roomId: 'r1', status: 'ended', paused: false, viewer: 'host', presetName: '九人', publicModelLabels: true,
     seats: game.state.players.map((p) => ({ seat: p.seat, name: p.name, controller: 'ai', model: 'gpt-6.2-sol', ...(p.seat === 1 ? { modelLabel: 'gpt-6.2-sol' } : {}) })) };
   const publicCast = buildVideoScript(projectGod(game.state, events), publicRoom).cast;
-  expect(publicCast[0].modelLabel).toBe('gpt-6.2-sol'); expect(publicCast[1]).not.toHaveProperty('modelLabel');
+  expect(publicCast.every(c => c.modelLabel === 'gpt-6.2-sol')).toBe(true);
   expect(buildVideoScript(projectGod(game.state, events), { ...publicRoom, publicModelLabels: false }).cast[0].modelLabel).toBe('gpt-6.2-sol');
   const playerState = replay({ ...pScript, perspective: 'player', playerSeat: 7, cast: pScript.cast.map((c) => c.seat === 7 ? c : { ...c, role: 'unknown' }), publicRoles: game.state.rules.roles, events: pScript.events.filter((e) => e.audience === 'public') } as any, 6);
   expect(playerState.sheriff).toBe(3);
@@ -225,15 +220,15 @@ it('授权模型简称、票型归一化、席号提及与回放状态兼容新�
   const configuredRoom = { seats: [{ seat: 1, controller: 'ai', model: 'openai/gpt-6.2-sol' }] };
   const bareCast = [{ seat: 1, name: '1号', role: 'villager', roleName: '平民', factionName: '好人', voiceKey: 'seat-1' }];
   const baseMetadata = { roomId: 'r1', ruleCard: '规则', cast: bareCast };
-  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'player', version: 1 }).seats[0].model).toBeNull();
-  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'player', version: 2, publicModelLabels: true }).seats[0].model).toBeNull();
-  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'god', version: 2, publicModelLabels: false }).seats[0].model).toBe('gpt-6.2-sol');
-  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'god', version: 1 }).seats[0].model).toBe('gpt-6.2-sol');
+  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'player', version: 1 }).seats[0].model).toBe('openai/gpt-6.2-sol');
+  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'player', version: 2, publicModelLabels: true }).seats[0].model).toBe('openai/gpt-6.2-sol');
+  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'god', version: 2, publicModelLabels: false }).seats[0].model).toBe('openai/gpt-6.2-sol');
+  expect(publicationMetadata(configuredRoom, { ...baseMetadata, perspective: 'god', version: 1 }).seats[0].model).toBe('openai/gpt-6.2-sol');
   const permitted = { ...baseMetadata, perspective: 'player', version: 2, publicModelLabels: true, cast: [{ ...bareCast[0], controller: 'ai', modelLabel: 'gpt-6.2-astra' }] };
   expect(publicationMetadata(configuredRoom, permitted).seats[0].model).toBe('gpt-6.2-astra');
-  expect(publicationMetadata(configuredRoom, { ...permitted, publicModelLabels: false }).seats[0].model).toBeNull();
+  expect(publicationMetadata(configuredRoom, { ...permitted, publicModelLabels: false }).seats[0].model).toBe('gpt-6.2-astra');
   expect(publicationMetadata(configuredRoom, { ...permitted, perspective: 'god', publicModelLabels: false }).seats[0].model).toBe('gpt-6.2-astra');
-  expect(publicationMetadata(configuredRoom, { ...permitted, cast: [{ ...permitted.cast[0], modelLabel: 'customer-secret' }] }).seats[0].model).toBeNull();
+  expect(publicationMetadata(configuredRoom, { ...permitted, cast: [{ ...permitted.cast[0], modelLabel: 'Customer/Custom' }] }).seats[0].model).toBe('Customer/Custom');
 
   const facts: Fact[] = [
     { sourceSeq: 1, day: 1, phase: 'night', type: 'witch.poison', audience: [5], spoken: true, text: '女巫私有毒药', data: { target: 2 } },
@@ -254,12 +249,16 @@ it('授权模型简称、票型归一化、席号提及与回放状态兼容新�
     const v1 = buildPlayerVideo(rec, 'v1room', 7, { version: 1 });
     rec.seats[0] = { ...rec.seats[0], adapter: 'openai_compatible', model: 'openai/gpt-6.2-sol' };
     rec.seats[1] = { ...rec.seats[1], adapter: 'openai_compatible', model: 'gpt-6.2-sol-customer-secret' };
-    expect(buildPlayerVideo(rec, 'v1room', 7).cast.every((c) => !('modelLabel' in c))).toBe(true);
-    rec.publicModelLabels = true;
-    const allowedRoster = buildPlayerVideo(rec, 'v1room', 7).cast;
-    expect(allowedRoster[0].modelLabel).toBe('gpt-6.2-sol'); expect(allowedRoster[1]).not.toHaveProperty('modelLabel');
     rec.publicModelLabels = false;
-    writeFileSync(join(tmp, 'exports', 'v1room-player-7-video-script.json'), JSON.stringify(v1));
+    const allowedRoster = buildPlayerVideo(rec, 'v1room', 7).cast;
+    expect(allowedRoster[0].modelLabel).toBe('openai/gpt-6.2-sol');
+    expect(allowedRoster[1].modelLabel).toBe('gpt-6.2-sol-customer-secret');
+    const exported = join(tmp, 'exports', 'v1room-player-7-video-script.json');
+    writeFileSync(join(tmp, 'rooms', 'v1room.json'), JSON.stringify(rec));
+    const current = buildPlayerVideo(rec, 'v1room', 7);
+    writeFileSync(exported, JSON.stringify({ ...current, publicModelLabels: false, cast: current.cast.map(({ modelLabel, ...seat }) => seat) }));
+    expect((await loadScript({ roomId: 'v1room', dataDir: tmp, playerSeat: 7 })).cast[0].modelLabel).toBe(rec.seats[0].model);
+    writeFileSync(exported, JSON.stringify(v1));
     await expect(loadScript({ roomId: 'v1room', dataDir: tmp, playerSeat: 7 })).resolves.toMatchObject({ version: 1, playerSeat: 7 });
     writeFileSync(join(tmp, 'exports', 'v1room-player-7-video-script.json'), JSON.stringify({ ...v1, cast: v1.cast.map((c) => ({ ...c, role: 'seer' })) }));
     await expect(loadScript({ roomId: 'v1room', dataDir: tmp, playerSeat: 7 })).rejects.toThrow();

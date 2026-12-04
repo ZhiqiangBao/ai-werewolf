@@ -6,8 +6,6 @@ export const uiMessages: [string, string, string][] = [
   ['收起版型列表', 'Close setup list', '配役一覧を閉じる'],
   ['{0} 种', '{0} setups', '{0} 種類'],
   ['选择版型后继续配置房间', 'Choose a setup to configure your room', '配役を選んで部屋の設定へ進みます'],
-  ['公开模型简称', 'Show model labels publicly', 'モデルの略称を公開'],
-  ['开启后，玩家和观众可看到真实 AI 席位的模型简称。', 'Players and spectators can see model labels for real AI seats when enabled.', 'オンにすると、プレイヤーと観戦者に実際の AI 席のモデル略称が表示されます。'],
   ['进入剧场', 'Enter theater', 'シアターに入る'],
   ['退出剧场', 'Exit theater', 'シアターを終了'],
   ['跳到下一条', 'Skip to next', '次へスキップ'],

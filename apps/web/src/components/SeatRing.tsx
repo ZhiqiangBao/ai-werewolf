@@ -28,11 +28,8 @@ function seatControllerText(room: RoomBrief, seatNumber: number, t: ReturnType<t
   const seat = room.seats.find((entry) => entry.seat === seatNumber);
   if (!seat) return t('未知');
   if (seat.controller === 'human') return t('真人');
-  if (room.viewer === 'host') {
-    if (seat.model === null) return t('模拟玩家');
-    if (seat.model) return seat.model;
-  }
-  return seat.modelLabel || 'AI';
+  if (seat.model === null || seat.modelLabel === null) return t('模拟玩家');
+  return seat.model || seat.modelLabel || 'AI';
 }
 
 export function SeatRing({ projection: p, room, catalog, roles, deaths = [], effectScope }: Props) {

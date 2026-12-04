@@ -1,6 +1,6 @@
 import { allRoles } from '../../packages/engine/src/index';
 import { drawDeathMarks } from './death-overlay';
-import { formatModelShortName } from './model-labels';
+import { modelName } from './model-labels';
 import { normalizeVoteResult } from './vote-display';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -102,13 +102,13 @@ const paths: Record<string, string> = {
   sparkle: 'M13 2 16 10 24 13 16 16 13 24 10 16 2 13 10 10 13 2Z',
 };
 
-export const sceneVersion = 'moon-village-video-v26-seat-emblems';
+export const sceneVersion = 'moon-village-video-v27-full-model-names';
 
 /** Keep the complete, authorized model identifier legible within a seat plaque. */
 export function modelLabelLines(label: string, maxWidth: number, measure: (value: string) => number): string[] {
   const lines: string[] = [];
   let line = '';
-  for (const part of label.match(/[^-]+-?/g) ?? []) {
+  for (const part of label.match(/[^-]+-?|-+/g) ?? []) {
     if (line && measure(line + part) > maxWidth) { lines.push(line); line = ''; }
     for (const character of part) {
       if (line && measure(line + character) > maxWidth) { lines.push(line); line = ''; }
@@ -313,8 +313,10 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       round(left + 40, top + 90, 81, 29, 10, '#132d37', tint, 1);
       text(t(state.alignments.get(c.seat) === 'wolf' ? '狼人' : '好人'), left + 80, top + 105, 16, tint, true, 'center', 75);
     }
-    round(left - 10, top + 125, 136, 33, 12, 'rgba(12,31,41,.93)', 'rgba(225,198,150,.38)');
-    text(c.name, x, top + 141, 21, alive ? '#fff2d9' : '#a6adb3', true, 'center', 122);
+    const model = modelName(c.modelLabel);
+    round(left - 10, top + 125, 136, model ? 42 : 33, 12, 'rgba(12,31,41,.93)', 'rgba(225,198,150,.38)');
+    if (model) text(model, x, top + 134, 14, '#dfd2ac', 'mono', 'center', 126);
+    text(c.name, x, top + (model ? 154 : 141), 21, alive ? '#fff2d9' : '#a6adb3', true, 'center', 122);
     if (state.sheriff === c.seat) {
       round(left - 25, top - 29, 58, 58, 18, '#f6d693', '#fff3c7', 2.5);
       icon('badge', left - 16, top - 21, 41, '#70511e');
@@ -327,7 +329,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
     }
     if (active) {
       const pillX = cos > .8 ? left - 128 : cos < -.8 ? left + 128 : left - 2;
-      const pillY = Math.abs(cos) > .8 ? top + 36 : sin < 0 ? top + 166 : top - (state.election && state.candidates.has(c.seat) ? 83 : 53);
+      const pillY = Math.abs(cos) > .8 ? top + 36 : sin < 0 ? top + (model ? 170 : 166) : top - (state.election && state.candidates.has(c.seat) ? 83 : 53);
       round(pillX, pillY, 122, 40, 16, '#225c50', '#a0f5d1', 2);
       icon('mic', pillX + 8, pillY + 7, 27, '#b9ffe4');
       text(t('发言中'), pillX + 78, pillY + 21, 21, '#dcffed', true, 'center', 80);
@@ -480,7 +482,7 @@ export async function createSceneRenderer(script: Script, options?: SceneRendere
       text(t(state.alignments.get(c.seat) === 'wolf' ? '狼人' : '好人'), left + (size + 43) / 2, badgeY + 17, 21, tint, true, 'center', size - 50);
     }
     const nameY = top + size + 6;
-    const modelLabel = (script.perspective === 'god' || script.publicModelLabels === true) ? formatModelShortName(c.modelLabel) : null;
+    const modelLabel = modelName(c.modelLabel);
     g.font = fontSpec(18, 'mono');
     const modelLines = modelLabel ? modelLabelLines(modelLabel, size - 6, value => g.measureText(value).width) : [];
     round(left - 4, nameY, size + 8, 33 + modelLines.length * 22, 9, '#152822ed');

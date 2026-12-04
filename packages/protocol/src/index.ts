@@ -14,7 +14,7 @@ import type { ApiProtocol, TokenUsage } from './api';
 export { eventPurpose, gameRecordEvents, buildVideoScript, recordedBadgeOutcome, projectNightRound, nightRoundSummary } from './recording';
 export { videoChaptersFromEvents } from './video-chapters';
 export type { VideoScriptEntry } from './recording';
-export { formatModelShortName, authorizedSeatModelLabel, seatControlLabel, summarizeModelRoster } from './model-labels';
+export { modelName, seatModelName, formatModelShortName, authorizedSeatModelLabel, seatControlLabel, summarizeModelRoster } from './model-labels';
 export type { SeatModelSource, ModelRosterKind, ModelRosterSummary } from './model-labels';
 export { normalizeVoteResult } from './vote-display';
 export type { NormalizedVoter, NormalizedVoteRow, NormalizedVoteResult } from './vote-display';
@@ -462,7 +462,7 @@ export interface RoomSetupView {
   locale?: string;
   roomId: string;
   avatarStyle?: AvatarStyleId;
-  /** 是否在非房主视角和单玩家导出中公开席位模型简称；默认关闭。 */
+  /** 兼容旧客户端的显示标志。所有视角均显示模型全名。 */
   publicModelLabels?: boolean;
   status: 'setup' | 'running' | 'ended';
   paused: boolean;
@@ -485,6 +485,7 @@ export interface RoomSetupInput {
   /** 对局语言；旧存档缺省为 zh-CN。 */
   locale?: string;
   avatarStyle?: AvatarStyleId;
+  /** 兼容旧请求；此字段不再控制模型名显示。 */
   publicModelLabels?: boolean;
   presetId?: string;
   ruleValues?: Record<string, RuleValue>;
@@ -505,13 +506,13 @@ export interface CreateRoomResult {
 
 export type ViewerRole = 'host' | 'seat' | 'spectator';
 
-/** 房间状态和座位信息；实际模型仅提供给房主，不含身份或连接凭证。 */
+/** 房间状态和座位信息，包含真实 AI 的模型全名。 */
 export interface RoomBrief {
   /** 对局语言；旧存档缺省为 zh-CN。 */
   locale?: string;
   roomId: string;
   avatarStyle?: AvatarStyleId;
-  /** 是否在非房主视角公开席位模型简称；默认关闭。 */
+  /** 兼容旧客户端的显示标志，当前返回 true。 */
   publicModelLabels?: boolean;
   status: 'setup' | 'running' | 'ended';
   paused: boolean;
@@ -524,7 +525,7 @@ export interface RoomBrief {
     controller: Controller;
     /** 仅房主可见的 AI 座位模型名；null 表示模拟玩家。 */
     model?: string | null;
-    /** 经授权裁剪后的公开展示模型简称（仅房主或已开启 publicModelLabels 时返回）。 */
+    /** 各视角公开显示的完整模型 ID，保留配置中的前缀与大小写。 */
     modelLabel?: string | null;
   }[];
   participants?: HumanParticipant[];

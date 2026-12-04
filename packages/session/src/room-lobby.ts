@@ -71,7 +71,6 @@ export class RoomLobbyService {
     const rec: RoomRecord = {
       id: randomBytes(5).toString('hex'),
       avatarStyle,
-      publicModelLabels: input.publicModelLabels === true,
       locale,
       ...(uiLocale ? { uiLocale } : {}),
       createdAt: this.now(),
@@ -101,7 +100,6 @@ export class RoomLobbyService {
   cloneSetup(src: RoomReadRecord, rec: RoomLobbyRecord): void {
     Object.assign(rec, {
       avatarStyle: src.avatarStyle,
-      publicModelLabels: src.publicModelLabels === true,
       locale: src.rules?.locale ?? src.locale ?? DEFAULT_GAME_LOCALE,
       ...(src.uiLocale ? { uiLocale: src.uiLocale } : {}),
       presetId: src.presetId,
@@ -127,7 +125,6 @@ export class RoomLobbyService {
     if (input.locale !== undefined && !isGameLocale(input.locale)) throw new ApiFailure(400, 'BAD_REQUEST', '不支持的对局语言', { key: '不支持的对局语言' });
     const previousRules = buildRuleCard(buildRules(rec.presetId, rec.ruleValues, { locale: rec.locale }));
     if (input.locale !== undefined) rec.locale = input.locale;
-    if (input.publicModelLabels !== undefined) rec.publicModelLabels = input.publicModelLabels;
     if (input.presetId !== undefined && input.presetId !== rec.presetId) {
       let roles: string[];
       try {

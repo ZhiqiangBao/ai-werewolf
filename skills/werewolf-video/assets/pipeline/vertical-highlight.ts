@@ -192,7 +192,7 @@ export async function makeVertical(sourcePath: string, selectionPath: string | u
   const scenes = chosen.map(c => ({ ...c.clip, frames: c.frames }));
   // A bound identity allows only the same inputs and settings to reuse this directory.
   const relicHashes = layout === 'war-report' ? await Promise.all(['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
-  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'vertical-view-v5' : 'vertical-view-v11-war-report', ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes, portraitEffectRevision } : {}), stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
+  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'vertical-view-v6-model-names' : 'vertical-view-v11-war-report', ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes, portraitEffectRevision } : {}), stillSceneRevision, source: hash(sourceBytes), selection, encoding, locale: process.env.VIDEO_LOCALE, clips: chosen.map(c => ({ id: c.clip.id, frames: c.frames, alignment: c.alignment, captions: c.captions })) }));
   if (!full && !sample) { await mkdir(output, { recursive: false }); }
   else {
     await mkdir(output, { recursive: true });

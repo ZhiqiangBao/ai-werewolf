@@ -1,6 +1,6 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { authorizedSeatModelLabel, buildVideoScript, type RoomBrief } from '@werewolf/protocol';
+import { seatModelName, buildVideoScript, type RoomBrief } from '@werewolf/protocol';
 import { projectGod } from '@werewolf/engine';
 import type { RoomRecord } from '../src/store';
 import { buildPlayerVideo } from '../src/player-video';
@@ -20,10 +20,9 @@ const script = seatArg === undefined ? (() => {
     viewer: 'host',
     status: record.status,
     paused: record.paused,
-    publicModelLabels: record.publicModelLabels === true,
     presetName: projection.presetName,
     seats: record.seats.map((s) => {
-      const modelLabel = authorizedSeatModelLabel({ controller: s.controller, adapter: s.adapter, model: s.model }, true);
+      const modelLabel = seatModelName(s);
       return {
         seat: s.seat,
         name: s.name,

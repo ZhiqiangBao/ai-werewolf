@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { resolve, join } from 'node:path';
+import { seatModelName } from './model-labels';
+import type { RoomRecord } from '../../packages/session/src/store';
 import { videoChaptersFromEvents } from './video-chapters';
 import type { VoiceProfile, AudioMeta } from './qwen';
 import type { VoiceControl } from './tts-types';
@@ -25,15 +28,34 @@ export async function loadScript(context?: { roomId: string; dataDir: string; pl
   if (seat && !/^[1-9][0-9]*$/.test(seat)) throw Error('Invalid player seat');
   const script = JSON.parse(await readFile(join(root, 'exports', `${room}${seat ? `-player-${seat}` : ''}-video-script.json`), 'utf8')) as Script & { hosting?: { version: number; fallbackSeqs: number[] } };
   if (script.roomId !== room || script.status !== 'ended' || (seat ? script.perspective !== 'player' || script.playerSeat !== Number(seat) : script.perspective !== 'god')) throw Error('Expected the completed, authorized view script');
+  const recordFile = join(root, 'rooms', `${room}.json`);
+  const record: RoomRecord | undefined = seat || existsSync(recordFile) ? JSON.parse(await readFile(recordFile, 'utf8')) : undefined;
+  if (seat) {
+    const { buildPlayerVideo } = await import('../../packages/session/src/player-video');
+    if (!record || (script.version !== 1 && script.version !== 2)) throw Error('Unsupported player export script version');
+    const expected = buildPlayerVideo(record, room, Number(seat), { version: script.version });
+    // 替换旧版可省略或缩写的名称，其他字段仍逐项核对本席历史投影。
+    if (script.version === 2) {
+      script.publicModelLabels = true;
+      script.cast = script.cast.map(({ modelLabel: _old, ...entry }, i) => {
+        const modelLabel = expected.cast[i]?.modelLabel;
+        return modelLabel ? { ...entry, modelLabel } : entry;
+      });
+    }
+    if (!isDeepStrictEqual(script, JSON.parse(JSON.stringify(expected)))) throw Error('Player export does not match the current authorized projection');
+  }
+  if (record && (!seat || script.version === 1)) {
+    script.cast = script.cast.map((entry) => {
+      const config = record.seats?.find(s => s.seat === entry.seat);
+      if (!config) return entry;
+      const { modelLabel: _old, ...rest } = entry;
+      const modelLabel = seatModelName(config);
+      return modelLabel ? { ...rest, modelLabel } : rest;
+    });
+  }
   if (script.perspective === 'god' && script.hosting?.version === 1) {
     const { hosting, ...source } = script;
     return { ...source, chapters: videoChaptersFromEvents(source.events, source.locale, new Set(hosting.fallbackSeqs)) };
-  }
-  if (seat) {
-    const { buildPlayerVideo } = await import('../../packages/session/src/player-video');
-    const record = JSON.parse(await readFile(join(root, 'rooms', `${room}.json`), 'utf8'));
-    if (script.version !== 1 && script.version !== 2) throw Error('Unsupported player export script version');
-    if (JSON.stringify(script) !== JSON.stringify(buildPlayerVideo(record, room, Number(seat), { version: script.version }))) throw Error('Player export does not match the current authorized projection');
   }
   return script;
 }

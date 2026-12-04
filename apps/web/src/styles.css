@@ -432,7 +432,7 @@ details.panel > summary { cursor: pointer; color: var(--text); }.rulecard { font
 .table-center:has(.table-action) { width: min(48%, 460px); pointer-events: auto; }
 .table-action { color: #fff8e8; background: #10232be8; border: 1px solid #d9c18a99; border-radius: 10px; padding: 10px 14px; text-shadow: none; overflow-wrap: anywhere; }
 .table-action { font-size: clamp(15px, 1.5vw, 22px); font-weight: 700; }
-.seat-control { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px; }
+.seat-control { display: block; max-width: 100%; overflow-wrap: anywhere; white-space: normal; font-size: 10px; line-height: 14px; }
 .theater-mode { max-width: none; }
 .theater-mode .theater-secondary { display: none; }
 @media (min-width: 1251px) { .game { grid-template-columns: minmax(0, 1fr) 400px; } }

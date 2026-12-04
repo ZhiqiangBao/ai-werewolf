@@ -349,33 +349,33 @@ it('任一座位存档损坏时整房拒绝恢复和覆盖，修复后可完整�
   }
 });
 
-it('公开模型简称默认关闭、按受众过滤 SSE，且再来一局与旧存档兼容', () => {
+it('各视角默认显示模型全名，SSE、再来一局与旧房间均适用', () => {
   const dir = mkdtempSync(join(tempRoot, tempPrefix));
   const store = new FileStore(dir);
   let manager = new RoomManager({ store, secrets: SecretBox.ephemeral(), tickMs: 0 });
   try {
     const created = manager.createRoom({ presetId: 'classic9' });
     const setup0 = manager.getSetup(created.roomId, created.hostToken);
-    expect(setup0.publicModelLabels).toBe(false);
+    expect(setup0.publicModelLabels).toBe(true);
     expect(setup0.seats).toHaveLength(9);
-    expect(manager.view(created.roomId, setup0.tokens.spectator).room.publicModelLabels).toBe(false);
+    expect(manager.view(created.roomId, setup0.tokens.spectator).room.publicModelLabels).toBe(true);
 
     let specUpdates = 0;
     const unsubSpec = manager.subscribe(created.roomId, setup0.tokens.spectator, () => { specUpdates++; });
     manager.updateSetup(created.roomId, created.hostToken, {
       seats: [{ seat: 1, controller: 'ai', adapter: 'openai_compatible', baseUrl: 'https://api.example/v1', model: 'openai/gpt-6.2-sol', apiKey: 'sk-secret-123' }],
     });
-    expect(specUpdates).toBe(0);
+    expect(specUpdates).toBe(1);
     const hostView = manager.view(created.roomId, created.hostToken);
-    expect(hostView.room.seats[0]).toMatchObject({ model: 'openai/gpt-6.2-sol', modelLabel: 'gpt-6.2-sol' });
+    expect(hostView.room.seats[0]).toMatchObject({ model: 'openai/gpt-6.2-sol', modelLabel: 'openai/gpt-6.2-sol' });
     expect(manager.view(created.roomId, setup0.tokens.spectator).room.seats[0]).not.toHaveProperty('model');
-    expect(manager.view(created.roomId, setup0.tokens.spectator).room.seats[0]).not.toHaveProperty('modelLabel');
+    expect(manager.view(created.roomId, setup0.tokens.seats[1].token).room.seats[0].modelLabel).toBe('openai/gpt-6.2-sol');
 
-    manager.updateSetup(created.roomId, created.hostToken, { publicModelLabels: true });
+    manager.updateSetup(created.roomId, created.hostToken, { publicModelLabels: false });
     expect(specUpdates).toBe(1);
     const specView = manager.view(created.roomId, setup0.tokens.spectator);
     expect(specView.room.publicModelLabels).toBe(true);
-    expect(specView.room.seats[0]).toEqual({ seat: 1, name: specView.room.seats[0].name, controller: 'ai', modelLabel: 'gpt-6.2-sol' });
+    expect(specView.room.seats[0]).toEqual({ seat: 1, name: specView.room.seats[0].name, controller: 'ai', modelLabel: 'openai/gpt-6.2-sol' });
 
     const cloned = manager.cloneRoom(created.roomId, created.hostToken);
     expect(manager.getSetup(cloned.roomId, cloned.hostToken).publicModelLabels).toBe(true);
@@ -384,12 +384,12 @@ it('公开模型简称默认关闭、按受众过滤 SSE，且再来一局与旧
     manager.dispose();
     const roomFile = join(dir, 'rooms', `${created.roomId}.json`);
     const rawSaved = JSON.parse(readFileSync(roomFile, 'utf8'));
-    delete rawSaved.publicModelLabels;
+    rawSaved.publicModelLabels = false;
     const legacyText = JSON.stringify(rawSaved);
     writeFileSync(roomFile, legacyText);
 
     manager = new RoomManager({ store: new FileStore(dir), secrets: SecretBox.ephemeral(), tickMs: 0 });
-    expect(manager.getSetup(created.roomId, created.hostToken).publicModelLabels).toBe(false);
+    expect(manager.view(created.roomId, setup0.tokens.spectator).room.seats[0].modelLabel).toBe('openai/gpt-6.2-sol');
     expect(readFileSync(roomFile, 'utf8')).toBe(legacyText);
   } finally {
     manager.dispose();

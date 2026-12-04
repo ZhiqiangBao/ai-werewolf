@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SKRSContext2D } from '@napi-rs/canvas';
-import { formatModelShortName } from './model-labels';
+import { modelName } from './model-labels';
 import type { Cast, Clip, Script, TimedClip } from './project';
 import { replay } from './replay';
 import { actionCardForClip, actionCardLabel, drawActionCard } from './action-card';
@@ -28,10 +28,6 @@ export function portraitVisibleRole(player: Pick<Cast, 'seat' | 'role'>, reveale
   return typeof role === 'string' && role.trim() && role !== 'unknown' ? role : undefined;
 }
 
-/** Only show a safe model label from this edition's authorized cast projection. */
-export function portraitModelLabel(script: Pick<Script, 'perspective' | 'publicModelLabels'>, player: Pick<Cast, 'modelLabel'>) {
-  return script.perspective === 'god' || script.publicModelLabels === true ? formatModelShortName(player.modelLabel) : null;
-}
 
 /** Aggregate totals and individual ballot weights are never inferred from a voter count. */
 export function verticalVoteRows(vote: Record<string, any>, locale: string): string[] {
@@ -202,6 +198,8 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       badge(alignment, 810 - width, 1008, width, 36);
     }
     g.font = '30px VideoSans'; g.lineWidth = 5; g.strokeStyle = '#111927'; g.fillStyle = '#e7ebe5';
+    const model = modelName(player.modelLabel);
+    if (model) warText(g, model, 540, 1186, 27, 680);
     g.strokeText(player.name, 540, 1225, 600); g.fillText(player.name, 540, 1225, 600);
     if (state.sheriff === player.seat) {
       g.save(); g.translate(800, 525); g.beginPath();
@@ -249,7 +247,10 @@ export async function verticalScene(clip: Clip, theme: string, script: Script, s
       g.save(); g.font = 'bold 27px VideoSans';
       const width = Math.min(180, g.measureText(label).width + 16);
       g.fillStyle = 'rgba(9,15,28,.88)'; g.beginPath(); g.roundRect(x - width / 2, y + 31, width, 36, 8); g.fill();
-      at(label, x, y + 58, 27, width - 12); g.restore();
+      at(label, x, y + 58, 27, width - 12);
+      const model = modelName(player.modelLabel);
+      if (model) at(model, x, y + 80, 18, 166);
+      g.restore();
     });
     if (Array.isArray(recordedVote?.rows)) {
       const title = recordedVote.kind === 'sheriff' ? (recordedVote.round > 1 ? t('警长补充投票') : t('警长投票')) : recordedVote.kind === 'exile' ? t('放逐投票') : t('投票');
@@ -304,8 +305,8 @@ function statusPosition(index: number, count: number) {
 function warText(g: SKRSContext2D, text: string, x: number, y: number, size: number, width: number, color = '#f3eee1') {
   g.font = `bold ${size}px VideoSans`; g.textAlign = 'center'; g.textBaseline = 'middle';
   while (g.measureText(text).width > width && size > 11) { size--; g.font = `bold ${size}px VideoSans`; }
-  if (color !== '#33291c') { g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(9,20,27,.85)'; g.strokeText(text, x, y); }
-  g.fillStyle = color; g.fillText(text, x, y);
+  if (color !== '#33291c') { g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(9,20,27,.85)'; g.strokeText(text, x, y, width); }
+  g.fillStyle = color; g.fillText(text, x, y, width);
 }
 function titleLines(g: SKRSContext2D, text: string, max: number): string[] {
   const parts = text.match(/(?:\d+(?:\.\d+)?(?:★)?(?:\(\d+(?:\.\d+)?\))?号?|[\s\S])/gu) ?? [];
@@ -355,8 +356,10 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
     if (!alive) { g.save(); g.beginPath(); g.arc(px + diameter / 2, py + diameter / 2, diameter / 2, 0, Math.PI * 2); g.clip(); g.fillStyle = 'rgba(16,20,25,.68)'; g.fillRect(px, py, diameter, diameter); g.restore(); }
     g.beginPath(); g.arc(px + diameter / 2, py + diameter / 2, diameter / 2, 0, Math.PI * 2); g.lineWidth = player.seat === clip.seat && isPlayerSpeech(clip) ? 4 : 2; g.strokeStyle = player.seat === clip.seat && isPlayerSpeech(clip) ? '#f4d795' : alive ? '#d5e9db' : '#b0aaa6'; g.stroke();
     if (!alive) drawDeathMarks(g as unknown as CanvasRenderingContext2D, state.deaths.get(player.seat) ?? ['other'], px, py, diameter);
+    const model = modelName(player.modelLabel);
     warBackdrop(g, px - 2, py + diameter - 3, diameter + 4, 38, 'rgba(11,27,31,.94)');
-    warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''} · ${player.name}`, px + diameter / 2, py + diameter + 16, 27, diameter - 10, alive ? '#f0e9d3' : '#b2b2ae');
+    if (model) warText(g, model, px + diameter / 2, py + diameter + 26, 16, diameter - 4);
+    warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''} · ${player.name}`, px + diameter / 2, py + diameter + (model ? 8 : 16), model ? 20 : 27, diameter - 10, alive ? '#f0e9d3' : '#b2b2ae');
   });
   // A relayed action is voiced by its seat, so that seat's portrait carries the first-person line.
   if (focalSeat !== undefined) {
@@ -378,7 +381,7 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
         const roleX = x + size * .9 - roleW; warBackdrop(g, roleX, badgeY, roleW, badgeH, '#dfc080');
         warText(g, t(state.alignments.get(seat) === 'wolf' ? '狼人' : '好人'), roleX + roleW / 2, badgeY + badgeH / 2, 24, roleW - 8, '#33291c');
       }
-      const model = portraitModelLabel(script, player);
+      const model = modelName(player.modelLabel);
       if (card?.result && splitTarget === undefined) {
         // Keep the inspected player's name on their portrait. The subtitle below names the seer.
         const width = size * .58, height = size * .13;
@@ -424,6 +427,8 @@ async function verticalWarScene(clip: Clip, theme: string, script: Script, story
         if (!alive) { g.save(); g.beginPath(); g.roundRect(px, py, size, size, size * .11); g.clip(); g.fillStyle = 'rgba(12,18,23,.62)'; g.fillRect(px, py, size, size); g.restore(); }
         g.beginPath(); g.roundRect(px, py, size, size, size * .11); g.lineWidth = 2; g.strokeStyle = alive ? '#e8d29b' : '#929b9a'; g.stroke();
         warBackdrop(g, px, py + size - 34, size, 34, 'rgba(10,25,28,.94)');
+        const model = modelName(player.modelLabel);
+        if (model) warText(g, model, x, py + size + 12, 17, size);
         warText(g, `${player.seat}${state.sheriff === player.seat ? '★' : ''} · ${player.name}`, x, py + size - 17, 24, size - 10, alive ? '#fff2d0' : '#b9c1bf');
         const role = portraitVisibleRole(player, state.revealed), alignment = state.alignments.get(player.seat);
         if (role || alignment) {
@@ -498,7 +503,7 @@ export async function writeVerticalMentionLayers(clip: Clip, theme: string, scri
 
 // The focal portrait is drawn at (315, 490) with side 450; the effect canvas is rendered for a
 // 350 px portrait and scaled by 900/700 so the same seat lands on it.
-export const portraitEffectRevision = 'portrait-layout-v7-seat-emblems';
+export const portraitEffectRevision = 'portrait-layout-v8-full-model-names';
 const PORTRAIT_EFFECT_SIZE = 350, PORTRAIT_EFFECT_SCALE = 900 / 700, PORTRAIT_FOCAL = { x: 315, y: 490 };
 
 /** Position and scaled size of the painted effect canvas in the 1080×1920 frame. */

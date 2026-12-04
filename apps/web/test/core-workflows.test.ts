@@ -27,7 +27,7 @@ import { buildHostedVideoScript } from '../src/video';
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => 'zh-CN' }));
 afterEach(() => vi.unstubAllGlobals());
 
-it('房主身份表、头像和座位详情显示实际模型名，非房主视图不包含私有模型名', async () => {
+it('房主身份表和所有视角的座位牌显示模型全名', async () => {
   const manager = new RoomManager({ store: new MemoryStore(), secrets: SecretBox.ephemeral(), tickMs: 0, adapters: { openai_compatible: mockAdapter } });
   try {
     const { roomId, hostToken } = manager.createRoom();
@@ -49,12 +49,13 @@ it('房主身份表、头像和座位详情显示实际模型名，非房主视�
     expect(rows[1]).toContain('</td><td class="muted">模拟玩家</td>');
     expect(rows[2]).toContain(`</td><td class="muted">${model}</td>`);
     expect(html).not.toContain('hidden-');
-    const ring = renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatRing, { room, projection, catalog: null, effectScope: 'labels' })));
-    expect(ring).toContain(`class="seat-control" title="${model}">${model}</span>`);
     const detail = renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatInspector, { room, selected: projection.seats[2], onClose() {} })));
     expect(detail).toContain(` · ${model}</span>`);
-    for (const token of [tokens.spectator, ...tokens.seats.slice(0, 3).map((entry) => entry.token)]) {
-      expect(manager.view(roomId, token).room.seats.every((seat) => !Object.hasOwn(seat, 'model'))).toBe(true);
+    for (const token of [hostToken, tokens.spectator, tokens.seats[0].token]) {
+      const view = manager.view(roomId, token);
+      const ring = renderToStaticMarkup(createElement(I18nProvider, null, createElement(SeatRing, { room: view.room, projection: view.projection!, catalog: null, effectScope: 'labels' })));
+      expect(ring).toContain(`class="seat-control" title="${model}">${model}</span>`);
+      expect(ring).not.toContain('hidden-');
     }
   } finally {
     manager.dispose();

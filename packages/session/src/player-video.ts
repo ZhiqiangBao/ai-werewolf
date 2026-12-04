@@ -1,4 +1,4 @@
-import { authorizedSeatModelLabel, buildVideoScript, type GodProjection, type RoomBrief, type Seat } from '@werewolf/protocol';
+import { seatModelName, buildVideoScript, type GodProjection, type RoomBrief, type Seat } from '@werewolf/protocol';
 import { projectSeat } from '@werewolf/engine';
 import type { RoomRecord } from './store';
 
@@ -15,18 +15,14 @@ export function buildPlayerVideo(record: RoomRecord, roomId: string, seat: Seat,
     god: { seed: '', pending: null, roles: projection.seats.map((s) => ({ seat: s.seat,
       role: s.seat === seat ? me.role : 'unknown', roleName: s.seat === seat ? me.roleName : '身份未知',
       factionName: s.seat === seat ? me.factionName : '', alive: s.alive })) } } as unknown as GodProjection;
-  const publicModelLabels = version === 2 && record.publicModelLabels === true;
   const room: RoomBrief = {
     roomId,
     viewer: 'host',
     status: record.status,
     paused: record.paused,
-    publicModelLabels,
     presetName: projection.presetName,
     seats: record.seats.map((s) => {
-      const modelLabel = publicModelLabels
-        ? authorizedSeatModelLabel({ controller: s.controller, adapter: s.adapter, model: s.model }, true)
-        : null;
+      const modelLabel = seatModelName(s);
       return {
         seat: s.seat,
         name: s.name,

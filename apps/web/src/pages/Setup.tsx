@@ -45,7 +45,6 @@ function applyLocal(s: RoomSetupView, input: RoomSetupInput): RoomSetupView {
     ...s,
     presetId: input.presetId ?? s.presetId,
     avatarStyle: input.avatarStyle ?? s.avatarStyle,
-    publicModelLabels: input.publicModelLabels ?? s.publicModelLabels,
     locale: input.locale ?? s.locale,
     timing: input.timing ?? s.timing,
     ruleValues: { ...s.ruleValues, ...input.ruleValues },
@@ -212,7 +211,6 @@ export function Setup({ roomId, token, onStarted }: { roomId: string; token: str
         <div className="setup-main">
           <PresetPicker locale={setup.locale} catalog={catalog} value={setup.presetId} onChange={(id) => void changePreset(id)} />
           <div className="panel row"><label htmlFor="game-language">{t('对局语言')}</label><select id="game-language" value={setup.locale ?? 'zh-CN'} onChange={(e) => patch({ locale: e.target.value }, 0)}>{(catalog.languages ?? gameLanguages()).filter((language) => isGameLocale(language.id)).map((language) => <option key={language.id} value={language.id}>{language.label}</option>)}</select><span className="small muted">{t('规则卡、法官通知与模型发言使用此语言，开局后固定。')}</span></div>
-          <div className="panel"><label className="row"><input type="checkbox" checked={setup.publicModelLabels === true} onChange={(e) => patch({ publicModelLabels: e.target.checked }, 0)} />{t('公开模型简称')}</label><p className="small muted">{t('开启后，玩家和观众可看到真实 AI 席位的模型简称。')}</p></div>
           <SeatsPanel
             setup={setup}
             catalog={catalog}

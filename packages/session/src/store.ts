@@ -25,7 +25,7 @@ export interface RoomRecord {
   uiLocale?: string;
   id: string;
   avatarStyle?: AvatarStyleId;
-  /** 是否在非房主视角和单玩家导出中公开席位模型简称；默认关闭。 */
+  /** 旧存档兼容字段。模型全名在所有视角公开。 */
   publicModelLabels?: boolean;
   createdAt: number;
   hostToken: string;

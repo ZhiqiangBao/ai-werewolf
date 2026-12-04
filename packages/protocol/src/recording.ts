@@ -1,5 +1,5 @@
 import { gameText } from './locale';
-import { authorizedSeatModelLabel } from './model-labels';
+import { seatModelName } from './model-labels';
 import { videoChaptersFromEvents } from './video-chapters';
 export type { VideoScriptEntry } from './video-chapters';
 import type { GameEvent, GodProjection, NightActionKind, NightActionRound, NightRoundKind, RoomBrief, Seat, Thought } from './index';
@@ -215,13 +215,11 @@ export function buildVideoScript(p: GodProjection, room: RoomBrief, options?: { 
   return {
     format: 'werewolf-video-script', version, perspective: 'god', timing: 'untimed',
     locale: p.locale ?? 'zh-CN', roomId: room.roomId, presetName: p.presetName, status: p.status,
-    ...(version === 2 ? { publicModelLabels: room.publicModelLabels === true } : {}),
+    ...(version === 2 ? { publicModelLabels: true } : {}),
     ruleCard: p.ruleCard,
     cast: p.god.roles.map((r) => {
       const seatBrief = room.seats.find((s) => s.seat === r.seat);
-      const modelLabel = version === 2 && seatBrief?.modelLabel
-        ? authorizedSeatModelLabel({ controller: seatBrief.controller, modelLabel: seatBrief.modelLabel }, true)
-        : null;
+      const modelLabel = version === 2 && seatBrief ? seatModelName(seatBrief) : null;
       return {
         seat: r.seat,
         name: p.seats.find((s) => s.seat === r.seat)?.name ?? gameText(p.locale, "{0}号", r.seat),

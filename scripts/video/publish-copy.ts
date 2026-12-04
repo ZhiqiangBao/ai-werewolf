@@ -1,7 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { authorizedSeatModelLabel, summarizeModelRoster } from '../../packages/protocol/src/model-labels';
+import { seatModelName, summarizeModelRoster } from '../../packages/protocol/src/model-labels';
 import { dataDir, loadScript, projectDir, type Script } from './project';
 
 import { actionVoiceCredits } from './hosting';
@@ -20,14 +20,11 @@ const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' 
 export function publicationMetadata(room: PublicationRoom, script: PublicationScript) {
   if (!script.ruleCard?.trim()) throw Error('Missing recorded rule card; export this match before creating publication details');
   let fromRoomConfigOnly = false;
-  const godView = script.perspective === 'god';
   const seats = script.cast.map((c) => {
-    const config = godView ? room.seats?.find((s) => s.seat === c.seat) : undefined;
+    const config = room.seats?.find((s) => s.seat === c.seat);
     const controller = c.controller ?? config?.controller ?? 'unknown';
-    const castLabel = (godView || script.publicModelLabels === true) && c.modelLabel ? authorizedSeatModelLabel({ controller, modelLabel: c.modelLabel }, true) : null;
-    const configLabel = godView && !castLabel && config
-      ? authorizedSeatModelLabel({ controller, adapter: config.adapter, model: config.model }, true)
-      : null;
+    const castLabel = seatModelName({ controller, modelLabel: c.modelLabel });
+    const configLabel = !castLabel && config ? seatModelName(config) : null;
     if (configLabel) fromRoomConfigOnly = true;
     const model = controller === 'human' ? null : (castLabel ?? configLabel);
     return { seat: c.seat, name: c.name, controller, model };
@@ -50,11 +47,11 @@ export function withPublicationDetails(copy: string, metadata: ReturnType<typeof
     ? `| ${s.seat} | ${cell(s.name)} | ${s.controller === 'human' ? 'Human' : s.model ? cell(s.model) : s.controller === 'ai' ? 'AI (model unknown)' : 'Unknown'} |`
     : `| ${s.seat}号 | ${cell(s.name)} | ${s.controller === 'human' ? '真人' : s.model ? cell(s.model) : s.controller === 'ai' ? 'AI（模型未记录）' : '未记录'} |`);
   const sourceNoteEn = metadata.fromRoomConfigOnly
-    ? 'Model short names reflect the saved room configuration for this match; human seats do not show unused model settings.'
-    : 'Model short names reflect the authorized match roster; human seats do not show unused model settings.';
+    ? 'Model names reflect the saved room configuration for this match; human seats do not show unused model settings.'
+    : 'Model names come from the recorded seat roster; human seats do not show unused model settings.';
   const sourceNoteZh = metadata.fromRoomConfigOnly
-    ? '模型简称依据本局存档配置列出；真人席位不展示其闲置的模型配置。'
-    : '模型简称按本局已授权名单列出；真人席位不展示其闲置的模型配置。';
+    ? '模型名称依据本局存档配置列出；真人席位不展示其闲置的模型配置。'
+    : '模型名称取自本局席位记录；真人席位不展示其闲置的模型配置。';
   const notes: string[] = [];
   if (metadata.recordedChoices) notes.push(english
     ? 'Voiced choices follow the actions recorded in this match.'
