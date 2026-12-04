@@ -270,7 +270,7 @@ pnpm models:migrate
 
 可选档位取决于模型与接口能力；只在支持时显示「极高」和「最高」。更换模型后，设置会保留兼容选项，不兼容时改用新模型支持的默认策略。
 
-GPT‑6.2 Sol、GPT‑6.1 Sol、GPT‑6.2 Astra、GPT‑6 Astra、GPT‑6.1 Terra 和 GPT‑6 Luna 使用 OpenAI 官方 Responses 接口时均有五档；其中仅 Terra 和 Luna 可关闭思考。
+在 OpenAI 官方 Responses 接口上，GPT‑6 Sol、GPT‑6.1 Sol、GPT‑6.2 Sol、GPT‑6 Astra、GPT‑6.2 Astra、GPT‑6.1 Terra 和 GPT‑6 Luna 均可选择 `low`、`medium`、`high`、`xhigh`、`max` 五档。GPT‑6 Sol、GPT‑6.1 Terra 和 GPT‑6 Luna 另外支持关闭思考。
 
 未手动选择时，支持轻度思考的模型默认使用轻度；没有轻度档时跟随模型。较深的思考可能需要更多时间，同一档位在不同模型上的效果也不相同。
 

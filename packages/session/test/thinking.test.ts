@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { API_PROTOCOLS } from '@werewolf/protocol';
 import { MemoryStore, RoomManager, SecretBox } from '../src/index';
 
-it('保存席位的 GPT-6 高档位后，测通将所选力度原样发给 Responses', async () => {
+it.each(['gpt-6-sol', 'gpt-6.2-sol'])('保存 %s 的五档思考强度后，测通将所选力度原样发给 Responses', async (model) => {
   const store = new MemoryStore(), secrets = SecretBox.ephemeral();
   let manager = new RoomManager({ store, secrets, tickMs: 0 });
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ status: 'completed', output: [
@@ -10,11 +10,11 @@ it('保存席位的 GPT-6 高档位后，测通将所选力度原样发给 Respo
   ] }));
   vi.stubGlobal('fetch', fetch);
   try {
-    const baseUrl = 'https://api.openai.com/v1', model = 'gpt-6.2-sol';
+    const baseUrl = 'https://api.openai.com/v1';
     const { roomId, hostToken } = manager.createRoom();
-    manager.updateSetup(roomId, hostToken, { seats: [{ seat: 1, adapter: 'openai_compatible', baseUrl, model, apiProtocol: 'responses', thinkingMode: 'high' }] });
-    for (const thinkingMode of ['high', 'xhigh', 'max'] as const) {
-      if (thinkingMode !== 'high') manager.updateSetup(roomId, hostToken, { seats: [{ seat: 1, thinkingMode }] });
+    manager.updateSetup(roomId, hostToken, { seats: [{ seat: 1, adapter: 'openai_compatible', baseUrl, model, apiProtocol: 'responses' }] });
+    for (const thinkingMode of ['low', 'medium', 'high', 'xhigh', 'max'] as const) {
+      manager.updateSetup(roomId, hostToken, { seats: [{ seat: 1, thinkingMode }] });
       manager.dispose();
       await manager.whenDisposed();
       manager = new RoomManager({ store, secrets, tickMs: 0 });
