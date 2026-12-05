@@ -141,6 +141,12 @@ export class Ctx {
       .map((p) => p.seat);
   }
 
+  recognizedWolfTeam(): Seat[] | undefined {
+    if (!this.opt<boolean>('wolf.knowTeammates')) return undefined;
+    if (this.rules.nightmareRecognitionVersion === 2 && !this.state.wolfTeamRecognized) return undefined;
+    return this.wolfTeam(false);
+  }
+
   modulesInGame(): RoleModule[] {
     return modulesIn(this.state.rules);
   }

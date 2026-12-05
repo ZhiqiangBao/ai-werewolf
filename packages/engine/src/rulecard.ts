@@ -170,8 +170,11 @@ export function buildRuleCard(rules: RuleSet): string {
   for (const phaseId of rules.nightOrder) {
     const mod = phaseOwner.get(phaseId);
     if (hasSharedWolfTeam && phaseId === 'werewolf') {
+      const recognitionRule = rules.nightmareRecognitionVersion === 2
+        ? '· 首夜狼队第一次睁眼时互认，随后按当夜规则行动。'
+        : '· 狼队成员互知队友座位，共同参与狼队夜间行动。';
       L.push(gameText(rules.locale, v['wolf.knowTeammates']
-        ? '· 狼队成员互知队友座位，共同参与狼队夜间行动。'
+        ? recognitionRule
         : '· 狼队：开局不提供队友名单；当夜参与狼队行动的玩家会看到彼此座位和投刀选择。'));
       L.push(gameText(rules.locale, Number(v['wolf.discussRounds']) > 0
         ? '· 多名狼队成员存活时，按座位号依次密谈 {0} 轮；只剩一人时直接提交刀口。'

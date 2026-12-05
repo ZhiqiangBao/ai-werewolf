@@ -124,8 +124,7 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
   const p = ctx.player(seat);
   const mod = ctx.roleOf(seat);
   const proj = base(state, renumber(events.filter(visibleTo(seat))), { kind: 'seat', seat });
-  const teammates =
-    mod.wolfTeam && ctx.opt<boolean>('wolf.knowTeammates') ? ctx.wolfTeam(false).filter((x) => x !== seat) : undefined;
+  const teammates = mod.wolfTeam ? ctx.recognizedWolfTeam()?.filter((x) => x !== seat) : undefined;
   const knowledge = dataReadable ? mod.knowledge?.(ctx, seat) ?? [] : [];
   const relationships = dataReadable ? knownRelationships(state, seat) : [];
   const abilityKnowledge = dataReadable ? (p.abilities ?? []).flatMap((a) => getAbility(a.definition).knowledge?.(ctx, seat, a) ?? []) : [];

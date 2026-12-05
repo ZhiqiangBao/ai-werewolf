@@ -57,6 +57,7 @@ export interface BuildRulesOptions {
   electionExplosionVersion?: 1 | 2;
   awakenedNightVersion?: 1 | 2 | 3;
   knightDuelVersion?: 1 | 2;
+  nightmareRecognitionVersion?: 1 | 2;
   /** 允许改动开局页不可改的选项（测试与自定义版型用）。 */
   allowFixed?: boolean;
   /** 自定义身份列表，覆盖版型自带的身份。 */
@@ -91,6 +92,7 @@ export function buildRules(
     electionExplosionVersion: opts.electionExplosionVersion ?? (opts.deathResolutionVersion === 1 ? 1 : 2),
     awakenedNightVersion,
     ...(roles.includes('knight') ? { knightDuelVersion: opts.knightDuelVersion ?? 2 } : {}),
+    ...(roles.includes('nightmare') ? { nightmareRecognitionVersion: opts.nightmareRecognitionVersion ?? 2 } : {}),
     presetId: preset.id,
     ...(preset.version ? { presetVersion: preset.version } : {}),
     presetName: opts.name ?? gameText(locale, preset.name),

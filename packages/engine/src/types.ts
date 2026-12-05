@@ -157,6 +157,8 @@ export interface GameState {
   election: ElectionState;
   dayState: DayState;
   night: NightState | null;
+  /** 延后互认的对局中，狼队已进入首个共同行动阶段。 */
+  wolfTeamRecognized?: boolean;
   pendingDeaths: PendingDeaths | null;
   lovers?: { seats: [Seat, Seat]; isThirdParty: boolean; cupid: Seat } | null;
   admirer?: { seat: Seat; target: Seat } | null;

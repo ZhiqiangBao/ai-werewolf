@@ -26,6 +26,12 @@ export function wolfKillFallbackTarget(ctx: Ctx, inheritor?: Seat): Seat | null 
   return wolfKillTargets(ctx, inheritor)[0] ?? null;
 }
 
+function announceWolfTeam(ctx: Ctx): void {
+  const team = ctx.recognizedWolfTeam();
+  if (!team?.length) return;
+  ctx.priv(team, 'wolf.team', gameText(ctx.rules.locale, '狼队成员：{0}。', seatList(team, ctx.rules.locale)), { wolves: team });
+}
+
 export const werewolf: RoleModule = {
   copiedAbility: 'wolf',
   id: 'werewolf',
@@ -83,20 +89,21 @@ export const werewolf: RoleModule = {
   },
 
   appendix(ctx, seat) {
-    if (!ctx.opt<boolean>('wolf.knowTeammates')) return [];
-    const team = ctx.wolfTeam(false);
+    const team = ctx.recognizedWolfTeam();
+    if (!team) return [];
     return [gameText(ctx.rules.locale, "狼队成员：{0}（含你自己）。目前存活：{1}。", seatList(team, ctx.rules.locale), seatList(team.filter((x) => ctx.isAlive(x)), ctx.rules.locale) || gameText(ctx.rules.locale, "无"))];
   },
 
-  setup(ctx) {
-    if (!ctx.opt<boolean>('wolf.knowTeammates')) return;
-    const team = ctx.wolfTeam(false);
-    ctx.priv(team, 'wolf.team', gameText(ctx.rules.locale, "狼队成员：{0}。", seatList(team, ctx.rules.locale)), { wolves: team });
-  },
+  setup: announceWolfTeam,
 
   steps: {
     'night:werewolf': {
       run(ctx, step) {
+        // 首次睁眼决定互认时点。失刀只跳过当夜密谈和袭击。
+        if (ctx.rules.nightmareRecognitionVersion === 2 && !ctx.state.wolfTeamRecognized) {
+          ctx.state.wolfTeamRecognized = true;
+          announceWolfTeam(ctx);
+        }
         const wolves = activeWolfTeam(ctx);
         const feared = ctx.state.night?.feared;
         if (feared !== null && feared !== undefined && ctx.roleOf(feared).faction === 'wolf') {

@@ -194,6 +194,8 @@ export interface RuleSet {
   awakenedNightVersion?: 1 | 2 | 3;
   /** 缺省／1 保留旧局本人发言时决斗；2 使用白天放逐讨论及投票前的即时决斗。 */
   knightDuelVersion?: 1 | 2;
+  /** 缺省／1 保留开局互认；2 在噩梦之影首夜恐惧结束后的狼队阶段互认。 */
+  nightmareRecognitionVersion?: 1 | 2;
   presetId: string;
   /** 新版型的项目规则版本；旧房间缺省不补写历史。 */
   presetVersion?: number;

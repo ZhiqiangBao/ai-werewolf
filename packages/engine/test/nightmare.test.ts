@@ -36,12 +36,19 @@ it('摄梦人被恐惧中断连梦，隔夜选择原目标不会致死', () => {
 });
 
 it.each([1, 4])('恐惧狼队 %i 号时全队失刀、不泄露目标且不能连恐', target => {
-  const g = fear(game(), target).night();
+  const g = game(), wolves = [1, 2, 3, 4];
+  expect(wolves.map(seat => g.view(seat).me?.teammates)).toEqual(wolves.map(() => undefined));
+  fear(g, target);
+  expect(g.pending?.step.type).toBe('night:dream_catcher');
+  expect(seen(g, 4, 'wolf.team')).toEqual([]);
+  g.night();
   expect(g.events.some(e => e.type === 'wolf.chat' || e.type === 'wolf.kill.result')).toBe(false);
-  for (const seat of [1, 2, 3, 4]) expect(seen(g, seat, 'nightmare.wolf_feared')).toEqual([
-    expect.objectContaining({ payload: {}, text: expect.not.stringMatching(/\d+号/) }),
-  ]);
-  expect(g.spectator().events.some(e => e.type === 'nightmare.wolf_feared')).toBe(false);
+  for (const seat of wolves) {
+    expect(g.view(seat).me?.teammates).toEqual(wolves.filter(wolf => wolf !== seat));
+    expect(seen(g, seat, 'wolf.team')).toMatchObject([{ payload: { wolves } }]);
+    expect(seen(g, seat, 'nightmare.wolf_feared')).toEqual([expect.objectContaining({ payload: {}, text: expect.not.stringMatching(/\d+号/) })]);
+  }
+  expect(g.spectator().events.some(e => ['wolf.team', 'nightmare.wolf_feared'].includes(e.type))).toBe(false);
   expect(seen(g, 6, 'witch.knife').at(-1)?.payload.knife).toBeNull();
   g.toNight().untilTool('nightmare_fear');
   const param = g.toolsOf(4).find(t => t.name === 'nightmare_fear')?.params.find(p => p.name === 'targetSeat');

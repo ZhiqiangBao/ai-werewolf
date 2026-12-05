@@ -393,6 +393,12 @@ export const gameAdditions: [string, string, string][] = [
   ["狼队受到恐惧，本夜失去狼刀", "Fear canceled the pack attack tonight", "今夜は恐怖によって人狼の襲撃が封じられた"],
   ["已提交本夜不恐惧。", "Submitted: skip fear tonight.", "今夜は恐怖を使わない選択を送信しました。"],
   ["已提交恐惧 {0}。", "Submitted: frighten {0}.", "{0}を恐怖に陥れる選択を送信しました。"],
+  ["· 首夜狼队第一次睁眼时互认，随后按当夜规则行动。", "· The wolf team recognizes its members when it first wakes on Night 1, then acts as allowed that night.", "· 初夜に初めて目を開けたときに人狼の仲間を確認し、その夜に許可された行動を行う。"],
+  [
+    "首夜选择恐惧时，噩梦之影与其他狼人互不知晓。随后到狼队首次睁眼时，狼队成员互认；即使当夜失刀，也会互认。",
+    "When the Nightmare chooses a target on the first night, neither the Nightmare nor the other wolves know one another's identities. The wolf team recognizes its members when it first wakes, even if its attack is blocked that night.",
+    "初夜に恐怖の対象を選ぶ時点では、ナイトメアとほかの人狼は互いの正体を知らない。その後、人狼陣営が初めて目を開けたときに仲間を確認する。その夜に襲撃できない場合も同じ。",
+  ],
   [
     "噩梦之影：参与狼队密谈、落刀和自爆。每夜最先选择一名存活玩家恐惧，也可跳过；可以选择自己或狼队友，但不能连续两夜恐惧同一人。",
     "The Nightmare joins pack chat, attacks and may self-destruct. Acting first each night, they may frighten any living player, including themselves or a packmate, or skip. The same player cannot be frightened on consecutive nights.",

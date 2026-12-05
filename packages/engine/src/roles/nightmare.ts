@@ -41,6 +41,7 @@ export const nightmare: RoleModule = {
   },
   ruleCard(rules) {
     return [gameText(rules.locale, '噩梦之影：参与狼队密谈、落刀和自爆。每夜最先选择一名存活玩家恐惧，也可跳过；可以选择自己或狼队友，但不能连续两夜恐惧同一人。'),
+      ...(rules.nightmareRecognitionVersion === 2 && rules.values['wolf.knowTeammates'] ? [gameText(rules.locale, '首夜选择恐惧时，噩梦之影与其他狼人互不知晓。随后到狼队首次睁眼时，狼队成员互认；即使当夜失刀，也会互认。')] : []),
       gameText(rules.locale, '被恐惧的夜间神职当夜不能使用技能，女巫也不会收到刀口；猎人或狼王当夜出局时不能开枪，白天被放逐不受影响。'),
       gameText(rules.locale, '恐惧狼人阵营成员时，狼队当夜不能密谈或落刀；狼队只获知失刀，不获知被恐惧者。摄梦保护不能解除恐惧；摄梦人被恐惧时无法梦游，连续梦游中断。')];
   },
