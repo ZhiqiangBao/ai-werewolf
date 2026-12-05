@@ -75,9 +75,10 @@ it.each([[1, 'wolf', 5, 6], [6, 'good', 5, 7], [5, 'third_party', 1, 5], [11, 't
   expect(event(g, target, 'admirer.target')).toBeUndefined();
 });
 
-it('狼妃封锁预言家并挡狼刀毒药；次夜禁止连封，恐惧狼妃使狼队失刀', () => {
-  const g = setup(game(), 5, 6, 7);
-  g.night({ kill: 5, poison: 5, actions: { time_wolf_seal: { targetSeat: 5 } } });
+it('旧局封锁仍禁技能和挡刀毒，连封及狼妃受恐惧按原规则处理', () => {
+  const g = game();
+  delete g.state.rules.values['time_wolf.reflectSkills'];
+  setup(g, 5, 6, 7).night({ kill: 5, poison: 5, actions: { time_wolf_seal: { targetSeat: 5 } } });
   expect(g.alive()).toContain(5);
   expect(roleData(g.state.players[5], 'witch').poison).toBe(false);
   expect(event(g, 5, 'time_wolf.sealed')).toBeDefined();
@@ -110,7 +111,7 @@ it('乌鸦首轮加票形成平票，PK 不再加票并禁止连续标记', () =
   expect(g.act(10, 'crow_curse', { targetSeat: 5 })).toBeDefined();
 });
 
-it.each([10, 12])('%i 人版型连线与暗恋私密、存档续局及 replay', size => {
+it.each([10, 12])('%i 人版型关系私密、封锁与读档重放', size => {
   const g = game(size);
   const cupid = size === 12 ? 11 : 9, admirer = size === 12 ? 12 : 10, partner = size === 12 ? 5 : 4;
   expect(g.state.rules.values.winCondition).toBe('city');
@@ -131,8 +132,14 @@ it.each([10, 12])('%i 人版型连线与暗恋私密、存档续局及 replay', 
   for (const view of [g.view(2), g.spectator()]) expect(view.events.some(e => ['cupid.lovers', 'admirer.target'].includes(e.type))).toBe(false);
   g.untilTool('nightmare_skip');
   savedAction(g, 2, 'nightmare_skip', {});
-  g.night({ actions: { crow_curse: { targetSeat: 1 } } }).toVote().ok(1, 'vote', { targetSeat: 2 });
-  savedAction(g, 2, 'vote', { targetSeat: 3 });
+  const witch = partner + 1, crow = size - 2;
+  g.night({ kill: 2, inspect: 2, poison: 2, actions: { time_wolf_seal: { targetSeat: 2 }, dream_catch: { target: 2 }, crow_curse: { targetSeat: 2 } } });
+  expect(event(g, partner, 'seer.result')?.payload).toEqual({ target: partner, result: 'good' });
+  expect([death(g, 2)?.causes, death(g, witch)?.causes]).toEqual([['wolf'], ['poison']]);
+  expect(g.state.crowCurse).toEqual({ day: 1, target: crow, selectedTarget: 2 });
+  expect(g.view(witch).events.some(e => e.type === 'time_wolf.reflected' || e.type === 'time_wolf.sealed')).toBe(false);
+  g.toVote().ok(1, 'vote', { targetSeat: 3 });
+  savedAction(g, 3, 'vote', { targetSeat: 1 });
   g.until(x => !!x.state.result);
   expectReplay(g);
   expect(g.events.map(e => e.seq)).toEqual(g.events.map((_, i) => i + 1));

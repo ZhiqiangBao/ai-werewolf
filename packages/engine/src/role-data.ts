@@ -254,13 +254,19 @@ function validateCupidState(state: GameState): void {
       admirer.seat === admirer.target || state.players[admirer.seat - 1].role !== 'admirer')) {
     throw new UnsupportedRoleDataVersion('不支持暗恋者状态');
   }
+  const reflectsSkills = state.rules.values['time_wolf.reflectSkills'] === true;
   const curse = state.crowCurse;
   if (curse != null && (typeof curse !== 'object' || !validSeat(curse.target) || !Number.isInteger(curse.day) ||
       curse.day < 1 || curse.day > state.day || !state.players.some((player) => player.role === 'crow' &&
-        roleData(player, 'crow').log.some((entry) => entry.night === curse.day && entry.target === curse.target)))) {
+        (curse.selectedTarget === undefined || (reflectsSkills && validSeat(curse.selectedTarget) && curse.target === player.seat)) &&
+        roleData(player, 'crow').log.some((entry) => entry.night === curse.day && entry.target === (curse.selectedTarget ?? curse.target))))) {
     throw new UnsupportedRoleDataVersion('不支持乌鸦标记状态');
   }
-  const sealed = state.night?.sealedSeat;
+  const night = state.night;
+  if (night && (reflectsSkills ? night.sealedSeat !== undefined : night.timeReflectionTarget !== undefined)) {
+    throw new UnsupportedRoleDataVersion('蚀时封锁状态与开局规则不一致');
+  }
+  const sealed = reflectsSkills ? night?.timeReflectionTarget : night?.sealedSeat;
   if (sealed != null && (!validSeat(sealed) || !state.players.some((player) => player.role === 'time_wolf_queen' &&
       roleData(player, 'time_wolf_queen').log.some((entry) => entry.night === state.day && entry.target === sealed)))) {
     throw new UnsupportedRoleDataVersion('不支持蚀时封锁状态');

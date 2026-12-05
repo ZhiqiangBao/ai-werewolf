@@ -84,17 +84,21 @@ it('miller8 announces night and exile roles only when deaths are public', () => 
   }
   game.noElection();
   expect(lastPublic(game, 'dawn')?.payload.revealedRoles).toEqual([{ seat: 4, role: 'villager', roleName: '平民' }]);
+  expect(game.state.deaths.find((death) => death.seat === 4)?.lastWords).toBe(false);
   for (const view of [game.view(3), game.view(5), game.spectator()]) expect(view.seats[3]).toMatchObject({ alive: false, revealedRole: 'villager' });
   game.toVote();
   game.vote({ 3: 5, 6: 5 });
   expect(lastPublic(game, 'exile')?.payload).toMatchObject({ seat: 5, role: 'villager', roleName: '平民' });
+  expect(game.state.deaths.find((death) => death.seat === 5)?.lastWords).toBe(false);
   for (const view of [game.view(3), game.spectator()]) expect(view.seats[4]).toMatchObject({ alive: false, revealedRole: 'villager' });
   expect(replay(game.options, game.actions)).toEqual({ state: game.state, events: game.events });
 });
 
-it('miller8 ties end the day without PK', () => {
-  const game = new TestGame({ preset: 'miller8', deal: MILLER_DEAL });
-  game.night({ inspect: 1 });
+it.each([5, null])('miller8 wolf disagreement (%s) and the first daytime tie leave all seats alive', secondTarget => {
+  const game = new TestGame({ preset: 'miller8', deal: MILLER_DEAL }).untilTool('wolf_kill');
+  game.ok(1, 'wolf_kill', { target: 4 }).ok(2, 'wolf_kill', { target: secondTarget });
+  expect(game.hasTool('wolf_kill')).toBe(false);
+  game.night();
   game.toVote();
   game.vote({ 1: 4, 2: 4, 3: 5, 6: 5 });
   expect(lastPublic(game, 'vote.result')?.payload).toMatchObject({ round: 1, outcome: 'none' });

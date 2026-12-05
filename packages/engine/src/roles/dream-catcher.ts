@@ -1,4 +1,4 @@
-import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import { isNightBlocked, notifyNightBlocked, reflectSealedSkill } from '../night-block';
 import { gameText } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
@@ -100,13 +100,16 @@ export const dreamCatcher: RoleModule = {
           const target = call.args.target as Seat;
           const data = roleData(ctx.player(actor), 'dream_catcher');
           const previous = data.prevTarget === null ? null : { night: ctx.state.day - 1, target: data.prevTarget };
-          applyDream(ctx, actor, target, previous, true);
-          data.lastTarget = target;
-          data.log.push({ night: ctx.state.day, target });
           ctx.priv([actor], 'dream_catcher.dream', gameText(ctx.rules.locale, '你选择{0}成为今晚的梦游者。', seatLabel(target, ctx.rules.locale)), { target }, {
             roundKind: 'dream_catcher', roundId: `night-${ctx.state.day}-dream_catcher`, actionKind: 'dream', actorSeatId: actor, targetSeatId: target,
           });
           ctx.state.night!.lines.push(gameText(ctx.rules.locale, '摄梦人（{0}）选择{1}梦游', seatLabel(actor, ctx.rules.locale), seatLabel(target, ctx.rules.locale)));
+          const dreamTarget = reflectSealedSkill(ctx, actor, target);
+          data.lastTarget = dreamTarget === actor ? null : dreamTarget;
+          if (data.lastTarget !== null) {
+            applyDream(ctx, actor, dreamTarget, previous, true);
+            data.log.push({ night: ctx.state.day, target: dreamTarget });
+          }
         }
       },
       fallback(ctx, _step, seat) {

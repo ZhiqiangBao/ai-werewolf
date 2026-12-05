@@ -17,9 +17,9 @@ export function effectiveFaction(ctx: Ctx, seat: Seat): VictoryFaction {
 }
 
 /** 新版在死亡批次及各项出局职责前检查；旧版在技能处理后检查。双方同时满足时好人优先。 */
-export function evaluateWin(ctx: Ctx): GameResult | null {
+export function evaluateWin(ctx: Ctx, pendingDeaths?: ReadonlyMap<Seat, unknown>): GameResult | null {
   if (ctx.state.lovers?.isThirdParty) {
-    const living = new Set(ctx.alive().map(seat => effectiveFaction(ctx, seat)));
+    const living = new Set(ctx.alive().filter(seat => !pendingDeaths?.has(seat)).map(seat => effectiveFaction(ctx, seat)));
     if (living.size > 1) return null;
     const winner: VictoryFaction = living.has('third_party') ? 'third_party' : living.has('wolf') ? 'wolf' : 'good';
     const reason = living.size === 0 ? '本批全部出局，按同批判定优先级好人获胜。'
@@ -29,17 +29,17 @@ export function evaluateWin(ctx: Ctx): GameResult | null {
   }
   // 无第三方时，屠城和屠边按底牌判定。丘比特和暗恋者的个人胜负在终局另行结算。
   const players = ctx.state.players.map((p) => ({ p, mod: ctx.roleOf(p.seat) }));
-  const alive = players.filter((x) => x.p.alive);
+  const alive = players.filter((x) => x.p.alive && !pendingDeaths?.has(x.p.seat));
   if (!alive.some((x) => x.mod.faction === 'wolf')) {
     return { winner: 'good', winnerName: gameText(ctx.rules.locale, "好人阵营"), reason: gameText(ctx.rules.locale, "所有狼人出局。") };
   }
   if (ctx.opt<string>('winCondition') === 'side') {
     const gods = players.filter((x) => x.mod.category === 'god');
-    if (gods.length && !gods.some((x) => x.p.alive)) {
+    if (gods.length && !alive.some((x) => x.mod.category === 'god')) {
       return { winner: 'wolf', winnerName: gameText(ctx.rules.locale, "狼人阵营"), reason: gameText(ctx.rules.locale, "所有神职出局（屠边）。") };
     }
     const villagers = players.filter((x) => x.mod.category === 'villager');
-    if (villagers.length && !villagers.some((x) => x.p.alive)) {
+    if (villagers.length && !alive.some((x) => x.mod.category === 'villager')) {
       return { winner: 'wolf', winnerName: gameText(ctx.rules.locale, "狼人阵营"), reason: gameText(ctx.rules.locale, "所有平民出局（屠边）。") };
     }
   } else if (!alive.some((x) => x.mod.faction === 'good')) {

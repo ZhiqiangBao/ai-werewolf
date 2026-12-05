@@ -72,6 +72,8 @@ export interface NightState {
   feared?: Seat | null;
   fearNotified?: boolean;
   sealedSeat?: Seat | null;
+  /** 封锁后的技能反弹目标。旧版封锁使用 sealedSeat。 */
+  timeReflectionTarget?: Seat | null;
   timeSealNotified?: boolean;
   sealedNotified?: Seat[];
 }
@@ -162,7 +164,7 @@ export interface GameState {
   pendingDeaths: PendingDeaths | null;
   lovers?: { seats: [Seat, Seat]; isThirdParty: boolean; cupid: Seat } | null;
   admirer?: { seat: Seat; target: Seat } | null;
-  crowCurse?: { day: number; target: Seat } | null;
+  crowCurse?: { day: number; target: Seat; selectedTarget?: Seat } | null;
   sealedGodsNight?: number | null;
   deferredExile?: { seat: Seat; resolveOnDay: number } | null;
   deaths: DeathRecord[];
@@ -278,5 +280,7 @@ export interface PresetDef {
   description: string;
   roles: string[];
   overrides?: Record<string, string | number | boolean>;
+  /** 该版型在其他身份之后询问的夜间阶段。 */
+  lastNightPhase?: string;
   tag?: string;
 }

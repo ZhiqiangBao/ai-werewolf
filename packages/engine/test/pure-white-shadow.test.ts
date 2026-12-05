@@ -19,9 +19,10 @@ it.each([
 });
 
 it('首夜互验仅得身份且狼巫禁查队友，结果仅授权席可见', () => {
-  const g = game().untilTool('wolf_witch_inspect');
+  const g = game().untilTool('pure_white_inspect').ok(5, 'pure_white_inspect', { targetSeat: 4 }).untilTool('wolf_witch_inspect');
+  expect(result(g, 4, 'wolf_witch.result')).toBeUndefined();
   expect(g.act(4, 'wolf_witch_inspect', { targetSeat: 1 })).toBeDefined();
-  g.ok(4, 'wolf_witch_inspect', { targetSeat: 5 }).untilTool('pure_white_inspect').ok(5, 'pure_white_inspect', { targetSeat: 4 }).night();
+  g.ok(4, 'wolf_witch_inspect', { targetSeat: 5 }).night();
   expect(result(g, 4, 'wolf_witch.result')?.payload.role).toBe('pure_white_maiden');
   expect(result(g, 5, 'pure_white.result')?.payload.role).toBe('wolf_witch');
   expect([g.alive().length, g.state.deaths]).toEqual([12, []]);
@@ -47,10 +48,11 @@ it('首夜查验后与次夜互验途中分别读档，续局和终局 replay �
   const g = game();
   const catalogs = [4, 5].map(seat => seatTools(g.state, seat));
   for (const night of [1, 2]) {
-    g.untilTool('wolf_witch_inspect').ok(4, 'wolf_witch_inspect', { targetSeat: 5 });
-    const saved = g.untilTool('pure_white_inspect').state;
+    g.untilTool('pure_white_inspect').ok(5, 'pure_white_inspect', { targetSeat: 4 });
+    g.untilTool('witch_skip').ok(6, 'witch_skip');
+    const saved = g.untilTool('wolf_witch_inspect').state;
     g.state = JSON.parse(JSON.stringify(saved));
-    g.ok(5, 'pure_white_inspect', { targetSeat: 4 });
+    g.ok(4, 'wolf_witch_inspect', { targetSeat: 5 });
     expect(submit(saved, g.actions.at(-1)!)).toEqual({ state: g.state, events: g.events.slice(saved.seq) });
     g.night();
     if (night === 1) g.toNight();

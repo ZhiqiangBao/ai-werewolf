@@ -46,6 +46,7 @@ export const werewolf: RoleModule = {
   canExplode: true,
   nightPhase: { id: 'werewolf', order: 20 },
   options: [
+    { key: 'wolf.unanimousKill', group: '狼人', label: '狼队必须一致选择刀口', type: 'boolean', default: false, editable: false, optionalInLegacy: true },
     { key: 'wolf.knowTeammates', group: '狼人', label: '狼人互知队友', type: 'boolean', default: true, editable: false },
     { key: 'wolf.allowEmpty', group: '狼人', label: '可以空刀', type: 'boolean', default: true, editable: false },
     { key: 'wolf.allowTeammateTarget', group: '狼人', label: '可以自刀（刀狼队友或自己）', type: 'boolean', default: true, editable: true },
@@ -69,6 +70,15 @@ export const werewolf: RoleModule = {
     const v = rules.values;
     const sentenceSeparator = isEnglishGameLocale(rules.locale) ? ' ' : '';
     const discussionRounds = Number(v['wolf.discussRounds']);
+    const unanimous = v['wolf.unanimousKill'] === true;
+    const attackRules = unanimous
+      ? [gameText(rules.locale, '所有参与的狼人必须选择同一存活目标才有刀口。选择不一致或有人空刀时，本夜没有刀口。')]
+      : [
+        gameText(rules.locale, '得票最高的玩家成为狼人的最终攻击目标，也称为刀口。'),
+        Number(v['wolf.killRounds']) > 1
+          ? gameText(rules.locale, '最高票并列时，法官只向当夜参与的狼人公布各自选择，狼人再投一次；再次并列时，选择座位号较小的玩家。')
+          : gameText(rules.locale, '最高票并列时，选择座位号较小的玩家。'),
+      ];
     return [
       gameText(rules.locale, "普通狼人：{0}。", v['wolf.knowTeammates']
         ? gameText(rules.locale, "本局普通狼人互相知道队友身份")
@@ -77,14 +87,11 @@ export const werewolf: RoleModule = {
           ? gameText(rules.locale, "多名存活普通狼人时，按座位号依次讨论{0}轮；只剩一名时不密谈，直接提交攻击目标。", discussionRounds)
           : gameText(rules.locale, "多名存活普通狼人时不进行密谈，直接提交攻击目标；只剩一名时也直接提交。")),
       gameText(rules.locale, "当夜参与的存活普通狼人同时秘密提交攻击目标，提交期间看不到其他人的选择；提交后，每个人的选择和最终攻击目标只向当夜参与的狼人公开。"),
-      ...(v['wolf.allowEmpty'] ? [gameText(rules.locale, "狼人可以选择不攻击，这种选择不计票。所有参与普通狼刀的玩家都选择不攻击时，普通狼刀没有目标。" )] : []),
+      ...(v['wolf.allowEmpty'] && !unanimous ? [gameText(rules.locale, "狼人可以选择不攻击，这种选择不计票。所有参与普通狼刀的玩家都选择不攻击时，普通狼刀没有目标。" )] : []),
       gameText(rules.locale, v['wolf.allowTeammateTarget']
         ? "可选目标必须是存活玩家，可以选择队友或自己。"
         : "可选目标必须是存活玩家，不能选择狼人队友或自己。"),
-      gameText(rules.locale, "得票最高的玩家成为狼人的最终攻击目标，也称为刀口。"),
-      Number(v['wolf.killRounds']) > 1
-        ? gameText(rules.locale, "最高票并列时，法官只向当夜参与的狼人公布各自选择，狼人再投一次；再次并列时，选择座位号较小的玩家。")
-        : gameText(rules.locale, "最高票并列时，选择座位号较小的玩家。"),
+      ...attackRules,
     ];
   },
 
@@ -170,6 +177,11 @@ export const werewolf: RoleModule = {
         const targets = wolfKillTargets(ctx);
         const allowEmpty = ctx.opt<boolean>('wolf.allowEmpty');
         const prev = step.previous as Pick[] | undefined;
+        const prompt = ctx.opt<boolean>('wolf.unanimousKill')
+          ? gameText(ctx.rules.locale, '请提交刀口。所有参与的狼人必须选择同一存活目标。选择不一致或有人空刀时，本夜没有刀口。')
+          : ctx.rules.toolsetVersion === 2 && !allowEmpty
+            ? gameText(ctx.rules.locale, '请提交刀口。本局不能选择空刀，得票最多的合法目标成为刀口。')
+            : gameText(ctx.rules.locale, '请提交刀口。空刀不计票。只有所有狼人都空刀，今晚才是空刀；否则得票最多的座位成为刀口。');
         ctx.ask({
           step,
           actors: wolves,
@@ -184,7 +196,7 @@ export const werewolf: RoleModule = {
           ],
           prompt: () =>
             (prev ? gameText(ctx.rules.locale, "上一轮刀口并列（{0}），请重新选择。", pickText(prev, ctx.rules.locale)) : '') +
-            (ctx.rules.toolsetVersion === 2 && !allowEmpty ? gameText(ctx.rules.locale, "请提交刀口。本局不能选择空刀，得票最多的合法目标成为刀口。") : gameText(ctx.rules.locale, "请提交刀口。空刀不计票。只有所有狼人都空刀，今晚才是空刀；否则得票最多的座位成为刀口。")),
+            prompt,
           title: gameText(ctx.rules.locale, "第{0}夜 · 落刀", ctx.state.day),
           publicStage: gameText(ctx.rules.locale, "夜晚"),
         });
@@ -208,7 +220,10 @@ export const werewolf: RoleModule = {
         const round = step.round as number;
         let knife: Seat | null = null;
         let tied = false;
-        if (counts.size === 0) {
+        const unanimous = ctx.opt<boolean>('wolf.unanimousKill');
+        if (unanimous) {
+          knife = picks.every(([, target]) => target === picks[0][1]) ? picks[0][1] : null;
+        } else if (counts.size === 0) {
           knife = null;
         } else {
           const top = Math.max(...counts.values());
@@ -225,7 +240,7 @@ export const werewolf: RoleModule = {
         if (knife !== null) night.attacks.push({ target: knife, kind: 'wolf', by: wolves });
         const outcome =
           knife === null
-            ? gameText(ctx.rules.locale, "所有狼人都空刀，今晚空刀")
+            ? gameText(ctx.rules.locale, unanimous ? '狼队未一致选择目标，今晚空刀' : '所有狼人都空刀，今晚空刀')
             : tied
               ? gameText(ctx.rules.locale, "刀口并列，取座位号较小的目标。今晚刀口：{0}", seatLabel(knife, ctx.rules.locale))
               : gameText(ctx.rules.locale, "今晚刀口：{0}", seatLabel(knife, ctx.rules.locale));

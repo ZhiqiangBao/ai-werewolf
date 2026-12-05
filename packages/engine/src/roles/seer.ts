@@ -1,4 +1,4 @@
-import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import { isNightBlocked, notifyNightBlocked, reflectSealedSkill } from '../night-block';
 import { roleData } from '../role-data';
 import { gameText } from '@werewolf/protocol';
 import type { ToolSpec } from '@werewolf/protocol';
@@ -96,12 +96,13 @@ export const seer: RoleModule = {
         const night = ctx.state.night;
         for (const [seatKey, call] of Object.entries(subs)) {
           const seat = Number(seatKey);
-          const target = call.args.target as Seat | null;
-          if (target === null) {
+          const selected = call.args.target as Seat | null;
+          if (selected === null) {
             ctx.priv([seat], 'seer.skip', gameText(ctx.rules.locale, "本夜没有查验。"), {});
             night?.lines.push(gameText(ctx.rules.locale, "预言家（{0}）未查验", seatLabel(seat, ctx.rules.locale)));
             continue;
           }
+          const target = reflectSealedSkill(ctx, seat, selected);
           const result = inspectAlignment(ctx, target);
           const mod = ctx.roleOf(target);
           const role = ctx.opt('seer.inspectMode') === 'role' ? mod.inspectRole?.(ctx, target) ?? mod.id : undefined;

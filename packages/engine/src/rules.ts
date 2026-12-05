@@ -83,6 +83,12 @@ export function buildRules(
     if (v !== undefined) values[key] = v;
   }
   const awakenedNightVersion = opts.awakenedNightVersion ?? 3;
+  const nightOrder = deriveNightOrder(roles, awakenedNightVersion, values);
+  const lastPhase = preset.lastNightPhase;
+  if (lastPhase && nightOrder.includes(lastPhase)) {
+    nightOrder.splice(nightOrder.indexOf(lastPhase), 1);
+    nightOrder.push(lastPhase);
+  }
   return {
     locale,
     toolsetVersion: opts.toolsetVersion ?? 2,
@@ -100,7 +106,7 @@ export function buildRules(
     presetName: opts.name ?? gameText(locale, preset.name),
     playerCount: roles.length,
     roles,
-    nightOrder: deriveNightOrder(roles, awakenedNightVersion, values),
+    nightOrder,
     values,
   };
 }

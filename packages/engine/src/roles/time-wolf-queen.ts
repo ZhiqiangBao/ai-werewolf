@@ -22,9 +22,10 @@ export const timeWolfQueen: RoleModule = {
   category: 'wolf',
   maxPerGame: 1,
   inspectAs: 'wolf', wolfTeam: true, canExplode: true,
-  summary: '参与狼队行动；每夜可封锁一人，被封锁者不能行动且免疫狼刀和毒药。',
+  summary: '每夜可以封锁一名玩家，并参加狼队行动。',
   nightPhase: { id: 'time_wolf_queen', order: 5 },
   nightPhases: [{ id: 'werewolf', order: 20, name: '狼人', shared: true }],
+  options: [{ key: 'time_wolf.reflectSkills', group: '蚀时狼妃', label: '蚀时封锁反弹技能', type: 'boolean', default: false, editable: false, optionalInLegacy: true }],
   tools: (context) => [...werewolf.tools!(context), actionTool(context.seats.filter((seat) => seat !== context.seat), context.rules.locale)],
   setup(ctx, seats) {
     for (const seat of seats) roleData(ctx.player(seat), 'time_wolf_queen').log = [];
@@ -49,7 +50,9 @@ export const timeWolfQueen: RoleModule = {
     ];
   },
   ruleCard: (rules) => [gameText(rules.locale, '蚀时狼妃：参与狼队密谈、落刀和自爆；每夜可封锁一名其他存活玩家或跳过，不能连续两夜封锁同一人。'),
-    gameText(rules.locale, '被封锁者当夜不能使用后续主动夜间技能，免疫狼刀与毒药，夜间出局不能开枪；已完成的行动不撤销。')],
+    gameText(rules.locale, rules.values['time_wolf.reflectSkills']
+      ? '被封锁目标收到的查验、毒药、守护和乌鸦标记作用回施法者，摄梦在反弹时落空。狼刀与女巫解药正常处理，被封锁者仍可行动。'
+      : '被封锁者当夜不能使用后续主动夜间技能，免疫狼刀与毒药，夜间出局不能开枪；已完成的行动不撤销。')],
   steps: {
     'night:time_wolf_queen': {
       validateBeforeStrict: true,
@@ -88,10 +91,15 @@ export const timeWolfQueen: RoleModule = {
           const actor = Number(raw);
           const target = (call.args.targetSeat as Seat | null) ?? null;
           roleData(ctx.player(actor), 'time_wolf_queen').log.push({ night: ctx.state.day, target });
-          ctx.state.night!.sealedSeat = target;
-          if (target !== null) {
-            ctx.state.night!.protections.push({ target, kind: 'time_seal', blocks: ['wolf', 'poison'], by: actor });
-            notifyNightBlocked(ctx, target);
+          const night = ctx.state.night!;
+          if (ctx.opt<boolean>('time_wolf.reflectSkills')) {
+            night.timeReflectionTarget = target;
+          } else {
+            night.sealedSeat = target;
+            if (target !== null) {
+              night.protections.push({ target, kind: 'time_seal', blocks: ['wolf', 'poison'], by: actor });
+              notifyNightBlocked(ctx, target);
+            }
           }
           const round: NightActionRound = {
             roundKind: 'time_wolf',

@@ -1,6 +1,6 @@
 import { gameText } from '@werewolf/protocol';
 import type { NightActionRound, Seat, ToolSpec } from '@werewolf/protocol';
-import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import { isNightBlocked, notifyNightBlocked, reflectSealedSkill } from '../night-block';
 import { roleData } from '../role-data';
 import { seatLabel } from '../text';
 import { err, seatParam } from '../tools';
@@ -85,7 +85,6 @@ export const crow: RoleModule = {
           const actor = Number(raw);
           const target = (call.args.targetSeat as Seat | null) ?? null;
           roleData(ctx.player(actor), 'crow').log.push({ night: ctx.state.day, target });
-          ctx.state.crowCurse = target === null ? null : { day: ctx.state.day, target };
           const round: NightActionRound = {
             roundKind: 'crow',
             roundId: `night-${ctx.state.day}-crow`,
@@ -94,10 +93,13 @@ export const crow: RoleModule = {
             targetSeatId: target,
           };
           if (target === null) {
+            ctx.state.crowCurse = null;
             ctx.priv([actor], 'crow.skip', gameText(ctx.rules.locale, '你本夜没有标记任何人。'), {}, round);
           } else {
             ctx.priv([actor], 'crow.mark',
               gameText(ctx.rules.locale, '你今晚标记了{0}。', seatLabel(target, ctx.rules.locale)), { target }, round);
+            const marked = reflectSealedSkill(ctx, actor, target);
+            ctx.state.crowCurse = { day: ctx.state.day, target: marked, ...(marked === target ? {} : { selectedTarget: target }) };
           }
           ctx.state.night!.lines.push(target === null ? gameText(ctx.rules.locale, '乌鸦（{0}）未标记', seatLabel(actor, ctx.rules.locale))
             : gameText(ctx.rules.locale, '乌鸦（{0}）标记{1}', seatLabel(actor, ctx.rules.locale), seatLabel(target, ctx.rules.locale)));

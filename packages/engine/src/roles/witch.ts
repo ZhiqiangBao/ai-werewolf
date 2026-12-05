@@ -1,4 +1,4 @@
-import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import { isNightBlocked, notifyNightBlocked, reflectSealedSkill } from '../night-block';
 import { roleData } from '../role-data';
 import { isUnifiedAwakenedNight } from '../rules';
 import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
@@ -214,10 +214,11 @@ export const witch: RoleModule = {
               : gameText(ctx.rules.locale, "你今晚没有对 {0} 使用解药。", seatLabel(knownKnife, ctx.rules.locale)), knownKnife === null ? {} : { target: knownKnife });
           }
           if (target !== null) {
-            night.attacks.push({ target, kind: 'poison', by: [seat] });
             p.poison = false;
             ctx.priv([seat], 'witch.poison', gameText(ctx.rules.locale, "你对 {0} 使用了毒药。", seatLabel(target, ctx.rules.locale)), { target });
-            done.push(gameText(ctx.rules.locale, "毒 {0}", seatLabel(target, ctx.rules.locale)));
+            const victim = reflectSealedSkill(ctx, seat, target);
+            night.attacks.push({ target: victim, kind: 'poison', by: [seat] });
+            done.push(gameText(ctx.rules.locale, "毒 {0}", seatLabel(victim, ctx.rules.locale)));
           } else {
             ctx.priv([seat], 'witch.no_poison', gameText(ctx.rules.locale, "你今晚没有使用毒药。"), {});
           }

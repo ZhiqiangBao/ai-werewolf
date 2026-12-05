@@ -10,7 +10,7 @@ export function deathCauses(via: string, causes: readonly string[], god: boolean
     if (cause === 'dream_repeat' || cause === 'dream_link') return 'dream';
     if (cause === 'hunt' || cause === 'hunt_backfire') return 'hunt';
     if (cause === 'wolf_witch' || cause === 'pure_white') return cause;
-    return ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king'].includes(cause) ? cause as DeathCause : 'other';
+    return ['wolf', 'poison', 'guard_and_save', 'merchant_backfire', 'white_wolf_king', 'charm'].includes(cause) ? cause as DeathCause : 'other';
   };
   if (via === 'white_wolf_king') {
     if (!god) return ['white_wolf_king'];

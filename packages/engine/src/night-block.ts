@@ -14,6 +14,16 @@ export function isNightBlocked(ctx: Ctx, seat: Seat): boolean {
   return isNightFeared(ctx, seat) || isNightSealed(ctx, seat) || ctx.state.night?.sealedSeat === seat;
 }
 
+/** 已通过提交校验的技能在作用时反弹，记录只交给上帝视角。 */
+export function reflectSealedSkill(ctx: Ctx, actor: Seat, target: Seat): Seat {
+  const night = ctx.state.night;
+  if (night?.timeReflectionTarget !== target || target === actor) return target;
+  const text = gameText(ctx.rules.locale, '{0}受到蚀时封锁，{1}对其施放的技能转回了施法者。', seatLabel(target, ctx.rules.locale), seatLabel(actor, ctx.rules.locale));
+  night.lines.push(text);
+  ctx.god('time_wolf.reflected', text, { actor, target, reflectedTo: actor });
+  return actor;
+}
+
 /** 只向对应席位通知，每种封锁每晚最多通知一次。 */
 export function notifyNightBlocked(ctx: Ctx, seat: Seat, includeSeal = true): void {
   const night = ctx.state.night;

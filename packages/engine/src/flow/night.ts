@@ -4,9 +4,11 @@ import { seatLabel, seatList } from '../text';
 import type { ResolutionRow, StepHandler } from '../types';
 import { abilityAction, abilityNightSteps, activateAbilities } from '../abilities';
 import { resolveGuardAndSave } from '../roles/guard';
+import { applyWolfBeautyPoisonCharm } from '../roles/wolf-beauty';
 
 const CAUSE_LABEL: Record<string, string> = {
   wolf: '狼刀',
+  charm: '殉情出局',
   wolf_witch: '狼巫查杀',
   pure_white: '纯白查杀',
   poison: '毒药',
@@ -72,20 +74,24 @@ export const nightSteps: Record<string, StepHandler> = {
       const links = [...(night.dreamLinks ?? [])];
       if (nativeDreamer !== undefined && night.dreamTarget !== undefined) links.push({ actor: nativeDreamer, target: night.dreamTarget });
       const linked = new Set<{ actor: Seat; target: Seat }>();
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (const link of links) {
-          if (linked.has(link) || !byTarget.has(link.actor) || !ctx.isAlive(link.target)) continue;
-          linked.add(link);
-          const causes = byTarget.get(link.target) ?? new Set<string>();
-          const wasDead = byTarget.has(link.target);
-          causes.add('dream_link');
-          byTarget.set(link.target, causes);
-          night.lines.push(gameText(ctx.rules.locale, '摄梦者（{0}）夜间出局，连带{1}梦游出局', seatLabel(link.actor, ctx.rules.locale), seatLabel(link.target, ctx.rules.locale)));
-          if (!wasDead) changed = true;
+      const propagateDreamDeaths = () => {
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const link of links) {
+            if (linked.has(link) || !byTarget.has(link.actor) || !ctx.isAlive(link.target)) continue;
+            linked.add(link);
+            const causes = byTarget.get(link.target) ?? new Set<string>();
+            const wasDead = byTarget.has(link.target);
+            causes.add('dream_link');
+            byTarget.set(link.target, causes);
+            night.lines.push(gameText(ctx.rules.locale, '摄梦者（{0}）夜间出局，连带{1}梦游出局', seatLabel(link.actor, ctx.rules.locale), seatLabel(link.target, ctx.rules.locale)));
+            if (!wasDead) changed = true;
+          }
         }
-      }
+      };
+      propagateDreamDeaths();
+      if (applyWolfBeautyPoisonCharm(ctx, byTarget)) propagateDreamDeaths();
       const deaths = [...byTarget.entries()]
         .filter(([seat]) => ctx.isAlive(seat))
         .map(([seat, causes]) => ({ seat, causes: [...causes], ...(night.feared === seat || night.sealedSeat === seat ? { shotBlocked: true } : {}) }))

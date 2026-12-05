@@ -98,7 +98,9 @@ export function buildRuleCard(rules: RuleSet): string {
     (hasGuardAndSaveOut && v['hunter.shootOnGuardAndSave'] === true) ||
     canHunterBeShot
   );
-  if (has('wolf_beauty')) causes.push(gameText(rules.locale, '狼美人被放逐且胜负未分时，当夜被魅惑的存活目标殉情出局。'));
+  if (has('wolf_beauty')) causes.push(gameText(rules.locale, v['wolf_beauty.poisonCharm']
+    ? '狼美人被毒或被放逐且胜负未分时，当夜被魅惑的存活目标殉情出局。'
+    : '狼美人被放逐且胜负未分时，当夜被魅惑的存活目标殉情出局。'));
   if (has('dream_catcher')) causes.push(gameText(rules.locale, '摄梦人连续两夜选择同一梦游者，或摄梦人夜间出局时，其当夜梦游者出局。'));
   if (has('dream_catcher') && has('witch')) causes.push(gameText(rules.locale, '梦游保护与女巫解药同时作用于刀口时，解药照常消耗，梦游保护本身不触发同守同救。'));
   if (has('dream_catcher') && hasGuardAndSaveOut) causes.push(gameText(rules.locale, '若同一刀口另有守卫或本局适用的守护与解药同时作用，仍按同守同救规则出局；连梦不提供梦游保护。'));
@@ -200,12 +202,14 @@ export function buildRuleCard(rules: RuleSet): string {
     L.push(gameText(rules.locale, '· 同一玩家同夜的本职和获赐查验不能选同一目标；两次毒药不能选同一目标；两次守护不能选同一目标。不同玩家的选择互不公开，也可以选择同一目标。'));
     if (v['guard.noConsecutive']) L.push(gameText(rules.locale, '· 守卫获赐守护时，两次守护都不能选择本人前一夜实际守过的目标；前一夜空守或跳过不产生禁守目标。'));
   }
-  if (has('time_wolf_queen')) L.push(gameText(rules.locale, '· 蚀时封锁狼队成员时，该成员当夜不能参与密谈或落刀；其他未被封锁的狼队成员仍可行动。'));
+  if (has('time_wolf_queen') && !v['time_wolf.reflectSkills']) L.push(gameText(rules.locale, '· 蚀时封锁狼队成员时，该成员当夜不能参与密谈或落刀；其他未被封锁的狼队成员仍可行动。'));
   if (has('gargoyle')) L.push(gameText(rules.locale, '· 普通狼队与石像鬼互不知晓身份；石像鬼接刀前不参与普通狼队行动。'));
   if (has('blood_moon_apostle')) for (const line of getRole('blood_moon_apostle').ruleCard?.(rules) ?? []) L.push(`· ${line}`);
   if (has('wolf_beauty')) L.push(gameText(rules.locale, '· 狼美人参与狼队行动，但不能自爆。'));
   if (has('wolf_beauty')) {
-    L.push(gameText(rules.locale, '· 狼美人仅在被放逐且胜负未分时触发殉情；死于狼刀、毒药、同守同救或决斗时不触发。'));
+    L.push(gameText(rules.locale, v['wolf_beauty.poisonCharm']
+      ? '· 狼美人被毒且胜负未分时触发夜间殉情。被放逐且胜负未分时也触发。死于狼刀、同守同救或决斗时不触发。'
+      : '· 狼美人仅在被放逐且胜负未分时触发殉情；死于狼刀、毒药、同守同救或决斗时不触发。'));
     if (hasHunter) L.push(gameText(rules.locale, '· 猎人被狼美人连带殉情时不能开枪。'));
   }
   if (has('knight') && has('wolf_king')) L.push(gameText(rules.locale, '· 狼王被骑士决斗出局时不能开枪。'));

@@ -247,6 +247,7 @@ export class Ctx {
 export function lastWordsFor(ctx: Ctx, d: DeathRecord): boolean {
   switch (d.via) {
     case 'night':
+      if (d.causes.includes('charm')) return false;
       return ctx.opt<boolean>(d.day === 1 ? 'lastWords.firstNight' : 'lastWords.laterNight');
     case 'exile':
       return ctx.opt<boolean>('lastWords.exile');

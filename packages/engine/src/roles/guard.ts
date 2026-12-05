@@ -1,4 +1,4 @@
-import { isNightBlocked, notifyNightBlocked } from '../night-block';
+import { isNightBlocked, notifyNightBlocked, reflectSealedSkill } from '../night-block';
 import { roleData } from '../role-data';
 import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
 import type { RuleSet, ToolSpec } from '@werewolf/protocol';
@@ -132,9 +132,10 @@ export const guard: RoleModule = {
             ctx.priv([seat], 'guard.skip', gameText(ctx.rules.locale, "你今晚空守。"), {});
             night.lines.push(gameText(ctx.rules.locale, "守卫（{0}）空守", seatLabel(seat, ctx.rules.locale)));
           } else {
-            night.protections.push({ target, kind: 'guard', blocks: ['wolf'], by: seat });
             ctx.priv([seat], 'guard.protect', gameText(ctx.rules.locale, "你今晚守护了 {0}。", seatLabel(target, ctx.rules.locale)), { target });
-            night.lines.push(gameText(ctx.rules.locale, "守卫（{0}）守护 {1}", seatLabel(seat, ctx.rules.locale), seatLabel(target, ctx.rules.locale)));
+            const protectedSeat = reflectSealedSkill(ctx, seat, target);
+            night.protections.push({ target: protectedSeat, kind: 'guard', blocks: ['wolf'], by: seat });
+            night.lines.push(gameText(ctx.rules.locale, "守卫（{0}）守护 {1}", seatLabel(seat, ctx.rules.locale), seatLabel(protectedSeat, ctx.rules.locale)));
           }
         }
       },

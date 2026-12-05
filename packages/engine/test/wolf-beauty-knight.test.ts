@@ -59,11 +59,21 @@ it.each(['警长殉情', '连夜魅惑猎人', '公开亮牌', '末狼先判胜'
   } else expect([g.hasTool('hunter_shoot'), lastPublic(g, 'hunter.shot')]).toEqual([false, undefined]);
 });
 
-it.each([['poison', { poison: 1 }], ['wolf', { kill: 1 }], ['guard_and_save', { guard: 1, kill: 1, save: true }], ['duel', {}]] as const)('狼美人因 %s 出局不殉情', (cause, choices) => {
-  const g = night(game(), choices);
+it.each([
+  ['poison', { poison: 1 }, true], ['poison', { poison: 1 }, false],
+  ['wolf', { kill: 1 }, false], ['guard_and_save', { guard: 1, kill: 1, save: true }, false], ['duel', {}, false],
+] as const)('狼美人死因 %s 与夜间殉情预期 %s', (cause, choices, followsCharm) => {
+  const g = game(false, 'werewolf', 'hunter');
+  if (cause === 'poison' && !followsCharm) delete g.state.rules.values['wolf_beauty.poisonCharm'];
+  night(g, choices);
   if (cause === 'duel') play(g, duel, 7, 1);
   expect(death(g, 1)).toMatchObject({ via: cause === 'duel' ? 'duel' : 'night', causes: [cause] });
-  expect([death(g, 9), lastPublic(g, 'wolf_beauty.charm')]).toEqual([undefined, undefined]);
+  expect(lastPublic(g, 'wolf_beauty.charm')).toBeUndefined();
+  if (followsCharm) {
+    expect(death(g, 9)).toMatchObject({ via: 'night', causes: ['charm'], batch: death(g, 1)?.batch, lastWords: false });
+    expect([lastPublic(g, 'dawn')?.payload.deaths, g.hasTool('hunter_shoot')]).toEqual([[1, 9], false]);
+    expect(g.spectator().seats.find(s => s.seat === 1)?.revealedRole).toBeUndefined();
+  } else expect(death(g, 9)).toBeUndefined();
 });
 
 it.each([

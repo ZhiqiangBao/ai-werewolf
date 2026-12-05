@@ -8,16 +8,17 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     id: 'cupid12', version: 1, name: '十二人丘比特奇缘',
     description: '狼王、噩梦之影、蚀时狼妃、狼巫，预言家、女巫、猎人、白痴、摄梦人、乌鸦、丘比特、暗恋者。屠城，有警长。',
     roles: ['wolf_king', 'nightmare', 'time_wolf_queen', 'wolf_witch', 'seer', 'witch', 'hunter', 'idiot', 'dream_catcher', 'crow', 'cupid', 'admirer'],
-    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'time_wolf.reflectSkills': true }, tag: '进阶',
   },
   {
     id: 'cupid10', version: 1, name: '十人丘比特奇缘',
     description: '狼王、噩梦之影、蚀时狼妃，预言家、女巫、猎人、摄梦人、乌鸦、丘比特、暗恋者。屠城，有警长。',
     roles: ['wolf_king', 'nightmare', 'time_wolf_queen', 'seer', 'witch', 'hunter', 'dream_catcher', 'crow', 'cupid', 'admirer'],
-    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'time_wolf.reflectSkills': true }, tag: '进阶',
   },
   {
     id: 'pure_white_shadow12', version: 1, name: '十二人纯白夜影',
+    lastNightPhase: 'wolf_witch',
     description: '狼人 ×3、狼巫、平民 ×4，纯白之女、女巫、猎人、守卫。精准查验与互相查杀，屠边，有警长。',
     roles: [...times('werewolf', 3), 'wolf_witch', 'pure_white_maiden', 'witch', 'hunter', 'guard', ...times('villager', 4)],
     overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'resolve.guardAndSaveKills': true }, tag: '进阶',
@@ -50,7 +51,7 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     id: 'wolf_beauty_knight12', version: 1, name: '十二人狼美人骑士',
     description: '狼人 ×3、狼美人、平民 ×4，预言家、女巫、骑士、守卫。魅惑殉情与骑士决斗，屠边，有警长。',
     roles: [...times('werewolf', 3), 'wolf_beauty', 'seer', 'witch', 'knight', 'guard', ...times('villager', 4)],
-    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'resolve.guardAndSaveKills': true }, tag: '进阶',
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'resolve.guardAndSaveKills': true, 'wolf_beauty.poisonCharm': true }, tag: '进阶',
   },
   {
     id: 'mirror12',
@@ -109,6 +110,7 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     overrides: {
       winCondition: 'city', 'sheriff.enabled': false, 'explode.enabled': false,
       'seer.nightOrder': 'before_wolf', 'seer.inspectMode': 'role', 'death.revealRole': true, 'vote.tiePolicy': 'no_exile',
+      'wolf.unanimousKill': true, 'wolf.allowTeammateTarget': false, 'lastWords.firstNight': false, 'lastWords.exile': false,
     },
     tag: '标准',
   },
