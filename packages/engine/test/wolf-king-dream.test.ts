@@ -59,9 +59,17 @@ it.each(shotCases)('$target 号 $role 因 $cause 出局的开枪边界', ({ targ
   expect(death(g, target)?.causes.toSorted()).toEqual(causes.toSorted());
   expect(g.hasTool(`${role}_shoot`)).toBe(cause === 'knife' || cause === 'exile');
   if (cause === 'knife' || cause === 'exile') {
-    g.ok(target, `${role}_shoot`, { targetSeat: 10 });
-    expect(lastPublic(g, `${role}.shot`)?.payload).toMatchObject({ shooter: target, target: 10 });
+    g.state = JSON.parse(JSON.stringify(g.state));
+    g.ok(target, `${role}_shoot`, { targetSeat: 9 });
+    expect(death(g, 9)?.via).toBe(cause === 'knife' ? undefined : 'shot');
+    expect(lastPublic(g, cause === 'knife' ? `${role}.shot_missed` : `${role}.shot`)?.payload).toMatchObject({ shooter: target });
   } else expect(lastPublic(g, `${role}.shot`)).toBeUndefined();
+});
+
+it('夜枪击中摄梦人，顺延梦游连带到原死亡批次', () => {
+  const g = game().night({ actions: dream(9), kill: 7 }).ok(7, 'hunter_shoot', { targetSeat: 8 });
+  expect(death(g, 9)).toMatchObject({ via: 'night', causes: ['dream_link'], batch: death(g, 7)?.batch });
+  expect(lastPublic(g, 'dawn')?.payload).toEqual({ deaths: [9] });
 });
 
 it('梦游选择与夜间死因仅授权视角可见，规则卡及三语反映规则', () => {

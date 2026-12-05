@@ -34,6 +34,7 @@ export const nightSteps: Record<string, StepHandler> = {
       s.phase = 'night';
       s.stage = gameText(ctx.rules.locale, "第{0}夜", s.day);
       s.night = { n: s.day, attacks: [], protections: [], lines: [] };
+      delete s.dawnDreams;
       s.dayState = { direction: null, firstSpeaker: null, anchor: null, electionToday: false };
       ctx.pub('phase', gameText(ctx.rules.locale, "第{0}夜，天黑请闭眼。", s.day), { phase: 'night' });
       for (const mod of ctx.modulesInGame()) mod.nightStart?.(ctx);
@@ -98,6 +99,10 @@ export const nightSteps: Record<string, StepHandler> = {
         .sort((a, b) => a.seat - b.seat);
 
       s.pendingDeaths = { night: night.n, deaths, knife: night.knife ?? null };
+      if (ctx.opt<boolean>('dream.protectAgainstDawnShot') && links.length && deaths.length) {
+        const protectedSeats = night.protections.filter(p => p.kind === 'dream').map(p => p.target);
+        s.dawnDreams = { night: night.n, protectedSeats, links };
+      }
       const summary = deaths.length
         ? deaths.map((d) => `${seatLabel(d.seat, ctx.rules.locale)}（${d.causes.map((c) => gameText(ctx.rules.locale, CAUSE_LABEL[c] ?? c)).join('+')}）`).join('、')
         : gameText(ctx.rules.locale, "无人出局");

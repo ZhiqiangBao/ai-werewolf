@@ -16,9 +16,13 @@ const activeWolfTeam = (ctx: Ctx): Seat[] => ctx.wolfTeam().filter((seat) => ctx
 const pickText = (picks: Pick[], locale: string | undefined = 'zh-CN') =>
   picks.map(([w, t]) => `${seatLabel(w, locale)}→${t === null ? gameText(locale, "空刀") : seatLabel(t, locale)}`).join(gameText(locale, '，'));
 
+function isWolfBeautyKnifeBlocked(ctx: Ctx, target: Seat): boolean {
+  return ctx.player(target).role === 'wolf_beauty' && ctx.opt<boolean>('wolf_beauty.blockWolfKnife');
+}
+
 export function wolfKillTargets(ctx: Ctx, inheritor?: Seat): Seat[] {
   const allowTeam = ctx.opt<boolean>('wolf.allowTeammateTarget');
-  return ctx.alive().filter((x) => allowTeam || (x !== inheritor && !ctx.isWolfTeam(x)));
+  return ctx.alive().filter((target) => !isWolfBeautyKnifeBlocked(ctx, target) && (allowTeam || (target !== inheritor && !ctx.isWolfTeam(target))));
 }
 
 export function wolfKillFallbackTarget(ctx: Ctx, inheritor?: Seat): Seat | null {
@@ -91,6 +95,8 @@ export const werewolf: RoleModule = {
       gameText(rules.locale, v['wolf.allowTeammateTarget']
         ? "可选目标必须是存活玩家，可以选择队友或自己。"
         : "可选目标必须是存活玩家，不能选择狼人队友或自己。"),
+      ...(v['wolf_beauty.blockWolfKnife'] && rules.roles.includes('wolf_beauty')
+        ? [gameText(rules.locale, '狼刀不能指定狼美人。')] : []),
       ...attackRules,
     ];
   },
@@ -205,7 +211,11 @@ export const werewolf: RoleModule = {
         call.args.target === null ? gameText(_c.rules.locale, "你选择了空刀。") : gameText(_c.rules.locale, "你选择刀 {0}。", seatLabel(call.args.target as Seat, _c.rules.locale)),
       validate(ctx, _step, _seat, call) {
         const t = call.args.target;
-        if (typeof t === 'number' && ctx.playerCount >= t && t >= 1 && ctx.isAlive(t) && ctx.isWolfTeam(t) && !ctx.opt<boolean>('wolf.allowTeammateTarget')) {
+        if (typeof t !== 'number' || t < 1 || t > ctx.playerCount || !ctx.isAlive(t)) return null;
+        if (isWolfBeautyKnifeBlocked(ctx, t)) {
+          return { code: 'INVALID_ARGUMENT', reason: gameText(ctx.rules.locale, '狼刀不能指定狼美人。') };
+        }
+        if (ctx.isWolfTeam(t) && !ctx.opt<boolean>('wolf.allowTeammateTarget')) {
           return { code: 'INVALID_ARGUMENT', reason: gameText(ctx.rules.locale, "本局规则不允许刀狼队友") };
         }
         return null;

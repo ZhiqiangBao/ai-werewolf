@@ -58,6 +58,17 @@ export interface Protection {
   by?: Seat;
 }
 
+export interface DreamLink {
+  actor: Seat;
+  target: Seat;
+}
+
+export interface DawnDreams {
+  night: number;
+  protectedSeats: Seat[];
+  links: DreamLink[];
+}
+
 export interface NightState {
   n: number;
   attacks: Attack[];
@@ -68,7 +79,7 @@ export interface NightState {
   /** 原生摄梦人本夜目标；旧存档可缺省。 */
   dreamTarget?: Seat;
   /** 复制能力本夜已生效的摄梦关系；旧存档可缺省。 */
-  dreamLinks?: { actor: Seat; target: Seat }[];
+  dreamLinks?: DreamLink[];
   feared?: Seat | null;
   fearNotified?: boolean;
   sealedSeat?: Seat | null;
@@ -162,6 +173,8 @@ export interface GameState {
   /** 延后互认的对局中，狼队已进入首个共同行动阶段。 */
   wolfTeamRecognized?: boolean;
   pendingDeaths: PendingDeaths | null;
+  /** 供来源为夜间出局的枪击职责读取，下一夜清除。 */
+  dawnDreams?: DawnDreams;
   lovers?: { seats: [Seat, Seat]; isThirdParty: boolean; cupid: Seat } | null;
   admirer?: { seat: Seat; target: Seat } | null;
   crowCurse?: { day: number; target: Seat; selectedTarget?: Seat } | null;

@@ -5,6 +5,7 @@ import { seatLabel } from '../text';
 import { seatParam } from '../tools';
 import type { DeathRecord, RoleModule, Step } from '../types';
 import type { Ctx } from '../context';
+import { applyDawnShotDreamLinks } from './dream-catcher';
 
 const bool = (key: string, label: string, def: boolean, locale: string | undefined = 'zh-CN') => ({
   key,
@@ -104,21 +105,32 @@ export function resolveShot(ctx: Ctx, step: Step, seat: Seat, target: Seat | nul
   }
   const own = ctx.state.deaths.find((death) => death.seat === seat);
   const inheritOrigin = hunterCanShootOnShot(ctx.rules);
+  // 新版枪击连锁继承最初的出局时机；旧档按直接射手的出局方式处理。
+  const origin = inheritOrigin && own?.via === 'shot' ? own.shooterVia ?? own.via : own?.via;
+  const dreams = ctx.rules.values['dream.protectAgainstDawnShot'] ? ctx.state.dawnDreams : undefined;
+  const dawnDreams = origin === 'night' && dreams?.night === own?.day ? dreams : undefined;
   player.revealed = true;
   player.revealedAs = role;
+  const victim = seatLabel(target, locale);
+  if (dawnDreams?.protectedSeats.includes(target)) {
+    ctx.state.history.shots.push(gameText(locale, '第{0}天 {1}开枪，未造成出局', ctx.state.day, shooter));
+    ctx.pub(`${role}.shot_missed`, gameText(locale, '{0}（{1}）开枪，未造成出局。', shooter, gameText(locale, role === 'hunter' ? '猎人' : '狼王')), { shooter: seat, role });
+    ctx.god('dream_catcher.shot_blocked', gameText(locale, '{0}对{1}开枪，梦游保护挡住了夜枪。', shooter, victim), { shooter: seat, target });
+    return;
+  }
+  const batch = step.batch as number;
   ctx.kill(target, {
     via: 'shot',
     causes: ['shot'],
     by: seat,
-    // 新版枪击连锁沿用最初的出局时机，旧档保留原有的直接射手分类。
-    shooterVia: inheritOrigin && own?.via === 'shot' ? own.shooterVia ?? own.via : own?.via,
+    shooterVia: origin,
     ...(inheritOrigin && own ? { day: own.day } : {}),
-    batch: step.batch as number,
+    batch,
   });
-  const victim = seatLabel(target, locale);
   ctx.state.history.shots.push(gameText(locale, "第{0}天 {1}开枪带走{2}", ctx.state.day, shooter, victim));
   ctx.pub(`${role}.shot`, gameText(locale, role === 'hunter' ? "{0}开枪，{1}出局。" : '狼王（{0}）开枪，{1}出局。', shooter, victim),
     { shooter: seat, target, role });
+  if (dawnDreams) applyDawnShotDreamLinks(ctx, dawnDreams, target, batch);
 }
 
 export function hunterAllowedCauseNames(rules: RuleSet): string[] {

@@ -43,7 +43,11 @@ export const wolfBeauty: RoleModule = {
   wolfTeam: true,
   canExplode: false,
   summary: '参与狼队行动，每夜魅惑一名其他玩家。出局时可能连带目标殉情，不能自爆。',
-  options: [{ key: 'wolf_beauty.poisonCharm', group: '狼美人', label: '狼美人被毒时触发殉情', type: 'boolean', default: false, editable: false, optionalInLegacy: true }],
+  options: [
+    { key: 'wolf_beauty.poisonCharm', group: '狼美人', label: '狼美人被毒时触发殉情', type: 'boolean', default: false, editable: false, optionalInLegacy: true },
+    { key: 'wolf_beauty.charmOnHunterShot', group: '狼美人', label: '狼美人被猎人射中时触发殉情', type: 'boolean', default: false, editable: false, optionalInLegacy: true },
+    { key: 'wolf_beauty.blockWolfKnife', group: '狼美人', label: '狼刀不能指定狼美人', type: 'boolean', default: false, editable: false, optionalInLegacy: true },
+  ],
   nightPhase: { id: 'wolf_beauty', order: 22 },
   nightPhases: [{ id: 'werewolf', order: 20, name: '狼队' }],
   tools(context) {
@@ -69,18 +73,26 @@ export const wolfBeauty: RoleModule = {
       gameText(locale, ctx.rules.values['wolf_beauty.poisonCharm']
         ? '你不能自爆。胜负未分时，被毒出局或被放逐都会连带当夜魅惑的存活目标。'
         : '你不能自爆；只有被放逐且胜负未分时，才会连带当夜魅惑的存活目标殉情。'),
+      ...(ctx.rules.values['wolf_beauty.charmOnHunterShot'] && ctx.rules.roles.includes('hunter')
+        ? [gameText(locale, '胜负未分时，被猎人射中也会连带当夜魅惑的存活目标。')] : []),
       records.length ? gameText(locale, '你的魅惑记录：{0}。', records.join('；')) : gameText(locale, '你还没有魅惑记录。'),
     ];
   },
   ruleCard(rules) {
-    if (rules.values['wolf_beauty.poisonCharm']) return [gameText(rules.locale, '狼美人：参加狼队密谈和落刀，但不能自爆。每夜必须魅惑一名其他存活玩家，可以连续魅惑同一人。被毒出局且胜负未分时，当夜魅惑的存活目标一同出局，与夜间死讯一同公布，不公开狼美人身份或殉情关系。被放逐且胜负未分时公开身份并连带目标殉情。因狼刀、同守同救或骑士决斗出局时不触发殉情。仅因殉情出局者没有遗言。')];
+    if (rules.values['wolf_beauty.poisonCharm']) return [
+      gameText(rules.locale, '狼美人：参加狼队密谈和落刀，但不能自爆。每夜必须魅惑一名其他存活玩家，可以连续魅惑同一人。被毒出局且胜负未分时，当夜魅惑的存活目标一同出局，与夜间死讯一同公布，不公开狼美人身份或殉情关系。被放逐且胜负未分时公开身份并连带目标殉情。因狼刀、同守同救或骑士决斗出局时不触发殉情。仅因殉情出局者没有遗言。'),
+      ...(rules.values['wolf_beauty.charmOnHunterShot'] && rules.roles.includes('hunter')
+        ? [gameText(rules.locale, '胜负未分时，被猎人射中也会连带当夜魅惑的存活目标。')] : []),
+    ];
     return [gameText(rules.locale, '狼美人：参加狼队密谈和落刀，但不能自爆。每夜必须魅惑一名其他存活玩家，可以连续魅惑同一人。被放逐且胜负未分时，若当夜魅惑的目标仍存活，则公开身份并连带目标殉情；其他死因不触发殉情。殉情者没有遗言。')];
   },
   onDeath(ctx, death) {
     const charm = roleData(ctx.player(death.seat), 'wolf_beauty').charmed;
-    if (death.via !== 'exile' || charm?.night !== ctx.state.day) return [];
+    const hunterShot = ctx.rules.values['wolf_beauty.charmOnHunterShot'] === true && death.via === 'shot' &&
+      death.by !== undefined && ctx.player(death.by).revealedAs === 'hunter';
+    if ((death.via !== 'exile' && !hunterShot) || charm?.night !== ctx.state.day) return [];
     if (!ctx.isAlive(charm.target) || evaluateWin(ctx)) return [];
-    return [{ type: 'wolf_beauty.charm', seat: death.seat, target: charm.target, batch: death.batch }];
+    return [{ type: 'wolf_beauty.charm', seat: death.seat, target: charm.target, batch: death.batch, ...(hunterShot ? { hunterShot } : {}) }];
   },
   steps: {
     'night:wolf_beauty': {
@@ -127,7 +139,10 @@ export const wolfBeauty: RoleModule = {
         player.revealed = true;
         player.revealedAs = 'wolf_beauty';
         ctx.kill(target, { via: 'charm', causes: ['charm'], by: seat, batch: step.batch as number });
-        ctx.pub('wolf_beauty.charm', gameText(ctx.rules.locale, '狼美人（{0}）被放逐，连带{1}殉情出局。', seatLabel(seat, ctx.rules.locale), seatLabel(target, ctx.rules.locale)), { actor: seat, target, role: 'wolf_beauty' });
+        const text = gameText(ctx.rules.locale, step.hunterShot
+          ? '狼美人（{0}）被猎人射中，连带{1}殉情出局。'
+          : '狼美人（{0}）被放逐，连带{1}殉情出局。', seatLabel(seat, ctx.rules.locale), seatLabel(target, ctx.rules.locale));
+        ctx.pub('wolf_beauty.charm', text, { actor: seat, target, role: 'wolf_beauty' });
       },
     },
   },

@@ -31,6 +31,7 @@ it.each(['警长殉情', '连夜魅惑猎人', '公开亮牌', '末狼先判胜'
   expect(catalog.map(t => t.name).filter(name => name.startsWith('wolf_explode'))).toEqual([]);
   for (const tool of ['wolf_discuss', 'wolf_kill', charm]) {
     g.untilTool(tool);
+    if (tool === 'wolf_kill') expect(g.act(2, tool, { targetSeat: 1 })).toBeDefined();
     expect([catalog.some(t => t.name === tool), g.waiting().includes(1)]).toEqual([true, true]);
   }
   expect(g.act(1, charm, { targetSeat: 1 })?.code).toBe('TARGET_SELF_FORBIDDEN');
@@ -65,6 +66,7 @@ it.each([
 ] as const)('狼美人死因 %s 与夜间殉情预期 %s', (cause, choices, followsCharm) => {
   const g = game(false, 'werewolf', 'hunter');
   if (cause === 'poison' && !followsCharm) delete g.state.rules.values['wolf_beauty.poisonCharm'];
+  if ('kill' in choices) delete g.state.rules.values['wolf_beauty.blockWolfKnife'];
   night(g, choices);
   if (cause === 'duel') play(g, duel, 7, 1);
   expect(death(g, 1)).toMatchObject({ via: cause === 'duel' ? 'duel' : 'night', causes: [cause] });
@@ -74,6 +76,13 @@ it.each([
     expect([lastPublic(g, 'dawn')?.payload.deaths, g.hasTool('hunter_shoot')]).toEqual([[1, 9], false]);
     expect(g.spectator().seats.find(s => s.seat === 1)?.revealedRole).toBeUndefined();
   } else expect(death(g, 9)).toBeUndefined();
+});
+
+it('自定义阵容中狼美人被猎人射中，当夜魅惑对象同批殉情', () => {
+  const g = game(false, 'werewolf', 'hunter').night({ kill: 9, actions: { [charm]: { target: 10 } } });
+  g.ok(9, 'hunter_shoot', { targetSeat: 1 });
+  expect(death(g, 10)).toMatchObject({ via: 'charm', lastWords: false, batch: death(g, 1)?.batch });
+  checkReveal(g, 1, 'wolf_beauty', 10, 'charm');
 });
 
 it.each([

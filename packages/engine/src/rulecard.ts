@@ -210,7 +210,10 @@ export function buildRuleCard(rules: RuleSet): string {
     L.push(gameText(rules.locale, v['wolf_beauty.poisonCharm']
       ? '· 狼美人被毒且胜负未分时触发夜间殉情。被放逐且胜负未分时也触发。死于狼刀、同守同救或决斗时不触发。'
       : '· 狼美人仅在被放逐且胜负未分时触发殉情；死于狼刀、毒药、同守同救或决斗时不触发。'));
-    if (hasHunter) L.push(gameText(rules.locale, '· 猎人被狼美人连带殉情时不能开枪。'));
+    if (hasHunter) {
+      if (v['wolf_beauty.charmOnHunterShot']) L.push(gameText(rules.locale, '· 狼美人被猎人射中且胜负未分时，当夜被魅惑的存活目标殉情。'));
+      L.push(gameText(rules.locale, '· 猎人被狼美人连带殉情时不能开枪。'));
+    }
   }
   if (has('knight') && has('wolf_king')) L.push(gameText(rules.locale, '· 狼王被骑士决斗出局时不能开枪。'));
   if (has('knight') && hasHunter) L.push(gameText(rules.locale, '· 骑士与猎人决斗时，猎人作为好人存活，骑士出局；猎人不会获得开枪机会。'));

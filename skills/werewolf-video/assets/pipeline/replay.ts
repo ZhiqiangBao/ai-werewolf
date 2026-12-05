@@ -138,13 +138,13 @@ export function replay(script: Script, seq: number): ReplayState {
       state.deaths.set(p.target, deathCauses('white_wolf_king', [...(pendingDeaths.get(p.target) ?? []), 'white_wolf_king'], script.perspective === 'god'));
       if (typeof p.actor === 'number') state.revealed.set(p.actor, 'white_wolf_king');
     }
-    if (e.audience === 'public' && e.type === 'wolf_king.shot' && typeof p.shooter === 'number') {
+    if (e.audience === 'public' && (e.type === 'wolf_king.shot' || e.type === 'wolf_king.shot_missed') && typeof p.shooter === 'number') {
       state.revealed.set(p.shooter, typeof p.role === 'string' ? p.role : 'wolf_king');
     }
     if (e.audience === 'public' && e.type === 'wolf_king.decline' && typeof p.seat === 'number') {
       state.revealed.set(p.seat, typeof p.role === 'string' ? p.role : 'wolf_king');
     }
-    if (e.audience === 'public' && e.type === 'hunter.shot' && typeof p.shooter === 'number') {
+    if (e.audience === 'public' && (e.type === 'hunter.shot' || e.type === 'hunter.shot_missed') && typeof p.shooter === 'number') {
       state.revealed.set(p.shooter, typeof p.role === 'string' ? p.role : 'hunter');
     }
     if (e.audience === 'public' && e.type === 'hunter.decline' && typeof p.seat === 'number') {

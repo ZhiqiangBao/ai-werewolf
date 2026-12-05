@@ -3,9 +3,9 @@ import { gameText } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
 import { roleData } from '../role-data';
-import { seatLabel } from '../text';
+import { seatLabel, seatList } from '../text';
 import { seatParam } from '../tools';
-import type { RoleModule } from '../types';
+import type { DawnDreams, DeathRecord, RoleModule } from '../types';
 
 export function dreamCatchTool(targets: Seat[], locale?: string): ToolSpec {
   return {
@@ -29,6 +29,41 @@ export function applyDream(ctx: Ctx, actor: Seat, target: Seat, previous: { nigh
   else (night.dreamLinks ??= []).push({ actor, target });
 }
 
+/** 夜枪命中摄梦者时，补报连带出局，与原枪击共用死亡批次。 */
+export function applyDawnShotDreamLinks(ctx: Ctx, dreams: DawnDreams, victim: Seat, batch: number): void {
+  const linked: DeathRecord[] = [];
+  const queue = [victim];
+  for (let index = 0; index < queue.length; index++) {
+    const source = queue[index];
+    for (const { actor, target } of dreams.links) {
+      if (source !== actor) continue;
+      const death = ctx.kill(target, { via: 'night', causes: ['dream_link'], by: actor, day: dreams.night, batch });
+      if (!death) continue;
+      linked.push(death);
+      queue.push(target);
+    }
+  }
+  if (!linked.length) return;
+  const locale = ctx.rules.locale;
+  const deaths = linked.sort((a, b) => a.seat - b.seat);
+  const seats = deaths.map(death => death.seat);
+  const detail = gameText(locale, '夜枪命中摄梦者，梦游连带出局：{0}。', seatList(seats, locale));
+  const record = ctx.state.history.nights.at(-1);
+  if (record?.n === dreams.night) {
+    record.lines.push(detail);
+    record.deaths.push(...seats);
+    record.deaths.sort((a, b) => a - b);
+  }
+  ctx.god('night.resolution', detail, { deaths, rows: [] });
+  const revealedRoles = ctx.opt<boolean>('death.revealRole') ? seats.map(seat => {
+    const role = ctx.roleOf(seat);
+    return { seat, role: role.id, roleName: gameText(locale, role.name) };
+  }) : undefined;
+  ctx.pub('dawn', gameText(locale, '昨夜补充出局：{0}。', seatList(seats, locale)), {
+    deaths: seats, ...(revealedRoles ? { revealedRoles } : {}),
+  });
+}
+
 export const dreamCatcher: RoleModule = {
   id: 'dream_catcher',
   name: '摄梦人',
@@ -36,6 +71,7 @@ export const dreamCatcher: RoleModule = {
   category: 'god',
   maxPerGame: 1,
   copiedAbility: 'dream',
+  options: [{ key: 'dream.protectAgainstDawnShot', group: '摄梦人', label: '摄梦保护覆盖夜间出局引发的枪击', type: 'boolean', default: false, editable: false, optionalInLegacy: true }],
   summary: '每夜选择一名其他存活玩家梦游；连续两夜选择同一人会使其出局。',
   nightPhase: { id: 'dream_catcher', order: 12 },
   tools: ({ seat, seats, rules }) => [dreamCatchTool(seats.filter((target) => target !== seat), rules.locale)],
@@ -68,6 +104,7 @@ export const dreamCatcher: RoleModule = {
       gameText(rules.locale, '摄梦人：从首夜起，每夜必须选择一名其他存活玩家梦游；梦游者当夜免疫狼刀与毒药。'),
       gameText(rules.locale, '连续两夜选择同一梦游者时，该人当夜出局，不能被守护或解药救回；连梦当夜不提供梦游保护。'),
       gameText(rules.locale, '摄梦人夜间出局时，当夜梦游者也出局；白天出局不连带。'),
+      ...(rules.values['dream.protectAgainstDawnShot'] ? [gameText(rules.locale, '夜间出局者在天亮开枪仍按夜枪结算。梦游者免疫夜枪，摄梦人被夜枪击中时梦游者连带出局。白天出局后的枪击按白天结算。')] : []),
       gameText(rules.locale, '出局原因包含连梦或梦游连带时，猎人与狼王不能开枪，即使同时受到狼刀或其他伤害也不能开枪。'),
     ];
   },

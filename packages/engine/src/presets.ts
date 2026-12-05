@@ -8,13 +8,13 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     id: 'cupid12', version: 1, name: '十二人丘比特奇缘',
     description: '狼王、噩梦之影、蚀时狼妃、狼巫，预言家、女巫、猎人、白痴、摄梦人、乌鸦、丘比特、暗恋者。屠城，有警长。',
     roles: ['wolf_king', 'nightmare', 'time_wolf_queen', 'wolf_witch', 'seer', 'witch', 'hunter', 'idiot', 'dream_catcher', 'crow', 'cupid', 'admirer'],
-    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'time_wolf.reflectSkills': true }, tag: '进阶',
+    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'time_wolf.reflectSkills': true, 'dream.protectAgainstDawnShot': true }, tag: '进阶',
   },
   {
     id: 'cupid10', version: 1, name: '十人丘比特奇缘',
     description: '狼王、噩梦之影、蚀时狼妃，预言家、女巫、猎人、摄梦人、乌鸦、丘比特、暗恋者。屠城，有警长。',
     roles: ['wolf_king', 'nightmare', 'time_wolf_queen', 'seer', 'witch', 'hunter', 'dream_catcher', 'crow', 'cupid', 'admirer'],
-    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'time_wolf.reflectSkills': true }, tag: '进阶',
+    overrides: { winCondition: 'city', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'time_wolf.reflectSkills': true, 'dream.protectAgainstDawnShot': true }, tag: '进阶',
   },
   {
     id: 'pure_white_shadow12', version: 1, name: '十二人纯白夜影',
@@ -33,7 +33,7 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     id: 'nightmare12', version: 1, name: '十二人噩梦之影',
     description: '狼人 ×3、噩梦之影、平民 ×4，预言家、女巫、猎人、摄梦人。恐惧封锁与梦游连带，屠边，有警长。',
     roles: [...times('werewolf', 3), 'nightmare', 'seer', 'witch', 'hunter', 'dream_catcher', ...times('villager', 4)],
-    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'dream.protectAgainstDawnShot': true }, tag: '进阶',
   },
   {
     id: 'gargoyle_gravekeeper12', version: 1, name: '十二人石像鬼守墓人',
@@ -45,13 +45,13 @@ export const BUILTIN_PRESETS: PresetDef[] = [
     id: 'wolf_king_dream12', version: 1, name: '十二人狼王摄梦人',
     description: '狼人 ×3、狼王、平民 ×4，预言家、女巫、猎人、摄梦人。梦游保护与狼王开枪，屠边，有警长。',
     roles: [...times('werewolf', 3), 'wolf_king', 'seer', 'witch', 'hunter', 'dream_catcher', ...times('villager', 4)],
-    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never' }, tag: '进阶',
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'dream.protectAgainstDawnShot': true }, tag: '进阶',
   },
   {
     id: 'wolf_beauty_knight12', version: 1, name: '十二人狼美人骑士',
     description: '狼人 ×3、狼美人、平民 ×4，预言家、女巫、骑士、守卫。魅惑殉情与骑士决斗，屠边，有警长。',
     roles: [...times('werewolf', 3), 'wolf_beauty', 'seer', 'witch', 'knight', 'guard', ...times('villager', 4)],
-    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'resolve.guardAndSaveKills': true, 'wolf_beauty.poisonCharm': true }, tag: '进阶',
+    overrides: { winCondition: 'side', 'sheriff.enabled': true, 'witch.selfSave': 'never', 'resolve.guardAndSaveKills': true, 'wolf_beauty.poisonCharm': true, 'wolf_beauty.charmOnHunterShot': true, 'wolf_beauty.blockWolfKnife': true }, tag: '进阶',
   },
   {
     id: 'mirror12',
