@@ -55,7 +55,9 @@ export function buildMessages(
     p.me.appendix,
     '',
     gameText(p.locale, "【你的目标】"),
-    gameText(p.locale, "在法官许可的发言和行动中，尽力帮助真实阵营{0}获胜；公布出局后按规则完成获准职责，随后旁观。", p.me.factionName),
+    p.me.role === 'cupid' || p.me.role === 'admirer'
+      ? gameText(p.locale, '在法官许可的发言和行动中，按本局角色规则争取个人胜利。公布出局后按规则完成获准职责，随后旁观。')
+      : gameText(p.locale, "在法官许可的发言和行动中，尽力帮助真实阵营{0}获胜；公布出局后按规则完成获准职责，随后旁观。", p.me.factionName),
     '',
     gameText(p.locale, "【扮演风格】"),
     style,

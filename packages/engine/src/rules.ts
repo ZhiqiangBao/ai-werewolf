@@ -58,6 +58,7 @@ export interface BuildRulesOptions {
   awakenedNightVersion?: 1 | 2 | 3;
   knightDuelVersion?: 1 | 2;
   nightmareRecognitionVersion?: 1 | 2;
+  cupidVictoryVersion?: 1 | 2;
   /** 允许改动开局页不可改的选项（测试与自定义版型用）。 */
   allowFixed?: boolean;
   /** 自定义身份列表，覆盖版型自带的身份。 */
@@ -93,6 +94,7 @@ export function buildRules(
     awakenedNightVersion,
     ...(roles.includes('knight') ? { knightDuelVersion: opts.knightDuelVersion ?? 2 } : {}),
     ...(roles.includes('nightmare') ? { nightmareRecognitionVersion: opts.nightmareRecognitionVersion ?? 2 } : {}),
+    ...(roles.includes('cupid') ? { cupidVictoryVersion: opts.cupidVictoryVersion ?? 2 } : {}),
     presetId: preset.id,
     ...(preset.version ? { presetVersion: preset.version } : {}),
     presetName: opts.name ?? gameText(locale, preset.name),

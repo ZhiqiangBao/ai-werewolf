@@ -154,6 +154,11 @@ export const gameAdditions: [string, string, string][] = [
     "キューピッドは初夜に自分以外の生存者2人を恋人として結びます。各恋人には相手の席番号だけが個別に知らされ、役職は明かされません。",
   ],
   [
+    "情侣一好一狼时，情侣和丘比特组成第三方阵营。同阵营时，丘比特随情侣结算个人胜负。双好人跟随好人，双狼人跟随狼人。",
+    "When the lovers are one good player and one wolf, they form a third faction with Cupid. Lovers on the same side share their win condition with Cupid. Cupid shares a good-team win with two good lovers and a wolf-team win with two wolves.",
+    "恋人が村陣営と人狼陣営の組み合わせなら、恋人とキューピッドは第三陣営を作る。同じ陣営の恋人ならキューピッドの個人成績は恋人に従う。村陣営同士なら村陣営、人狼同士なら人狼陣営と勝敗を共にする。",
+  ],
+  [
     "情侣一好一狼时，情侣和丘比特组成第三方阵营；同阵营情侣不改变各自胜负归属。",
     "A good player paired with a wolf forms a third faction together with Cupid. Lovers from the same faction keep their original allegiances.",
     "村側と人狼側の恋人は、キューピッドと共に第三陣営を結成します。同陣営の恋人は元の陣営の勝利条件に従います。",

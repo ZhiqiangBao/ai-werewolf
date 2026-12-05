@@ -235,6 +235,7 @@ export const translations: readonly (readonly [string, string, string])[] = [
   ["死亡后若胜负已分，不能开枪。","If victory is already decided after the death, you cannot shoot.","死亡後に勝敗が決まっている場合は射撃できません。"],
   ["死亡结算版本只支持 1 或 2","Death resolution version must be 1 or 2","死亡処理のバージョンは1または2のみ対応しています"],
   ["在法官许可的发言和行动中，尽力帮助真实阵营{0}获胜；公布出局后按规则完成获准职责，随后旁观。","In speech and actions permitted by the moderator, do your best to help your true faction, {0}, win. Once your elimination is announced, complete authorized duties under the rules, then observe.","司会が許可する発言と行動で、真の陣営{0}の勝利を目指す。脱落が公表されたら、規則に従い許可された役目を果たし、その後は観戦する。"],
+  ["在法官许可的发言和行动中，按本局角色规则争取个人胜利。公布出局后按规则完成获准职责，随后旁观。","Follow your role’s rules to pursue your personal victory through speech and actions permitted by the moderator. Once your elimination is announced, complete any authorized duties, then observe.","司会が許可する発言と行動で、この対局の役職ルールに従って自分の勝利を目指す。脱落が公表されたら、許可された役目を果たしてから観戦する。"],
   ["· 警长投票：{0}，每人 1 票","· Sheriff vote: {0}, one vote each","· 警長投票：{0}、各1票"],
   ["{0}；平票者 PK 发言后，除仍在平票台上的玩家外，其余存活玩家再投一次，再平则本局没有警长。","{0}; tied candidates make PK speeches, then other living players vote again, excluding those still tied. Another tie leaves no Sheriff.","{0}。同票者がPK発言後、引き続き同票の者を除く生存者が再投票し、再同票なら警長なし。"],
   ["· 竞选自爆：{0}","· Election explosion: {0}","· 選挙中の自爆：{0}"],

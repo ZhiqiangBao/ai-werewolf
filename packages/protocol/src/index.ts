@@ -196,6 +196,8 @@ export interface RuleSet {
   knightDuelVersion?: 1 | 2;
   /** 缺省／1 保留开局互认；2 在噩梦之影首夜恐惧结束后的狼队阶段互认。 */
   nightmareRecognitionVersion?: 1 | 2;
+  /** 缺省／1 保留旧局个人胜负；2 让丘比特随同阵营情侣结算。 */
+  cupidVictoryVersion?: 1 | 2;
   presetId: string;
   /** 新版型的项目规则版本；旧房间缺省不补写历史。 */
   presetVersion?: number;

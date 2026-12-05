@@ -11,7 +11,9 @@ export function effectiveFaction(ctx: Ctx, seat: Seat): VictoryFaction {
   const thirdParty = (other: Seat) => lovers?.isThirdParty && (lovers.cupid === other || lovers.seats.includes(other));
   if (thirdParty(seat)) return 'third_party';
   const target = admirer?.seat === seat ? admirer.target : seat;
-  return thirdParty(target) ? 'third_party' : ctx.roleOf(target).faction;
+  if (thirdParty(target)) return 'third_party';
+  const factionSeat = ctx.rules.cupidVictoryVersion === 2 && lovers?.cupid === target ? lovers.seats[0] : target;
+  return ctx.roleOf(factionSeat).faction;
 }
 
 /** 新版在死亡批次及各项出局职责前检查；旧版在技能处理后检查。双方同时满足时好人优先。 */
@@ -25,6 +27,7 @@ export function evaluateWin(ctx: Ctx): GameResult | null {
       : winner === 'wolf' ? '好人与第三方阵营均已出局。' : '狼人与第三方阵营均已出局。';
     return { winner, winnerName: factionName(winner, ctx.rules.locale), reason: gameText(ctx.rules.locale, reason) };
   }
+  // 无第三方时，屠城和屠边按底牌判定。丘比特和暗恋者的个人胜负在终局另行结算。
   const players = ctx.state.players.map((p) => ({ p, mod: ctx.roleOf(p.seat) }));
   const alive = players.filter((x) => x.p.alive);
   if (!alive.some((x) => x.mod.faction === 'wolf')) {

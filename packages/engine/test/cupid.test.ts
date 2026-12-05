@@ -154,23 +154,25 @@ it('情侣和丘比特出局后仍存活的第三方暗恋者阻止提前判胜'
   expect(g.state.result).toBeNull();
 });
 
-it.each(['good', 'wolf'] as const)('暗恋者随普通 %s 阵营实际赢得终局', faction => {
-  const g = setup(game(), 8, 9, faction === 'good' ? 6 : 1);
+it.each([['good', false], ['wolf', false], ['wolf', true]] as const)('暗恋者随 %s 阵营实际赢得终局（经由丘比特 %s）', (faction, followsCupid) => {
+  const g = followsCupid ? setup(game(), 1, 2, 11) : setup(game(), 8, 9, faction === 'good' ? 6 : 1);
   if (faction === 'good') {
     g.night({ poison: 2 });
     exileWolves(g, [3, 4, 1]);
 
   } else {
-    for (const [day, victim] of [[1, 6], [2, 7], [3, 8], [4, 5], [5, 11], [6, 10], [7, 12]] as const) {
+    const victims = followsCupid ? [6, 7, 8, 5, 9, 10, 11, 12] : [6, 7, 8, 5, 11, 10, 12];
+    for (const victim of victims) {
       g.night({ kill: victim });
-      if (day === 6) {
-        expect(g.alive()).toEqual(expect.arrayContaining([1, 12]));
+      if (victim === 10) {
+        expect(g.alive()).toEqual(expect.arrayContaining(followsCupid ? [3, 11, 12] : [1, 12]));
         expect(g.state.result).toBeNull();
       }
-      if (day < 7 && !g.state.result) g.toVote().vote(() => null);
+      if (victim !== 12 && !g.state.result) g.toVote().vote(() => null);
     }
   }
-  expectWinners(g, faction, [12]);
+  expectWinners(g, faction, followsCupid ? [11, 12] : [12]);
+  if (followsCupid) expect(g.view(11).me?.personalResult).toEqual({ factionName: '狼人阵营', won: true });
 
   if (faction === 'wolf') expect(death(g, 12)).toMatchObject({ via: 'night', causes: ['wolf'] });
   expectReplay(g);

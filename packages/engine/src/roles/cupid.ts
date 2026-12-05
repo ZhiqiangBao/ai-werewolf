@@ -32,7 +32,9 @@ export const cupid: RoleModule = {
       : gameText(ctx.rules.locale, '首夜选择两名不同的其他玩家成为情侣。')];
   },
   ruleCard: (rules) => [gameText(rules.locale, '丘比特：首夜连接两名不同的其他存活玩家成为情侣；情侣私下得知彼此座位，不获知对方身份。'),
-    gameText(rules.locale, '情侣一好一狼时，情侣和丘比特组成第三方阵营；同阵营情侣不改变各自胜负归属。'),
+    gameText(rules.locale, rules.cupidVictoryVersion === 2
+      ? '情侣一好一狼时，情侣和丘比特组成第三方阵营。同阵营时，丘比特随情侣结算个人胜负。双好人跟随好人，双狼人跟随狼人。'
+      : '情侣一好一狼时，情侣和丘比特组成第三方阵营；同阵营情侣不改变各自胜负归属。'),
     gameText(rules.locale, '胜负未分时，一名情侣出局会令另一名存活情侣殉情；殉情没有遗言，也不能开枪。')],
   steps: {
     'night:cupid': {
