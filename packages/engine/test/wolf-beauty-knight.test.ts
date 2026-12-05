@@ -5,17 +5,20 @@ import { seatIdentity } from '../../../apps/web/src/game-ui';
 import { replay as videoReplay } from '../../../scripts/video/replay';
 import { DEAL12, lastPublic, TestGame, type NightPlan } from './harness';
 
-const game = (sheriff = false, specialWolf = 'werewolf', ninth = 'villager') => new TestGame({
-  preset: 'wolf_beauty_knight12', toolsetVersion: 2, electionVersion: 4, values: { 'sheriff.enabled': sheriff },
+const game = (sheriff = false, specialWolf = 'werewolf', ninth = 'villager', knightDuelVersion?: 1) => new TestGame({
+  preset: 'wolf_beauty_knight12', toolsetVersion: 2, electionVersion: 4, knightDuelVersion, values: { 'sheriff.enabled': sheriff },
   deal: DEAL12.with(0, 'wolf_beauty').with(1, specialWolf).with(6, 'knight').with(8, ninth),
 });
 const charm = 'wolf_beauty_charm', duel = 'knight_duel';
 const room: RoomBrief = { roomId: 'test', status: 'running', paused: false, viewer: 'host', presetName: '狼美人骑士', seats: [] };
 const death = (g: TestGame, seat: number) => g.state.deaths.find((d) => d.seat === seat);
 const night = (g: TestGame, plan: NightPlan = {}) => g.night({ ...plan, actions: { [charm]: { target: 9 } } });
-const play = (g: TestGame, tool: string, seat: number, targetSeat: number) => g.untilTool(tool).ok(seat, tool, { targetSeat });
+const hasDuel = (g: TestGame) => g.view(7).interrupts.some((tool) => tool.name === duel);
+const play = (g: TestGame, tool: string, seat: number, targetSeat: number) =>
+  g.until(x => x.hasTool(tool) || (tool === duel && hasDuel(x))).ok(seat, tool, { targetSeat });
 const signup = (g: TestGame, ...seats: number[]) => g.waiting().forEach(s => g.ok(s, seats.includes(s) ? 'sheriff_signup' : 'sheriff_stay_off'));
 const vote = (g: TestGame, pick = (voter: number): number => voter === 1 ? 10 : 1) => g.toVote().vote(pick);
+
 function checkReveal(g: TestGame, actor: number, role: string, victim: number, via: string) {
   const view = g.spectator(), movie = videoReplay(buildVideoScript(projectGod(g.state, g.events), room), Infinity);
   expect(seatIdentity(view, view.seats.find(s => s.seat === actor)!)).toMatchObject({ role, source: 'public' });
@@ -64,17 +67,21 @@ it.each([['poison', { poison: 1 }], ['wolf', { kill: 1 }], ['guard_and_save', { 
 });
 
 it.each([
-  ['狼美人', 1], ['普通狼', 2], ['狼王禁枪', 2], ['最后一狼', 1], ['好人', 9], ['骑士警长决斗好人', 9],
+  ['别人在发言时决斗狼美人', 1], ['投票前决斗普通狼', 2], ['狼王禁枪', 2], ['最后一狼', 1], ['别人在发言时决斗好人', 9], ['骑士警长决斗好人', 9],
 ] as const)('骑士决斗：%s', (opponent, target) => {
   const sheriff = opponent === '骑士警长决斗好人', good = target === 9, last = opponent === '最后一狼';
   const victim = good ? 7 : target, g = night(game(sheriff, opponent === '狼王禁枪' ? 'wolf_king' : 'werewolf'));
   const catalog = seatTools(g.state, 7);
-  if (sheriff) signup(g, 7);
+  if (sheriff) { signup(g, 7); expect(hasDuel(g)).toBe(true); }
   if (last) g.removeSeats(2, 3, 4);
-  g.untilTool(duel);
-  expect(g.pending).toMatchObject({ actors: [7], step: { type: 'speech', kind: 'discussion' } });
+  g.until(x => opponent.startsWith('投票前') ? x.pending?.step.type === 'exile.prepare'
+    : x.pending?.step.kind === 'discussion' && x.waiting().includes(7) === !opponent.startsWith('别人'));
+  const original = g.pending!, speaker = original.actors[0], offer = g.view(7);
+  expect(offer.actionWindowId).toBe(original.id);
+  expect(g.spectator().interrupts).toEqual([]);
+  const duelTarget = offer.interrupts.find((tool) => tool.name === duel)!.params[0].name;
   expect(g.act(7, duel, { targetSeat: 7 })?.code).toBe('TARGET_SELF_FORBIDDEN');
-  g.ok(7, duel, { targetSeat: target });
+  g.ok(7, duel, { [duelTarget]: target });
   expect(seatTools(g.state, 7)).toEqual(catalog);
   expect(death(g, victim)).toMatchObject({ via: 'duel', causes: ['duel'], lastWords: false });
   expect(lastPublic(g, 'knight.duel')?.payload).toMatchObject({ actor: 7, target, role: 'knight' });
@@ -90,23 +97,30 @@ it.each([
   if (sheriff) {
     expect([g.state.sheriff, g.pending?.step.type]).toEqual([7, 'badge.duty']);
     g.ok(7, 'badge_transfer', { recipientSeat: 10 });
-    expect([g.state.sheriff, g.pending?.step.type]).toEqual([10, 'exile.vote']);
-  } else expect(g.pending?.step).toMatchObject({ type: 'speech', kind: 'discussion' });
+    expect(g.toVote().state.sheriff).toBe(10);
+  } else {
+    expect(g.pending).toMatchObject({ step: original.step, actors: [speaker] });
+    const oldSpeech = { tool: 'speak', args: { content: '已被打断的行动' } };
+    expect(submit(g.state, { seat: speaker, decisionId: original.id, call: oldSpeech }).error?.code).toBe('STALE_DECISION');
+    g.ok(speaker, 'speak', { content: '继续发言' });
+    expect(lastPublic(g, 'speech')?.payload).toMatchObject({ seat: speaker, content: '继续发言' });
+  }
   vote(g);
   expect(lastPublic(g, 'vote.result')?.payload).toMatchObject({ kind: 'exile', outcome: 'exile', seat: 1 });
 });
 
-it.each(['campaign', 'pk', 'lastwords'])('骑士在 %s 发言窗口不可决斗', kind => {
-  const g = night(game(kind === 'campaign'), kind === 'lastwords' ? { kill: 7 } : {});
+it.each(['campaign', 'exile.vote', 'pk', 'lastwords'])('骑士在 %s 环节不可决斗', kind => {
+  const g = night(game(kind === 'campaign'), kind === 'lastwords' ? { kill: 9 } : {});
   if (kind === 'campaign') signup(g, 7, 9);
   if (kind === 'pk') vote(g, s => s <= 6 ? 7 : 9);
-  g.until(x => x.pending?.step.kind === kind && x.waiting().includes(7));
-  expect(g.toolsOf(7).map(t => t.name)).not.toContain(duel);
-  expect(g.act(7, duel, { targetSeat: 1 })?.code).toBe('TOOL_NOT_LEGAL');
+  g.until(x => x.pending?.step.kind === kind || x.pending?.step.type === kind);
+  expect(hasDuel(g) || g.toolsOf(7).some(t => t.name === duel)).toBe(false);
+  expect(g.act(7, duel, { targetSeat: 1 })?.code).toMatch(/^(TOOL_NOT_LEGAL|NOT_YOUR_TURN)$/);
 });
 
-it('魅惑后和决斗后分别读档续局，与完整重放逐事件、状态和序号一致', () => {
-  const g = game();
+it.each([undefined, 1] as const)('魅惑和决斗后读档续局，与完整重放逐事件一致（旧版 %s）', (legacy) => {
+  const g = game(false, 'werewolf', 'villager', legacy);
+  if (legacy) { delete g.options.rules.knightDuelVersion; delete g.state.rules.knightDuelVersion; }
   for (const [tool, seat] of [[charm, 1], [duel, 7]] as const) {
     play(g, tool, seat, 9);
     const saved = JSON.parse(JSON.stringify(g.state)), before = g.events.length;

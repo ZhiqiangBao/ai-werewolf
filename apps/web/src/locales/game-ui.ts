@@ -42,6 +42,7 @@ export const gameUiMessages: readonly (readonly [string, string, string])[] = [
   ['前往行动：{0}', 'Go to action: {0}', '行動へ：{0}'],
   ['轮到你了', 'Your turn', 'あなたの番です'],
   ['可退水', 'Withdrawal available', '立候補を辞退できます'],
+  ['可决斗', 'Duel available', '決闘できます'],
   ['连接中断：{0}。草稿保留，恢复连接后再提交。', 'Connection lost: {0}. Your draft is preserved; submit after reconnecting.', '接続が切れました：{0}。下書きは保持されています。再接続後に送信してください。'],
   ['等待房主开局，开局后自动刷新。', 'Waiting for the host to start. This page will refresh automatically.', 'ホストの開始を待っています。開始後に自動更新されます。'],
   ['导出对局记录', 'Export game log', '対局記録を書き出す'],

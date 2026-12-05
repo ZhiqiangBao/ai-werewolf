@@ -280,7 +280,7 @@ export function cueTail(cue: ActionCue, seat: number): string {
   }
   const wolf = cue.step === 'wolf.discuss';
   const suffix = cue.step === 'speech' || wolf ? turnSuffix(wolf ? 'wolf' : (cue.kind ?? 'discussion'), actor, wolf, cue?.locale) : actor ? (gameText(cue.locale, TOOL_TAIL[cue.tool] ?? '你现在可以使用工具。')) : gameText(cue?.locale, "不要调用工具。");
-  const menu = actor ? actionMenu(cue.allowedTools?.[seat] ?? [], cue?.locale) : '';
+  const menu = actor ? actionMenu([...(cue.allowedTools?.[seat] ?? []), ...interrupts], cue?.locale) : '';
   return menu ? gameText(cue?.locale, "{0}\n现在轮到你行动，请调用本轮菜单中的一个工具。", menu) : suffix;
 }
 
@@ -302,6 +302,11 @@ export function ensureCue(thread: SeatThread, cue: ActionCue | null): void {
   const spoken = cue.step === 'speech' || cue.step === 'wolf.discuss';
   const tail = cueTail(cue, thread.seat);
   const prev = lastUser(thread.messages);
+  if (!actor && cue.interruptTools?.[thread.seat]?.some((tool) => tool.name === 'knight_duel')) {
+    if (!prev.endsWith(tail)) thread.messages.push({ role: 'user', name: 'judge', content: gameText(cue.locale, '法官：{0}{1}', '', tail) });
+    thread.cueFor = cue.id;
+    return;
+  }
   const body = (actor ? cue.prompts[thread.seat] : Object.values(cue.prompts).find(Boolean)) || '';
   if (actor && thread.cueFor === cue.id && prev.endsWith(tail)) return;
   if (!actor && (spoken || !cue.broadcast)) {

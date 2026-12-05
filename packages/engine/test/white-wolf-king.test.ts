@@ -23,7 +23,9 @@ it.each(['interrupt', 'speaker_only', 'between_speeches'])('白狼王在 %s 模�
     : g.waiting().includes(1) && g.pending?.step.type === 'explode.window');
   expect(seatTools(game.state, 1)).toEqual(catalog);
   const saved = JSON.parse(JSON.stringify(game.state));
-  const input = { seat: 1, call: { tool: 'white_wolf_king_explode', args: { targetSeat: 7 } } };
+  const menu = mode === 'interrupt' ? game.view(1).interrupts : game.toolsOf(1);
+  const take = menu.find((tool) => tool.name === 'white_wolf_king_explode')!;
+  const input = { seat: 1, call: { tool: take.name, args: { [take.params[0].name]: 7 } } };
   const restored = submit(saved, input);
   const before = game.events.length;
   game.ok(1, input.call.tool, input.call.args);

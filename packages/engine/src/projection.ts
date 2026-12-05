@@ -9,6 +9,7 @@ import type { GameState } from './types';
 import { migrateGameState, UnsupportedRoleDataVersion } from './role-data';
 import { getAbility } from './abilities';
 import { seatTasksComplete } from './participation';
+import { interruptTool } from './tools';
 
 const visibleTo = (seat: Seat) => (e: GameEvent) =>
   e.audience === 'public' || (Array.isArray(e.audience) && e.audience.includes(seat));
@@ -179,7 +180,10 @@ export function projectSeat(state: GameState, events: GameEvent[], seat: Seat): 
     const taskTools = new Set(proj.task && !proj.task.submitted ? proj.task.tools.map((t) => t.name) : []);
     proj.interrupts = interruptsIn(state.rules)
       .filter((i) => !taskTools.has(i.tool) && i.available(ctx, seat))
-      .map((i) => localizeTool(i.spec(ctx, seat), state.rules.locale));
+      .flatMap((i) => {
+        const tool = interruptTool(ctx, i, seat);
+        return tool ? [localizeTool(tool, state.rules.locale)] : [];
+      });
     if (proj.interrupts.length && d) proj.actionWindowId = d.id;
   }
   return proj;

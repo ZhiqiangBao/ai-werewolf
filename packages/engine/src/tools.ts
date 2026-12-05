@@ -1,9 +1,13 @@
-import { gameText } from '@werewolf/protocol';
+import { expandActionTools, gameText } from '@werewolf/protocol';
 import type { BooleanParam, ChoiceParam, ParamSpec, Seat, SeatParam, SeatsParam, TextParam, ToolCall, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from './context';
-import type { RuleError } from './types';
+import type { InterruptDef, RuleError } from './types';
 
 export const err = (code: string, reason: string): RuleError => ({ code, reason });
+
+export function interruptTool(ctx: Ctx, interrupt: InterruptDef, seat: Seat): ToolSpec | undefined {
+  return expandActionTools([interrupt.spec(ctx, seat)], ctx.rules).find((tool) => tool.name === interrupt.tool);
+}
 
 export const seatParam = (
   name: string,
@@ -38,6 +42,15 @@ export const explodeTool: ToolSpec = {
   description: '立刻自爆出局并公开狼人身份。当天剩余发言、竞选和投票取消，发表遗言后直接进入黑夜。',
   params: [],
 };
+
+export function beginExileVoteTool(locale?: string): ToolSpec {
+  return {
+    name: 'begin_exile_vote',
+    title: gameText(locale, '开始放逐投票'),
+    description: gameText(locale, '确认结束白天讨论并开始首轮放逐投票。无参数，填写 {}。'),
+    params: [],
+  };
+}
 
 export function whiteWolfExplodeTool(targets: Seat[], locale?: string): ToolSpec {
   return {

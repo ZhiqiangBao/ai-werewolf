@@ -5,7 +5,7 @@ import type { SpeechKind } from '../flow/day';
 import { roleData } from '../role-data';
 import { seatLabel } from '../text';
 import { seatParam } from '../tools';
-import type { RoleModule } from '../types';
+import type { InterruptDef, RoleModule } from '../types';
 
 export function knightDuelTool(targets: Seat[], locale?: string): ToolSpec {
   return {
@@ -15,10 +15,30 @@ export function knightDuelTool(targets: Seat[], locale?: string): ToolSpec {
     params: [seatParam('target', gameText(locale, '决斗目标'), targets)],
   };
 }
-export function canKnightDuel(ctx: Ctx, seat: Seat, kind: SpeechKind): boolean {
-  const player = ctx.player(seat);
-  return kind === 'discussion' && player.alive && player.role === 'knight' && !roleData(player, 'knight').used;
+export function canKnightDuelInLegacySpeech(ctx: Ctx, seat: Seat, kind: SpeechKind): boolean {
+  return ctx.rules.knightDuelVersion !== 2 && kind === 'discussion' && hasDuel(ctx, seat);
 }
+
+function hasDuel(ctx: Ctx, seat: Seat): boolean {
+  const player = ctx.state.players[seat - 1];
+  return !!player?.alive && player.role === 'knight' && !roleData(player, 'knight').used;
+}
+
+const knightDuelInterrupt: InterruptDef = {
+  tool: 'knight_duel',
+  available(ctx, seat) {
+    const s = ctx.state;
+    const step = s.pending?.step;
+    if (s.rules.knightDuelVersion !== 2 || s.phase !== 'day' || s.ending || s.result || !step) return false;
+    const discussion = step.type === 'day.discussion' || step.type === 'exile.prepare' ||
+      ((step.type === 'speech' || step.type === 'explode.window') && step.kind === 'discussion');
+    return discussion && hasDuel(ctx, seat) && s.players.some((player) => player.alive && player.seat !== seat);
+  },
+  spec: (ctx, seat) => knightDuelTool(ctx.alive().filter((target) => target !== seat), ctx.rules.locale),
+  apply(ctx, seat, call) {
+    resolveKnightDuel(ctx, seat, call.args.target as Seat);
+  },
+};
 
 export function resolveKnightDuel(ctx: Ctx, seat: Seat, target: Seat): void {
   const locale = ctx.rules.locale;
@@ -41,8 +61,11 @@ export function resolveKnightDuel(ctx: Ctx, seat: Seat, target: Seat): void {
     : gameText(locale, '{0}是好人阵营，骑士决斗失败出局。', seatLabel(target, locale));
   ctx.pub(`knight.duel.${outcome}`, resultText, { actor: seat, target, seat: dead, alignment: outcome });
 
-  // 中狼取消当日议程；中好人保留后续讨论。两者都先结算死亡批次。
+  const interrupted = ctx.state.pending?.step;
+  ctx.state.pending = null;
   if (outcome === 'wolf') ctx.state.agenda = ctx.state.agenda.filter((step) => !step.cancelOnExplode);
+  // 中好人时先处理胜负及警徽，再按当前存活名单重开被打断的步骤。
+  else if (interrupted) ctx.pushFront(interrupted);
   ctx.pushFront({ type: 'deaths.batch', batch, mode: 'standard' });
 }
 
@@ -53,7 +76,8 @@ export const knight: RoleModule = {
   faction: 'good',
   category: 'god',
   maxPerGame: 1,
-  summary: '白天普通讨论轮到本人时，整局可决斗一次。',
+  summary: '白天放逐投票前，整局可决斗一次。',
+  interrupts: [knightDuelInterrupt],
   tools: ({ seats, seat, rules }) => [knightDuelTool(seats.filter((target) => target !== seat), rules.locale)],
   setup(ctx, seats) {
     for (const seat of seats) Object.assign(roleData(ctx.player(seat), 'knight'), { used: false, duel: null });
@@ -70,6 +94,9 @@ export const knight: RoleModule = {
     ];
   },
   ruleCard(rules) {
+    if (rules.knightDuelVersion === 2) {
+      return [gameText(rules.locale, '骑士：整局一次。天亮后，等昨夜出局结算和警长竞选都结束，即可在首轮放逐投票开始前随时亮牌，向一名其他存活玩家发起决斗。其他玩家发言时，以及所有发言结束后，都可以发动。命中狼人阵营则目标出局，胜负未分就直接入夜。命中好人阵营则骑士出局，胜负未分就恢复被打断的流程。决斗出局者没有遗言。')];
+    }
     return [gameText(rules.locale, '骑士：整局一次，只能在白天普通讨论轮到本人发言时，向一名其他存活玩家发起决斗并公开身份。目标为狼人阵营则目标出局，当天剩余讨论及放逐取消并入夜；目标为好人阵营则骑士出局，胜负未分时继续讨论和投票。决斗出局者没有遗言。')];
   },
 };

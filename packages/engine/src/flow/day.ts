@@ -2,11 +2,11 @@ import { gameText, isEnglishGameLocale } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import type { Ctx } from '../context';
 import { directionLabel, orderList, seatLabel, seatList } from '../text';
-import { err, explodeTool, seatParam, speakTool, textParam } from '../tools';
+import { beginExileVoteTool, err, explodeTool, seatParam, speakTool, textParam } from '../tools';
 import type { Direction, PendingDeaths, Step, StepHandler } from '../types';
 import { applyExplosion, explodeOnOwnTurn, whiteWolfExplosionTools } from './explode';
 import { nextAlive, pkOrder, randomDirection, ringOrder, sheriffOrder } from './order';
-import { canKnightDuel, knightDuelTool, resolveKnightDuel } from '../roles/knight';
+import { canKnightDuelInLegacySpeech, knightDuelTool, resolveKnightDuel } from '../roles/knight';
 import { describeTally, tally, tallyPayload, type Ballot } from './tally';
 
 export type SpeechKind = 'discussion' | 'campaign' | 'pk' | 'sheriff_pk' | 'lastwords';
@@ -37,7 +37,8 @@ export function speechSteps(ctx: Ctx, seat: Seat, kind: SpeechKind, extra: Recor
   const allowExplode = kind === 'lastwords' ? !!extra.allowExplode : true;
   const cancel = (extra.cancelOnExplode as boolean | undefined) ?? true;
   if (allowExplode && ctx.opt<string>('explode.window') === 'between_speeches') {
-    steps.push({ type: 'explode.window', cancelOnExplode: cancel });
+    const discussion = ctx.rules.knightDuelVersion === 2 && kind === 'discussion';
+    steps.push({ type: 'explode.window', cancelOnExplode: cancel, ...(discussion ? { kind } : {}) });
   }
   steps.push({ type: 'speech', seat, kind, ...extra, cancelOnExplode: cancel });
   return steps;
@@ -183,7 +184,7 @@ export const daySteps: Record<string, StepHandler> = {
       if (kind === 'campaign' && (!s.election.candidates.includes(seat) || s.election.withdrawn.includes(seat))) return;
       const tools: ToolSpec[] = [speakTool(kind === 'lastwords' ? gameText(ctx.rules.locale, "发表遗言") : gameText(ctx.rules.locale, SPEECH_LABEL[kind]))];
       if (kind === 'campaign') tools.push(withdrawTool);
-      if (canKnightDuel(ctx, seat, kind)) {
+      if (canKnightDuelInLegacySpeech(ctx, seat, kind)) {
         const targets = ctx.alive().filter((target) => target !== seat);
         if (targets.length) tools.push(knightDuelTool(targets, ctx.rules.locale));
       }
@@ -202,7 +203,7 @@ export const daySteps: Record<string, StepHandler> = {
     },
     validate(ctx, step, seat, call) {
       if (call.tool !== 'knight_duel') return null;
-      if (seat !== step.seat || !canKnightDuel(ctx, seat, step.kind as SpeechKind)) {
+      if (seat !== step.seat || !canKnightDuelInLegacySpeech(ctx, seat, step.kind as SpeechKind)) {
         return err('KNIGHT_DUEL_UNAVAILABLE', gameText(ctx.rules.locale, '现在不能发动骑士决斗'));
       }
       const target = call.args.target;
@@ -234,6 +235,24 @@ export const daySteps: Record<string, StepHandler> = {
       ctx.pub('speech', `${seatLabel(seat, ctx.rules.locale)}${gameText(ctx.rules.locale, SPEECH_LABEL[kind])}：${content}`, { seat, kind, content });
     },
     fallback: (ctx) => ({ tool: 'speak', args: { content: gameText(ctx.rules.locale, "我这轮过。") } }),
+  },
+
+  'exile.prepare': {
+    run(ctx, step) {
+      const closer = (step.order as Seat[]).findLast((seat) => ctx.isAlive(seat));
+      if (closer === undefined) return;
+      const locale = ctx.rules.locale;
+      ctx.ask({
+        step,
+        actors: [closer],
+        tools: () => [beginExileVoteTool(locale)],
+        prompt: () => gameText(locale, '所有玩家已发言，请确认开始放逐投票。'),
+        title: gameText(locale, '放逐投票前'),
+        publicStage: gameText(locale, '放逐投票前'),
+        publicActor: closer,
+      });
+    },
+    fallback: () => ({ tool: 'begin_exile_vote', args: {} }),
   },
 
   'exile.vote': {
@@ -367,6 +386,8 @@ function startDiscussion(ctx: Ctx, first: Seat, dir: Direction, how: string): vo
   ctx.pub('speech.order', gameText(ctx.rules.locale, "{0}。发言顺序：{1}。", how, orderList(order, ctx.rules.locale)), { order, direction: dir, first });
   ctx.pushFront(
     ...order.flatMap((seat) => speechSteps(ctx, seat, 'discussion')),
+    // 收尾交给末位发言者，流程不因骑士是否存活或已用技能而暴露身份线索。
+    ...(s.rules.knightDuelVersion === 2 ? [{ type: 'exile.prepare', order, cancelOnExplode: true }] : []),
     { type: 'exile.vote', round: 1, cancelOnExplode: true },
   );
 }

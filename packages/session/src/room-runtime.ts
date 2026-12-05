@@ -626,13 +626,20 @@ export class RoomRuntimeService {
   private prepareWave(live: RoomRuntimeState): { seat: Seat; action: boolean }[] | null {
     const rec = live.rec;
     const ai = rec.seats.filter((s) => !this.isHuman(rec, s.seat) && rec.state && !seatTasksComplete(rec.state, s.seat));
+    const cue = rec.status === 'running' ? this.actionCue(rec) : null;
+    const canDuel = (seat: Seat) => cue?.interruptTools?.[seat]?.some((tool) => tool.name === 'knight_duel');
+    const beforeVote = (wave: { seat: Seat; action: boolean }[]) => {
+      // 先让骑士处理最后一段发言，再让主持收尾的席位确认开始投票。
+      return cue?.step === 'exile.prepare' && wave.some((entry) => !entry.action && canDuel(entry.seat))
+        ? wave.filter((entry) => !entry.action)
+        : wave;
+    };
     let next = Number.POSITIVE_INFINITY;
     for (const s of ai) {
       const unseen = rec.events.find((e) => e.seq > this.threadFor(live, s.seat).seen);
       if (unseen) next = Math.min(next, unseen.seq);
     }
     if (next !== Number.POSITIVE_INFINITY) {
-      const cue = rec.status === 'running' ? this.actionCue(rec) : null;
       // 同一段发言及其行动邀请一起送出。更早的积压发言仍逐条旁听。
       const first = rec.events.find((e) => e.seq === next)!;
       const canJoin = first.type === 'speech' || first.type === 'wolf.chat' ||
@@ -648,6 +655,7 @@ export class RoomRuntimeService {
         if (thread.seen >= next) continue;
         const before = thread.messages.length;
         this.syncThread(live, s.seat, next);
+        if (canDuel(s.seat)) ensureCue(thread, cue);
         if (thread.messages.slice(before).some((m) => m.role !== 'system')) {
           const action = readyToAct(thread, cue);
           if (action) ensureCue(thread, cue);
@@ -656,10 +664,9 @@ export class RoomRuntimeService {
       }
       rec.heardSeq = next;
       this.ports.scheduleSave(live.rec);
-      return wave;
+      return beforeVote(wave);
     }
     if (rec.status !== 'running' || !rec.state?.pending) return null;
-    const cue = this.actionCue(rec);
     const wave: { seat: Seat; action: boolean }[] = [];
     for (const s of ai) {
       const thread = this.syncThread(live, s.seat);
@@ -671,7 +678,7 @@ export class RoomRuntimeService {
       }
     }
     if (wave.length) this.ports.scheduleSave(live.rec);
-    return wave.length ? wave : null;
+    return wave.length ? beforeVote(wave) : null;
   }
 
   private turnHint(rec: RoomRuntimeRecord): TurnHint {
@@ -684,12 +691,20 @@ export class RoomRuntimeService {
   }
 
   private actionCue(rec: RoomRuntimeRecord): ActionCue | null {
-    const d = rec.state?.pending;
-    if (!d) return null;
-    const actors = waitingSeats(rec.state!).filter((seat) => d.tools[seat]?.length);
+    const state = rec.state;
+    const d = state?.pending;
+    if (!state || !d) return null;
+    const actors = waitingSeats(state).filter((seat) => d.tools[seat]?.length);
     const tool = actors.map((seat) => d.tools[seat]?.[0]?.name).find(Boolean) ?? '';
+    const knight = state.rules.knightDuelVersion === 2 && state.phase === 'day' ? state.players.find((p) => p.role === 'knight' && p.alive) : undefined;
+    const interruptTools = (state.rules.electionVersion ?? 1) >= 3 && d.step.type === 'speech' && d.step.kind === 'campaign'
+      ? Object.fromEntries(state.players.map((p) => {
+        const tools = projectSeat(state, rec.events, p.seat).interrupts;
+        return [p.seat, tools.some((t) => t.name === 'sheriff_withdraw') ? tools : []];
+      }))
+      : knight ? { [knight.seat]: projectSeat(state, rec.events, knight.seat).interrupts.filter((t) => t.name === 'knight_duel') } : undefined;
     return {
-      locale: rec.state!.rules.locale,
+      locale: state.rules.locale,
       id: d.id,
       // 老存档没有边界时，先收齐已有事件，再补本轮问话。
       afterSeq: d.openedAtSeq ?? rec.events.at(-1)?.seq ?? 0,
@@ -698,12 +713,7 @@ export class RoomRuntimeService {
       actors,
       prompts: d.prompts,
       allowedTools: d.tools,
-      ...((rec.state!.rules.electionVersion ?? 1) >= 3 && d.step.type === 'speech' && d.step.kind === 'campaign' ? {
-        interruptTools: Object.fromEntries(rec.state!.players.map((p) => {
-          const tools = projectSeat(rec.state!, rec.events, p.seat).interrupts;
-          return [p.seat, tools.some((t) => t.name === 'sheriff_withdraw') ? tools : []];
-        })),
-      } : {}),
+      ...(interruptTools ? { interruptTools } : {}),
       tool,
       broadcast: d.step.type === 'sheriff.signup' || d.step.type === 'exile.vote' || d.step.type === 'sheriff.vote',
     };
@@ -936,7 +946,8 @@ export class RoomRuntimeService {
       if (result.ok && result.call) {
         const call = clampTexts(result.call, tools);
         const allowed = projection.interrupts.some((t) => t.name === call.tool) &&
-          rec.status === 'running' && projectSeat(rec.state!, rec.events, seat).interrupts.some((t) => t.name === call.tool);
+          rec.status === 'running' && (call.tool !== 'knight_duel' || rec.state!.day === projection.day) &&
+          projectSeat(rec.state!, rec.events, seat).interrupts.some((t) => t.name === call.tool);
         // 旁听生成的普通行动不能借用随后到来的行动许可；错误只作为本次工具反馈返回。
         notToolTurn = !allowed;
         error = !allowed ? gameText(rec.state!.rules.locale, NOT_TOOL_TURN)

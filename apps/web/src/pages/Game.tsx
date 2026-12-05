@@ -272,6 +272,8 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
   }
 
   const p = data.projection;
+  const task = p.task && !p.task.submitted ? p.task : undefined;
+  const shortcut = p.interrupts.find((tool) => tool.name === 'sheriff_withdraw' || tool.name === 'knight_duel');
   const act = async (call: ToolCall, decisionId: string): Promise<string | null> => {
     try {
       const r = await api.act(roomId, token, { decisionId, ...call });
@@ -286,9 +288,9 @@ export function SeatPage({ roomId, token }: { roomId: string; token: string }) {
   return (
     <>
       <TopBar room={room} projection={p} who={who}>
-        {human && ((p.task && !p.task.submitted) || p.interrupts.some((t) => t.name === 'sheriff_withdraw')) && !room.paused && (
-          <button className="btn sm primary" aria-label={t('前往行动：{0}', p.task && !p.task.submitted ? p.task.title : gameText(p.locale ?? room.locale, '退水'))} onClick={() => document.getElementById('player-action')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-            {p.task && !p.task.submitted ? t('轮到你了') : t('可退水')}
+        {human && (task || shortcut) && !room.paused && (
+          <button className="btn sm primary" aria-label={t('前往行动：{0}', task?.title ?? shortcut?.title)} onClick={() => document.getElementById('player-action')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            {task ? t('轮到你了') : t(shortcut?.name === 'knight_duel' ? '可决斗' : '可退水')}
           </button>
         )}
       </TopBar>

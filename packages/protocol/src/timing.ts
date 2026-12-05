@@ -12,7 +12,7 @@ export const DEFAULT_GAME_TIMING: Readonly<GameTiming> = Object.freeze({
 export const defaultGameTiming = (): GameTiming => structuredClone(DEFAULT_GAME_TIMING);
 export function actionKind(step: string): ActionKind {
   if (step === 'speech' || step === 'wolf.discuss') return 'speech';
-  if (step === 'exile.vote' || step === 'sheriff.vote') return 'vote';
+  if (step === 'exile.prepare' || step === 'exile.vote' || step === 'sheriff.vote') return 'vote';
   return 'skill';
 }
 export function parseGameTiming(value: unknown): GameTiming {

@@ -389,7 +389,9 @@ export const mockAdapter: Adapter = {
       return { ok: true, assistant: { role: 'assistant', content: '' }, toolCallIds: [], latencyMs: 0 };
     }
     if (!req.projection) return { ok: false, error: '模拟玩家需要座位投影', toolCallIds: [], latencyMs: 0, fatal: true };
-    const legal = req.projection.task && !req.projection.task.submitted ? req.projection.task.tools : req.tools;
+    const legal = req.projection.task && !req.projection.task.submitted
+      ? [...req.projection.task.tools, ...req.projection.interrupts.filter((tool) => tool.name === 'knight_duel')]
+      : req.tools;
     const call = mockDecision(req.projection, legal);
     return {
       ok: true,

@@ -1,11 +1,11 @@
 import { gameText } from '@werewolf/protocol';
 import type { GameEvent, RuleSet, Seat, ToolCall, ToolSpec } from '@werewolf/protocol';
-import { canonicalAction, expandActionTools } from '@werewolf/protocol';
+import { canonicalAction } from '@werewolf/protocol';
 import { Ctx } from './context';
 import { getRole, getStep, interruptsIn } from './registry';
 import { hashSeed } from './rng';
 import { validateRules } from './rules';
-import { err, normalizeCall, validateArgs } from './tools';
+import { err, interruptTool, normalizeCall, validateArgs } from './tools';
 import type { GameState, RuleError } from './types';
 import { migrateGameState } from './role-data';
 import { evaluateWin } from './flow/win';
@@ -65,6 +65,7 @@ const FALLBACK_TEXT: Record<string, string> = {
   sheriff_signup: '不上警',
   sheriff_vote: '弃票',
   vote: '弃票',
+  begin_exile_vote: '开始放逐投票',
   set_speak_direction: '顺时针',
   badge_dispose: '撕毁警徽',
 };
@@ -169,7 +170,7 @@ function apply(ctx: Ctx, input: SubmitInput): RuleError | null {
   if (!inTask && !input.auto) {
     const intr = interruptsIn(s.rules).find((i) => i.tool === call.tool);
     if (intr && intr.available(ctx, input.seat)) {
-      const spec = expandActionTools([intr.spec(ctx, input.seat)], s.rules).find((tool) => tool.name === call.tool);
+      const spec = interruptTool(ctx, intr, input.seat);
       if (!spec) return err('TOOL_NOT_LEGAL', gameText(ctx.rules.locale, '当前不能使用「{0}」。', call.tool));
       const strict = strictArguments(ctx, spec, call, input.seat);
       if (strict) return strict;

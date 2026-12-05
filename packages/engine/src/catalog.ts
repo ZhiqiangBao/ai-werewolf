@@ -1,7 +1,7 @@
 import { gameText, localizeTool } from '@werewolf/protocol';
 import type { Seat, ToolSpec } from '@werewolf/protocol';
 import { expandActionTools } from '@werewolf/protocol';
-import { seatParam, textParam } from './tools';
+import { beginExileVoteTool, seatParam, textParam } from './tools';
 import { getRole } from './registry';
 import type { GameState } from './types';
 import { abilityCatalog, getAbility } from './abilities';
@@ -16,6 +16,7 @@ export function seatTools(state: GameState, seat: Seat): ToolSpec[] {
   const seats = state.players.map((p) => p.seat);
   const v = state.rules.values;
   const tools: ToolSpec[] = [speakTool(state.rules.locale), voteTool(seats, v['vote.allowAbstain'] === true, state.rules.locale)];
+  if (state.rules.knightDuelVersion === 2) tools.push(beginExileVoteTool(state.rules.locale));
   if (v['sheriff.enabled'] === true) tools.push(...sheriffTools(seats, v['vote.allowAbstain'] === true, (state.rules.electionVersion ?? 1) >= 3, state.rules.locale));
   tools.push(...(getRole(player.role).tools?.({ seats, seat, rules: state.rules }) ?? []));
   for (const id of abilityCatalog(state.rules, player.role)) {
