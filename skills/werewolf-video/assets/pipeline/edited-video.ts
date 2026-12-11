@@ -19,6 +19,7 @@ import { wrapEnglishCaption } from './english-captions';
 import { isPlayerSpeech, portraitEffectRevision, portraitSkillLayer, verticalScene, writeVerticalMentionLayers, writePortraitSkillFrames, type StoryCard } from './vertical-scene';
 import { createSceneRenderer, sceneVersion } from './scene';
 import { readJob } from './compile-edit';
+import { prepareStoryboard, storyboardCaptions } from './storyboard';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingOptions, applyEncodingCli } from './encoding';
 import { videoPerspectiveLabel, verticalVideoTitle } from './video-perspective';
 import { videoAudioLanguage, videoUiLocale, videoRole } from './video-locale';
@@ -122,7 +123,7 @@ async function landscape(image: Buffer, story: StoryCard | undefined, script: Sc
   }
   return canvas.toBuffer('image/png') as Buffer;
 }
-export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean; layout?: 'legacy' | 'war-report' }) {
+export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean; storyboard?: string; layout?: 'legacy' | 'war-report' }) {
   const layout = resolveVideoLayout(options?.layout);
   const sourceDir = resolve(sourcePath), output = resolve(outputPath);
   assert(!within(sourceDir, output) && !within(output, sourceDir), 'Output must be separate from source');
@@ -193,27 +194,27 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       captionWords = words;
       captionMeta = { ...choice.meta, text: quote, sentences: [{ index: 0, text: quote, words }] }; cut = { wordStart: a, wordEnd: b, firstBeginMs: first.begin_time, lastEndMs: last.end_time, sampleStart: start, sampleEnd: end, charStart: extracted.charStart, charEnd: extracted.charEnd, edgePunctuationFromSource: extracted.edgePunctuationFromSource };
     }
-    const captions = captionsFromWords(captionMeta, pcm.length / 24000, source.locale ?? 'zh-CN'); assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(item.kind === 'source' ? item.quote : item.text), 'Caption text mismatch');
+    const captions = options?.storyboard ? storyboardCaptions(captionWords, pcm.length / 24000) : captionsFromWords(captionMeta, pcm.length / 24000, source.locale ?? 'zh-CN'); assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(item.kind === 'source' ? item.quote : item.text), 'Caption text mismatch');
     const frames = Math.ceil(pcm.length / 800 + 5); totalFrames += frames; selected.push({ item, clip, pcm, frames, captions, audioSha256: actualHash, audioFile: file, model, voice, alignment: choice.summary ?? { method: 'provider' }, mentions: layout === 'war-report' ? seatMentionCues(captionWords, script.cast.map(p => p.seat), clip.seat) : [], cut });
   }
+  const board = options?.storyboard ? await prepareStoryboard(options.storyboard, format, script, selected) : undefined;
+  if (board) totalFrames = board.totalFrames;
   assert(totalFrames / 30 <= 720, 'Selection exceeds 720 seconds');
   const encoding = encodingSettings({ ...await readProjectEncodingEnvironment(sourceDir), VIDEO_ENCODER: encoder === 'gpu' ? 'h264_nvenc' : 'libx264', VIDEO_REQUIRE_GPU: encoder === 'gpu' ? '1' : '0' });
   if (options?.validateOnly) { console.log(JSON.stringify({ validated: selected.length, frames: totalFrames, durationSeconds: totalFrames / 30 })); return; }
   const scenes = selected.map(c => ({ ...c.clip, frames: c.frames }));
   let effectStart = 0; const effectClips = scenes.map(scene => { const result = { ...scene, startFrame: effectStart }; effectStart += scene.frames; return result; });
   const relicHashes = layout === 'war-report' ? await Promise.all(['role-tokens-v2.webp', 'skill-actions-v2.webp', 'skill-impacts-v2.webp', 'guard-impact-cels-v3.webp'].map(name => fileDigest(resolve('apps/web/public/art/moon-village', name)))) : undefined;
-  const identity = hash(JSON.stringify({ version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, ...(format === 'vertical' && layout === 'war-report' ? { portraitEffectRevision } : {}), encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
+  const identity = hash(JSON.stringify({ storyboard: board?.digest, version: layout === 'legacy' ? 'edited-video-v4-view-label' : version, ...(layout === 'war-report' ? { layout, captionRevision, videoEffectVersion, relicHashes } : {}), stillSceneRevision, ...(format === 'vertical' && layout === 'war-report' ? { portraitEffectRevision } : {}), encodingVersion: 'rate-v4', sceneVersion, format, encoder, encoding, source: hash(sourceBytes), selection: hash(selectionBytes), narration: hash(narrationBytes), clips: selected.map(c => ({ audio: c.audioSha256, alignment: c.alignment, cut: c.cut })) }));
   await mkdir(output, { recursive: true }); const identityFile = join(output, 'identity.json');
   try { const old = JSON.parse(await readFile(identityFile, 'utf8')); assert.equal(old.identity, identity, 'Output directory belongs to different inputs or settings'); }
   catch (e: any) { if (e.code !== 'ENOENT') throw e; const existing = await import('node:fs/promises').then(fs => fs.readdir(output)); assert(existing.length === 0, 'Output directory is not empty'); await writeFile(identityFile, JSON.stringify({ identity }, null, 2), { flag: 'wx' }); }
   await mkdir(join(output, 'segments'), { recursive: true }); await mkdir(join(output, 'output'), { recursive: true });
   await writeFile(join(output, 'encoding-settings.json'), JSON.stringify(encoding, null, 2));
-  const draw = format === 'horizontal' && layout === 'legacy' ? await createSceneRenderer(script, { theme: selection.theme, viewLabel: videoPerspectiveLabel(script), hideAudioPill: true, layout }) : undefined;
+  const draw = !board && format === 'horizontal' && layout === 'legacy' ? await createSceneRenderer(script, { theme: selection.theme, viewLabel: videoPerspectiveLabel(script), hideAudioPill: true, layout }) : undefined;
   const warDraw = new Map<string, Awaited<ReturnType<typeof createSceneRenderer>>>();
   const parts: Buffer[] = [], allCues: Cue[] = [], mapping: unknown[] = []; let startFrame = 0;
-  for (const [i, c] of selected.entries()) {
-    const stem = String(i).padStart(3, '0');
-    const timed = { ...c.clip, frames: c.frames, startFrame, audioDuration: c.pcm.length / 24000, audioMeta: {} as TimedClip['audioMeta'], captions: c.captions, envelope: [] };
+  async function renderStandard(i: number, c: Prepared, stem: string, timed: TimedClip) {
     const effect = format === 'vertical' && layout === 'war-report' ? clipSkillEffect(script, timed, effectClips, layout) : null;
     let image: Buffer;
     if (format === 'vertical') image = await verticalScene(c.clip, selection.theme, script, c.item.storyCard, layout, effect?.target);
@@ -243,12 +244,19 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       if (wave) await renderWave(args, output, c.pcm, c.frames, layout); else await run(args, output);
       await rename(join(output, partial), join(output, segment)); await writeFile(marker, JSON.stringify({ key, sha256: await fileDigest(join(output, segment)) }));
     }
+    return cached;
+  }
+  const reused = await board?.renderAll(join(output, 'segments'), videoEncodingArgs(encoding), identity);
+  for (const [i, c] of selected.entries()) {
+    const stem = String(i).padStart(3, '0');
+    const timed = { ...c.clip, frames: c.frames, startFrame, audioDuration: c.pcm.length / 24000, audioMeta: {} as TimedClip['audioMeta'], captions: c.captions, envelope: [] };
+    const cached = reused ? reused.has(i) : await renderStandard(i, c, stem, timed);
     const audio = Buffer.alloc(c.frames * 1600); for (let j = 0; j < c.pcm.length; j++) audio.writeInt16LE(c.pcm[j], j * 2); parts.push(audio);
     allCues.push(...c.captions.map(cue => ({ ...cue, start: cue.start + startFrame / 30, end: cue.end + startFrame / 30 })));
     mapping.push({ ...c.item, audioSha256: c.audioSha256, audioFile: c.audioFile, model: c.model, voice: c.voice, startFrame, frames: c.frames, sampleCount: c.pcm.length, alignment: c.alignment, cut: c.cut }); startFrame += c.frames;
     console.log(JSON.stringify({ rendered: i + 1, total: selected.length, id: c.item.id, cached }));
   }
-  const pcm = Buffer.concat(parts); await writeFile(join(output, 'master.wav'), Buffer.concat([wavHeader(pcm.length / 2, 24000), pcm]));
+  const pcm = Buffer.concat(parts); board?.mix(pcm); await writeFile(join(output, 'master.wav'), Buffer.concat([wavHeader(pcm.length / 2, 24000), pcm]));
   await writeFile(join(output, 'segments.ffconcat'), 'ffconcat version 1.0\n' + selected.map((_, i) => `file 'segments/${String(i).padStart(3, '0')}.mp4'`).join('\n') + '\n');
   await writeFile(join(output, 'output', 'subtitles.srt'), srtDocument(allCues));
   const audioLanguage = videoAudioLanguage(script.locale);
@@ -261,19 +269,19 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
   assert(video.width === (format === 'vertical' ? 1080 : 1920) && video.height === (format === 'vertical' ? 1920 : 1080) && Number(video.nb_frames) === totalFrames && video.r_frame_rate === '30/1', 'Video frame verification failed');
   assert(audio?.tags?.language === audioLanguage && Math.abs(Number(video.duration) - Number(audio.duration)) <= 1 / 30 + .05, 'Audio/video verification failed');
   await writeFile(join(output, 'output', 'source-map.json'), JSON.stringify({ roomId: source.roomId, sourceSha256: hash(sourceBytes), identity, clips: mapping }, null, 2));
-  await writeFile(join(output, 'output', 'verification.json'), JSON.stringify({ identity, format, encoding, bitrate, frames: totalFrames, sampleCount: pcm.length / 2, width: video.width, height: video.height, fps: 30, encoder, audioLanguage, videoSha256: await fileDigest(join(output, final)), bytes: (await stat(join(output, final))).size, audioGain: 1, transition: (layout === 'war-report' ? 'hard cuts at every scene and chapter boundary' : transitionDescription) + '; 5 frames silence padding', subjectiveListening: 'not-checked' }, null, 2));
+  await writeFile(join(output, 'output', 'verification.json'), JSON.stringify({ identity, format, encoding, bitrate, frames: totalFrames, sampleCount: pcm.length / 2, width: video.width, height: video.height, fps: 30, encoder, audioLanguage, videoSha256: await fileDigest(join(output, final)), bytes: (await stat(join(output, final))).size, audioGain: 1, transition: board ? board.summary : (layout === 'war-report' ? 'hard cuts at every scene and chapter boundary' : transitionDescription) + '; 5 frames silence padding', subjectiveListening: 'not-checked' }, null, 2));
 }
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('/edited-video.ts')) {
   const opt = (name: string) => process.argv.find(x => x.startsWith(`--${name}=`))?.slice(name.length + 3);
   const jobPath = opt('job');
   if (jobPath) {
     assert(process.argv.slice(2).every(x => x === `--job=${jobPath}` || x === '--validate-only') && process.argv.slice(2).filter(x => x.startsWith('--job=')).length === 1, 'Job cannot be mixed with other flags');
-    const { job, pathAt } = await readJob(jobPath, ['sourceProject', 'selection', 'narrationManifest', 'outputDir', 'format', 'encoder', 'encoding', 'layout']);
+    const { job, pathAt } = await readJob(jobPath, ['sourceProject', 'selection', 'narrationManifest', 'outputDir', 'format', 'encoder', 'encoding', 'layout', 'storyboard']);
     applyEncodingOptions(job.encoding);
     const source = pathAt('sourceProject')!, selection = pathAt('selection')!, narration = pathAt('narrationManifest', false), output = pathAt('outputDir')!;
     assert((job.format === 'vertical' || job.format === 'horizontal') && (job.encoder === 'cpu' || job.encoder === 'gpu'), 'Invalid format or encoder');
     assert(job.layout === undefined || job.layout === 'legacy' || job.layout === 'war-report', 'Invalid layout');
-    await makeEditedVideo(source, selection, narration, output, job.format, job.encoder, { validateOnly: process.argv.includes('--validate-only'), layout: job.layout });
+    await makeEditedVideo(source, selection, narration, output, job.format, job.encoder, { validateOnly: process.argv.includes('--validate-only'), layout: job.layout, storyboard: pathAt('storyboard', false) });
   } else {
     applyEncodingCli(process.argv.slice(2));
     const source = opt('source-project'), selection = opt('selection'), narration = opt('narration-manifest'), output = opt('output-dir'), format = opt('format'), encoder = opt('encoder'), layout = opt('layout');

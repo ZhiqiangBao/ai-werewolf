@@ -50,6 +50,32 @@ node node_modules/tsx/dist/cli.mjs scripts/video/synthesize-narration.ts --job=�
 
 先看 `--check-only` 输出每段 `cached` 或 `pending` 与凭据提示；它不调用服务，也不证明 ASR 就绪。确认将外发的文本及费用路线已授权后执行第二条。每版在 `outputDir/脚本ID/` 生成 WAV、元数据与 `narration-manifest.json`；缓存由端点、模型、声音、文本及参数绑定。缓存异常会保留并停止以供检查。启用 ASR 后差异产生 `needs-review`，对照原音及原文，确认别名后恢复；真实词时不足则按[音频核对](local-asr.md)处理。实际文字、对齐和听感分别记录，切勿把转写通过当作听审通过。
 
+## 横屏插画分镜
+
+中文上帝视角的已结束对局可在横屏 `edit` 版本里加 `"storyboard": "分镜.json"`。该项可省略，普通剪辑仍使用现有布局。制作清单中的路径相对清单解析，低层渲染 job 中的路径相对 job 解析。分镜里的本地图片和配乐路径均相对分镜文件。下例展示如何给一段已审原话安排两个镜头。
+
+```json
+{
+  "images": { "hall": "art/议事厅.png", "cast": "art/双人立绘.png", "close": "art/递徽.png" },
+  "portraits": {
+    "1": { "image": "cast", "column": 0, "columns": 2 },
+    "2": { "image": "cast", "column": 1, "columns": 2 }
+  },
+  "scenes": [
+    { "id": "speech-a", "hold": 12, "shots": [
+      { "at": 0, "mode": "split", "seats": [1, 2] },
+      { "at": 90, "mode": "art", "image": "close", "zoom": 1.1, "x": 0.5, "y": 0.4 }
+    ] }
+  ]
+}
+```
+
+- 在实际分镜中给每个座位配置立绘。横向等宽分栏从 0 计，单张图用 0 和 1。首选竖版半身像，眼睛在上三分之一处。必需的 `hall` 和叙事插画使用横版图。授权范围、身份和角色资料沿用上帝视角记录。
+- `scenes` 与已审稿件逐项同序、同 ID。一秒 30 帧，`at` 从该段开头算，首镜为 0，后续镜头严格递增。`hold` 在原有尾部留白后额外停留 0 到 300 帧，保留原话的时间对齐。整版至多 720 秒。用 `edited-video.ts --job=… --validate-only` 核实总帧数。
+- `solo` 取一个座位，`split` 取两个，`cast` 取二至五个，均用 `seats` 排列。`title` 展示已审故事卡。`art` 用 `image` 指向自备插画，`zoom` 范围为 1 到 3，`x`、`y` 从 0 到 1 指定取景位置。可用 `glint` 对图中物件加一束光，`x`、`y` 是原图中的归一化坐标，`at` 相对当前镜头计帧。`caption` 可取 `headline`、`detail` 或 `both`，只使用稿件中已审的文字。
+- `vote` 用于两名候选人中一名被放逐的计票段，从第 0 帧开始，读取实际票数、警长和弃票记录。`badge` 展示截至本段已发生的移交，终局读取真实胜方。成片需复核身份、受赠人与开票顺序。
+- 可在分镜顶层设置 `score`，使用已获授权、含片尾淡出的单声道 24 kHz PCM16 WAV，总采样数等于总帧数乘以 800。先不带配乐预检时长，确认分镜后再按帧配乐。验收时检查全片对话、字幕和配乐的相对响度。分镜、插画和配乐的变化会使旧渲染失效。
+
 ## 选择、渲染与验收
 
 每一版及格式使用独立输出目录；源项目与输出不能互相包含。编辑 job JSON 使用 `sourceProject`、`selection`、`narrationManifest`、`outputDir`、`format`（`vertical` 或 `horizontal`）、`encoder`（`cpu` 或 `gpu`），路径相对 job 文件。精华两个 job 指向同一 selection 与旁白 manifest，输出目录和格式不同。改变编码或画面源时另建输出目录，并复用已核验的配音，不重新合成。先 `--validate-only`，成功会输出 `validated`、`frames`、`durationSeconds`；然后运行正式命令：
