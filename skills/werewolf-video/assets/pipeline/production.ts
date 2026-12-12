@@ -7,8 +7,6 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fields } from './compile-edit';
-import { readStoryboard } from './storyboard';
-import { readStage } from './stage';
 import { deliverEdition } from './deliver-edition';
 import { encodingSettings } from './encoding';
 import { hostingRevision } from './hosting';
@@ -23,7 +21,7 @@ import { verticalVideoTitle } from './video-perspective';
 import type { Clip, Script, VoiceCatalog } from './project';
 import { asrProviderForLocale, ensureLocalAsrReady, type AsrProvider } from '../../packages/session/src/asr';
 
-type Edition = { id: string; kind: 'full' | 'edit' | 'sample'; format: 'horizontal' | 'vertical'; layout?: VideoLayout; storyboard?: string; stage?: string; playerSeat?: number; cut?: string; selection?: string; materialsDir?: string };
+type Edition = { id: string; kind: 'full' | 'edit' | 'sample'; format: 'horizontal' | 'vertical'; layout?: VideoLayout; playerSeat?: number; cut?: string; selection?: string; materialsDir?: string };
 type Cut = { manuscript: string; reviewFile: string; narrationAsr?: 'qwen-token-plan' };
 type Production = { roomId: string; editions: Edition[]; cuts?: Record<string, Cut>; workDir?: string; dataDir?: string; masterProject?: string; deliveryRoot?: string;
   uiLocale?: string; theme?: string; ttsModel?: string; asrAliases?: string | Record<string,string>; asrProvider?: string; alignmentProvider?: string; encoder?: 'auto' | 'cpu' | 'gpu'; encoding?: RateRequest };
@@ -54,15 +52,7 @@ function validate(job: Production) {
   assert(!job.encoder || ['auto','cpu','gpu'].includes(job.encoder), 'Invalid encoder');
   const ids = new Set<string>();
   for (const edition of job.editions) {
-    fields(edition, ['id','kind','format','layout','storyboard','stage','playerSeat','cut','selection','materialsDir'], 'edition');
-    if (edition.stage !== undefined) {
-      assert(typeof edition.stage === 'string' && edition.stage.trim() && !edition.storyboard && edition.kind === 'edit'
-        && edition.format === 'horizontal' && edition.playerSeat === undefined, 'Stage animation requires a horizontal god-view edit');
-    }
-    if (edition.storyboard !== undefined) {
-      assert(typeof edition.storyboard === 'string' && edition.storyboard.trim() && edition.kind === 'edit' &&
-        edition.format === 'horizontal' && edition.playerSeat === undefined, 'Storyboards require a horizontal god-view edit');
-    }
+    fields(edition, ['id','kind','format','layout','playerSeat','cut','selection','materialsDir'], 'edition');
     if (edition.layout !== undefined) assert(['legacy', 'war-report'].includes(edition.layout), 'Invalid edition layout');
     assert(component(edition.id) && !ids.has(edition.id.toLowerCase()), 'Invalid or duplicate edition ID'); ids.add(edition.id.toLowerCase());
     assert(['full','edit','sample'].includes(edition.kind) && ['horizontal','vertical'].includes(edition.format), 'Invalid edition kind or format');
@@ -157,8 +147,6 @@ export async function produce(requestFile: string, args: string[]) {
   const usesStillScene = (e: Edition) => e.format === 'vertical' || e.kind === 'edit';
   const editionKey = async (e: Edition, includeStillSceneRevision = true, legacyReceipt = false) => {
     const digest = createHash('sha256').update(JSON.stringify(['perspective-v2', legacyReceipt ? 'day-night-hard-cut-v1' : transitionRevision, e.playerSeat ? null : legacyReceipt ? 'recorded-seat-choices-v2' : hostingRevision, e, rate, encoder, job.uiLocale, job.theme, job.ttsModel, job.asrProvider, job.alignmentProvider, e.cut && job.cuts![e.cut].narrationAsr, master]));
-    if (e.stage) digest.update((await readStage(resolve(base,e.stage))).digest);
-    if (e.storyboard) digest.update((await readStoryboard(resolve(base, e.storyboard))).digest);
     if (includeStillSceneRevision && usesStillScene(e)) digest.update(legacyReceipt ? 'decoded-stills-straight-rgba-v1' : stillSceneRevision);
     if (!legacyReceipt) {
       const source = await json<Script>(exportFor(e.playerSeat));
@@ -190,10 +178,6 @@ export async function produce(requestFile: string, args: string[]) {
   const lock = join(work, '.production-lock');
   await mkdir(lock).catch(error => { if (error.code === 'EEXIST') throw Error('This production is already running. After an interrupted run, remove its inactive lock: ' + lock); throw error; });
   try {
-    if (mode === '--check-only') {
-      for (const edition of job.editions) if (edition.stage) await readStage(resolve(base, edition.stage));
-      for (const edition of job.editions) if (edition.storyboard) await readStoryboard(resolve(base, edition.storyboard));
-    }
     if (mode !== '--record-publication' && mode !== '--deliver-only') {
       for (const seat of views) {
         const project = sourceFor(seat), fresh = !existsSync(project);
@@ -322,9 +306,7 @@ export async function produce(requestFile: string, args: string[]) {
           }
           const dir = join(editionDir,'render-' + (await editionKey(e)).slice(0,16));
           const renderJob = join(editionDir,'render.json');
-          await save(renderJob,{sourceProject:src,selection,narrationManifest:narration,outputDir:dir,format:e.format,encoder,
-            ...(e.storyboard ? {storyboard:resolve(base,e.storyboard)} : {}),
-            ...(e.stage ? {stage:resolve(base,e.stage)} : {})});
+          await save(renderJob,{sourceProject:src,selection,narrationManifest:narration,outputDir:dir,format:e.format,encoder});
           await child('edited-video',['--job=' + renderJob]);
           output = {video:join(dir,'output','highlights-' + e.format + '.mp4'),subtitles:join(dir,'output','subtitles.srt')};
         } else {

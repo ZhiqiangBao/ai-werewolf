@@ -31,20 +31,7 @@ function genericTitle(value: string): boolean {
     .replace(/[\p{P}\p{S}\s]/gu, '');
   return remainder.length === 0;
 }
-function requestsTitle(prompt: string, title: string): boolean {
-  const lines = title.split(/\r?\n/);
-  if (prompt.includes(title)) return true;
-  return lines.length > 1 && lines.every(nonempty) && ['「」','“”'].some(([open,close]) =>
-    prompt.includes(open + lines.join(close + '换行' + open) + close));
-}
-
-function forbidsAllText(prompt: string, title: string): boolean {
-  // Resolve “除此之外” only after an explicit, matching instruction to render the title.
-  const directive = /唯一文字(?:是|为|必须逐字为)[^。！？；\n]{0,20}?[「“][^。！？；\n]+[」”]/.exec(prompt);
-  if (directive && requestsTitle(directive[0], title)) {
-    const end = directive.index + directive[0].length;
-    prompt = prompt.slice(0,end) + prompt.slice(end).replace(/除此之外[，, ]*不要任何文字/g, '');
-  }
+function forbidsAllText(prompt: string): boolean {
   return prompt.split(/[。！？；;!?\n]+/).some((clause) => {
     const permitsTitle = /(?:除|除了|除去)[^。；;\n]{0,20}(?:标题|短题|文字)[^。；;\n]{0,12}(?:外|以外|之外)/i.test(clause) ||
       /\b(?:except|apart from|other than)\b[^.;\n]{0,30}\b(?:title|headline|text)\b/i.test(clause);
@@ -76,8 +63,8 @@ export async function validatePublicationMaterials(input: {
   if (!nonempty(material.title) || publicationTitle(input.copy) !== material.title.trim()) issues.push('发布标题与定稿文案不一致');
   if (nonempty(material.title) && genericTitle(material.title)) issues.push('发布标题只有类型或视角套语，请写出本版真实看点');
   if (nonempty(material.coverTitle) && genericTitle(material.coverTitle)) issues.push('封面短标题只有类型或视角套语，请写出本版真实看点');
-  if (!nonempty(material.coverTitle) || !nonempty(material.submittedPrompt) || !requestsTitle(material.submittedPrompt, material.coverTitle)) issues.push('实际生图提示词必须包含定稿封面短标题');
-  else if (forbidsAllText(material.submittedPrompt, material.coverTitle)) issues.push('实际生图提示词要求无字，必须由模型与画面一起绘制定稿短标题');
+  if (!nonempty(material.coverTitle) || !nonempty(material.submittedPrompt) || !material.submittedPrompt.includes(material.coverTitle)) issues.push('实际生图提示词必须包含定稿封面短标题');
+  else if (forbidsAllText(material.submittedPrompt)) issues.push('实际生图提示词要求无字，必须由模型与画面一起绘制定稿短标题');
   if (!/^[0-9a-f]{64}$/.test(material.coverSha256 ?? '')) issues.push('缺少最终封面 SHA-256');
   else try {
     const cover = await readFile(input.coverFile);
