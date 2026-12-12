@@ -14,22 +14,55 @@ import type { Script } from './project';
 import type { Sequence } from './storyboard';
 
 const renderer = new URL('./stage.py', import.meta.url);
-type Unit = Sequence & { pcm: Int16Array };
+type Unit = Sequence & { pcm: Int16Array; words?: Timing[] };
 type Shot = { at: number; eye: number[]; aim: number[]; endEye?: number[]; endAim?: number[]; fov: number; roll?: number };
 type Direction = { id: string; seats: number[]; shots: Shot[] };
-type Stage = { music?: string; direction?: Direction[] };
+const framing = ['wide','pair','face','reaction','eyes','hands','over','profile','fade'] as const;
+export type CelShot = { at: number; view: typeof framing[number]; focus?: number; push?: number };
+export type CelCut = { id: string; seats: number[]; shots: CelShot[] };
+export type Cel = { album: string; cuts?: CelCut[] };
+type Stage = { music?: string; direction?: Direction[]; cel?: Cel };
+type Timing = { text: string; begin_time: number; end_time: number };
+
+// Preserve silences at word boundaries. A rounded vowel narrows the mouth independently of its opening.
+export function articulation(words: Timing[], levels: number[]) {
+  let j=0;
+  return levels.map((level,i) => {
+    const ms = (i+.5)*1000/30;
+    while (j<words.length && words[j].end_time<=ms) j++;
+    const w=words[j];
+    if (!w || w.begin_time>ms) return { open: 0, round: 0 };
+    const phase = (ms-w.begin_time)/Math.max(1, w.end_time-w.begin_time);
+    const accent = Math.sin(Math.PI*phase);
+    const closure = /[八不别白把被闭怕平没必某们]/.test(w.text) && phase<.19;
+    const rounded = /[我五用毒如说出就救轮输果做徽末过主昨]/.test(w.text);
+    return { open: closure ? 0 : Math.min(1,level*(.65+.59*accent)), round: rounded ? .38+.58*accent : 0 };
+  });
+}
 
 export async function readStage(path: string) {
   const raw = await readFile(path), digest = createHash('sha256').update(raw);
   const stage: Stage = JSON.parse(raw.toString());
-  fields(stage, ['direction','music'], 'stage');
+  fields(stage, ['direction','music','cel'], 'stage');
+  if (stage.cel !== undefined) {
+    assert(!stage.direction, 'Select only one stage style');
+    fields(stage.cel,['album','cuts'],'cel');
+    if (stage.cel.cuts !== undefined) assert(Array.isArray(stage.cel.cuts) && stage.cel.cuts.length, 'Expected directed cuts');
+    assert(typeof stage.cel.album === 'string' && stage.cel.album.trim(), 'Missing 2D artwork album');
+    stage.cel.album = resolve(dirname(path),stage.cel.album);
+    const { readAlbum } = await import('./cel-actor');
+    const album = await readAlbum(stage.cel.album);
+    for (const file of [stage.cel.album, ...Object.values(album.images)]) digest.update(await fileDigest(file));
+  }
   if (stage.direction !== undefined) assert(Array.isArray(stage.direction) && stage.direction.length, 'Expected directed scenes');
   if (stage.music !== undefined) {
     assert(typeof stage.music === 'string' && stage.music.trim());
     stage.music = resolve(dirname(path), stage.music);
     digest.update(await fileDigest(stage.music));
   }
-  for (const file of ['stage.ts','stage.py','stage_engine.py','stage_people.py','stage_sculpt.py','stage_world.py']) {
+  const files = stage.cel ? ['stage.ts','cel-draw.ts','cel-actor.ts','cel-scene.ts'] :
+    ['stage.ts','stage.py','stage_engine.py','stage_people.py','stage_sculpt.py','stage_world.py'];
+  for (const file of files) {
     digest.update(await readFile(new URL(file, import.meta.url)));
   }
   return { stage, digest: digest.digest('hex') };
@@ -62,10 +95,11 @@ export function stagePlan(stage: Stage, format: string, script: Script, units: U
     && (script.locale ?? 'zh-CN') === 'zh-CN' && (script.uiLocale ?? 'zh-CN') === 'zh-CN', 'Stage requires a completed Chinese god-view landscape edit');
   const seats = script.cast.map(p => p.seat);
   assert(seats.length >= 4 && seats.length <= 12 && new Set(seats).size === seats.length && units.length, 'Stage requires 4-12 players and a nonempty edit');
-  if (stage.direction) assert.deepEqual(stage.direction.map(d => d.id),units.map(u => u.item.id),'Directions must match the reviewed edit');
+  const cuts = stage.cel?.cuts ?? stage.direction;
+  if (cuts) assert.deepEqual(cuts.map(d => d.id),units.map(u => u.item.id),'Directions must match the reviewed edit');
   let start = 0, previous = -1;
   return units.map((u, index) => {
-    const clip = u.clip, direction = stage.direction?.[index];
+    const clip = u.clip, direction = cuts?.[index];
     const frames = u.frames + actionHold(clip);
     assert(Number.isSafeInteger(frames) && u.frames > 0 && start + frames <= 720*30,'Stage duration must be within 720 seconds');
     if (direction) {
@@ -76,6 +110,16 @@ export function stagePlan(stage: Stage, format: string, script: Script, units: U
       assert(direction.shots[0]?.at === 0, 'Camera must start on the first frame');
       let last = -1;
       for (const s of direction.shots) {
+        if (stage.cel) {
+          fields(s,['at','view','focus','push'],'2D shot');
+          assert('view' in s && framing.includes(s.view), 'Unknown 2D framing');
+          assert(s.focus === undefined || direction.seats.includes(s.focus), 'Camera focus is offstage');
+          assert(Number.isInteger(s.at) && s.at>last && s.at<frames, 'Invalid 2D shot timing');
+          assert(s.push === undefined || (Number.isFinite(s.push) && Math.abs(s.push) <= .4), 'Invalid camera movement');
+          last=s.at;
+          continue;
+        }
+        assert('eye' in s, 'Expected camera position');
         fields(s, ['at','eye','aim','endEye','endAim','fov','roll'], 'camera');
         assert(Number.isInteger(s.at) && s.at > last && s.at < frames && s.fov >= 16 && s.fov <= 75 && Number.isFinite(s.roll ?? 0), 'Invalid camera timing or field of view');
         for (const xyz of [s.eye,s.aim,s.endEye ?? s.eye,s.endAim ?? s.aim]) {
@@ -108,19 +152,22 @@ export function stagePlan(stage: Stage, format: string, script: Script, units: U
       const actor = kind === 'seer.result' ? caster : clip.seat;
       assert(direction.seats.includes(target) && (!actor || direction.seats[0] === actor), 'Stage the acting seat first and include the target');
     }
+    const levels = syllables(u.pcm,frames);
+    const lips = stage.cel && u.words?.length ? articulation(u.words,levels) : undefined;
     const event = { id: u.item.id, start, frames, kind, day: clip.day, night: clip.phase === 'night',
       seat: clip.seat, target, caster,
       result: kind !== 'seer.result' ? undefined : facts?.data.result === 'good' ? '好人' : facts?.data.result === 'wolf' ? '狼人' : undefined,
       dead: dead.filter(n => seats.includes(n)), deaths: facts?.data.deaths ?? [],
       transfer: transfer?.data.to ? { from:transfer.data.from, to:transfer.data.to, at:findAt(transfer.data.to) ?? 0 } : undefined,
-      direction, captions:u.captions, voice:syllables(u.pcm, frames) };
+      direction:stage.direction?.[index], cel:stage.cel?.cuts?.[index], captions:u.captions,
+      voice:lips?.map(v=>v.open) ?? levels, round:lips?.map(v=>v.round) };
     start += frames;
     previous = clip.sourceSeq;
     return event;
   });
 }
 
-type Scene = ReturnType<typeof stagePlan>[number];
+export type Scene = ReturnType<typeof stagePlan>[number];
 export async function stageAtlas(dir: string, script: Script, scenes: Scene[], film: boolean) {
   const { createCanvas } = createRequire(import.meta.url)(process.env.VIDEO_CANVAS_MODULE || '@napi-rs/canvas') as typeof import('@napi-rs/canvas');
   const width = 2048, height = 2048;
@@ -197,7 +244,7 @@ export async function prepareStage(file: string, format: string, script: Script,
   if (music) assert(music.sampleRate===24000 && music.samples.length===totalFrames*800,'Score must be a frame-aligned mono 24 kHz WAV');
   units.forEach((u,i)=>{ u.frames = scenes[i].frames; });
   return {
-    totalFrames, digest, summary:{ stage: film?'film':'auto', digest, music:!!music },
+    totalFrames, digest, summary:{ stage: stage.cel ? (stage.cel.cuts?'cel-film':'cel-auto') : (film?'film':'auto'), digest, music:!!music },
     mix(pcm: Buffer) {
       if (!music) return;
       for (let i=0;i<music.samples.length;i++) {
@@ -211,11 +258,18 @@ export async function prepareStage(file: string, format: string, script: Script,
         const saved=JSON.parse(await readFile(marker,'utf8'));
         if (saved.identity===identity && saved.sha256===await fileDigest(output)) return new Set(scenes.keys());
       } catch { /* Render missing or changed inputs. */ }
-      const job=join(folder,'stage.json');
-      const seats=script.cast.map(p=>p.seat);
-      await writeFile(job,JSON.stringify({ scenes,seats,film,wolves:script.cast.filter(p=>p.role==='werewolf').map(p=>p.seat),atlas:await stageAtlas(folder,script,scenes,film) }));
-      await record(output+'.partial.mp4',job,codec);
-      await rename(output+'.partial.mp4',output);
+      if (stage.cel) {
+        const { createCelPainter } = await import('./cel-scene');
+        const { encode } = await import('./storyboard');
+        const draw = await createCelPainter(stage.cel,script.cast,scenes);
+        await encode(output,codec,totalFrames,frame=>draw(frame).data());
+      } else {
+        const job=join(folder,'stage.json');
+        const seats=script.cast.map(p=>p.seat);
+        await writeFile(job,JSON.stringify({ scenes,seats,film,wolves:script.cast.filter(p=>p.role==='werewolf').map(p=>p.seat),atlas:await stageAtlas(folder,script,scenes,film) }));
+        await record(output+'.partial.mp4',job,codec);
+        await rename(output+'.partial.mp4',output);
+      }
       await writeFile(marker,JSON.stringify({identity,sha256:await fileDigest(output)}));
       return new Set<number>();
     }

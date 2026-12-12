@@ -57,7 +57,7 @@ function validate(job: Production) {
     fields(edition, ['id','kind','format','layout','storyboard','stage','playerSeat','cut','selection','materialsDir'], 'edition');
     if (edition.stage !== undefined) {
       assert(typeof edition.stage === 'string' && edition.stage.trim() && !edition.storyboard && edition.kind === 'edit'
-        && edition.format === 'horizontal' && edition.playerSeat === undefined, '3D stage requires a horizontal god-view edit');
+        && edition.format === 'horizontal' && edition.playerSeat === undefined, 'Stage animation requires a horizontal god-view edit');
     }
     if (edition.storyboard !== undefined) {
       assert(typeof edition.storyboard === 'string' && edition.storyboard.trim() && edition.kind === 'edit' &&

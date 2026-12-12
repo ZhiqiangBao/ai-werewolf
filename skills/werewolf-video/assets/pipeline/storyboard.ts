@@ -148,7 +148,7 @@ export function storyboardCaptions(source: { text: string; begin_time: number; e
   return cues;
 }
 
-async function encode(file: string, codec: string[], frames: number, paint: (frame: number) => Buffer) {
+export async function encode(file: string, codec: string[], frames: number, paint: (frame: number) => Buffer) {
   const partial = file + '.partial.mp4';
   const encoder = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '1920x1080', '-framerate', '30', '-i', 'pipe:0', '-an', ...codec, partial],

@@ -39,7 +39,7 @@ type Item = SourceItem | NarrationItem;
 interface Selection { roomId: string; sourceSha256: string; reviewed: boolean; theme: string; items: Item[]; review?: any; reviewBinding?: string }
 interface NarrationClip { id: string; text: string; audioFile: string; audioSha256: string; model: string; voice: string; afterSourceSeq: number }
 interface NarrationManifest { roomId: string; sourceSha256: string; clips: NarrationClip[] }
-interface Prepared { item: Item; clip: Clip; pcm: Int16Array; frames: number; captions: Cue[]; audioSha256: string; audioFile: string; model: string; voice: string; alignment: unknown; mentions: ReturnType<typeof seatMentionCues>; cut?: unknown }
+interface Prepared { item: Item; clip: Clip; pcm: Int16Array; words?: { text: string; begin_time: number; end_time: number }[]; frames: number; captions: Cue[]; audioSha256: string; audioFile: string; model: string; voice: string; alignment: unknown; mentions: ReturnType<typeof seatMentionCues>; cut?: unknown }
 const within = (parent: string, child: string) => { const r = relative(parent, child); return !r || (!r.startsWith('..') && !isAbsolute(r)); };
 /** Preserve word times while assigning only adjacent original punctuation to the excerpt. */
 export function excerptSourceWords<T extends { text: string }>(source: string, mapped: T[], startWord: number, endWord: number, quote: string) {
@@ -197,7 +197,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       captionMeta = { ...choice.meta, text: quote, sentences: [{ index: 0, text: quote, words }] }; cut = { wordStart: a, wordEnd: b, firstBeginMs: first.begin_time, lastEndMs: last.end_time, sampleStart: start, sampleEnd: end, charStart: extracted.charStart, charEnd: extracted.charEnd, edgePunctuationFromSource: extracted.edgePunctuationFromSource };
     }
     const captions = options?.storyboard || options?.stage ? storyboardCaptions(captionWords, pcm.length / 24000) : captionsFromWords(captionMeta, pcm.length / 24000, source.locale ?? 'zh-CN'); assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(item.kind === 'source' ? item.quote : item.text), 'Caption text mismatch');
-    const frames = Math.ceil(pcm.length / 800 + 5); totalFrames += frames; selected.push({ item, clip, pcm, frames, captions, audioSha256: actualHash, audioFile: file, model, voice, alignment: choice.summary ?? { method: 'provider' }, mentions: layout === 'war-report' ? seatMentionCues(captionWords, script.cast.map(p => p.seat), clip.seat) : [], cut });
+    const frames = Math.ceil(pcm.length / 800 + 5); totalFrames += frames; selected.push({ item, clip, pcm, frames, captions, words: options?.stage ? captionWords : undefined, audioSha256: actualHash, audioFile: file, model, voice, alignment: choice.summary ?? { method: 'provider' }, mentions: layout === 'war-report' ? seatMentionCues(captionWords, script.cast.map(p => p.seat), clip.seat) : [], cut });
   }
   const board = options?.stage ? await prepareStage(options.stage, format, script, selected) : options?.storyboard ? await prepareStoryboard(options.storyboard, format, script, selected) : undefined;
   if (board) totalFrames = board.totalFrames;
