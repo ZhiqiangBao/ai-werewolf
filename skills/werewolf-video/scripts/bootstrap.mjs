@@ -35,7 +35,7 @@ if (!checkedTarget.startsWith(root + sep)) throw Error('Pipeline directory resol
 const source = fileURLToPath(new URL('../assets/pipeline/', import.meta.url));
 let added = 0, kept = 0;
 for (const file of await readdir(source, { withFileTypes: true })) {
-  if (!file.isFile() || !/^[a-z0-9-]+\.(ts|json)$/.test(file.name)) continue;
+  if (!file.isFile() || !/^(?:[a-z0-9-]+\.(?:ts|json)|stage(?:_engine|_people|_sculpt|_world)?\.py)$/.test(file.name)) continue;
   try { await copyFile(join(source, file.name), join(target, file.name), constants.COPYFILE_EXCL); added++; }
   catch (e) { if (e.code === 'EEXIST') kept++; else throw e; }
 }

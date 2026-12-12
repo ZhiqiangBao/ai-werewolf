@@ -20,6 +20,7 @@ import { isPlayerSpeech, portraitEffectRevision, portraitSkillLayer, verticalSce
 import { createSceneRenderer, sceneVersion } from './scene';
 import { readJob } from './compile-edit';
 import { prepareStoryboard, storyboardCaptions } from './storyboard';
+import { prepareStage } from './stage';
 import { encodingSettings, videoEncodingArgs, verifyEncodingRate, applyEncodingOptions, applyEncodingCli } from './encoding';
 import { videoPerspectiveLabel, verticalVideoTitle } from './video-perspective';
 import { videoAudioLanguage, videoUiLocale, videoRole } from './video-locale';
@@ -123,7 +124,8 @@ async function landscape(image: Buffer, story: StoryCard | undefined, script: Sc
   }
   return canvas.toBuffer('image/png') as Buffer;
 }
-export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean; storyboard?: string; layout?: 'legacy' | 'war-report' }) {
+export async function makeEditedVideo(sourcePath: string, selectionPath: string, narrationManifestPath: string | undefined, outputPath: string, format: 'vertical' | 'horizontal', encoder: 'cpu' | 'gpu', options?: { validateOnly?: boolean; stage?: string; storyboard?: string; layout?: 'legacy' | 'war-report' }) {
+  assert(!(options?.stage && options?.storyboard), 'Select one edit renderer');
   const layout = resolveVideoLayout(options?.layout);
   const sourceDir = resolve(sourcePath), output = resolve(outputPath);
   assert(!within(sourceDir, output) && !within(output, sourceDir), 'Output must be separate from source');
@@ -194,10 +196,10 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
       captionWords = words;
       captionMeta = { ...choice.meta, text: quote, sentences: [{ index: 0, text: quote, words }] }; cut = { wordStart: a, wordEnd: b, firstBeginMs: first.begin_time, lastEndMs: last.end_time, sampleStart: start, sampleEnd: end, charStart: extracted.charStart, charEnd: extracted.charEnd, edgePunctuationFromSource: extracted.edgePunctuationFromSource };
     }
-    const captions = options?.storyboard ? storyboardCaptions(captionWords, pcm.length / 24000) : captionsFromWords(captionMeta, pcm.length / 24000, source.locale ?? 'zh-CN'); assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(item.kind === 'source' ? item.quote : item.text), 'Caption text mismatch');
+    const captions = options?.storyboard || options?.stage ? storyboardCaptions(captionWords, pcm.length / 24000) : captionsFromWords(captionMeta, pcm.length / 24000, source.locale ?? 'zh-CN'); assert.equal(captionContent(captions.map(c => c.text).join('')), captionContent(item.kind === 'source' ? item.quote : item.text), 'Caption text mismatch');
     const frames = Math.ceil(pcm.length / 800 + 5); totalFrames += frames; selected.push({ item, clip, pcm, frames, captions, audioSha256: actualHash, audioFile: file, model, voice, alignment: choice.summary ?? { method: 'provider' }, mentions: layout === 'war-report' ? seatMentionCues(captionWords, script.cast.map(p => p.seat), clip.seat) : [], cut });
   }
-  const board = options?.storyboard ? await prepareStoryboard(options.storyboard, format, script, selected) : undefined;
+  const board = options?.stage ? await prepareStage(options.stage, format, script, selected) : options?.storyboard ? await prepareStoryboard(options.storyboard, format, script, selected) : undefined;
   if (board) totalFrames = board.totalFrames;
   assert(totalFrames / 30 <= 720, 'Selection exceeds 720 seconds');
   const encoding = encodingSettings({ ...await readProjectEncodingEnvironment(sourceDir), VIDEO_ENCODER: encoder === 'gpu' ? 'h264_nvenc' : 'libx264', VIDEO_REQUIRE_GPU: encoder === 'gpu' ? '1' : '0' });
@@ -257,7 +259,7 @@ export async function makeEditedVideo(sourcePath: string, selectionPath: string,
     console.log(JSON.stringify({ rendered: i + 1, total: selected.length, id: c.item.id, cached }));
   }
   const pcm = Buffer.concat(parts); board?.mix(pcm); await writeFile(join(output, 'master.wav'), Buffer.concat([wavHeader(pcm.length / 2, 24000), pcm]));
-  await writeFile(join(output, 'segments.ffconcat'), 'ffconcat version 1.0\n' + selected.map((_, i) => `file 'segments/${String(i).padStart(3, '0')}.mp4'`).join('\n') + '\n');
+  await writeFile(join(output, 'segments.ffconcat'), 'ffconcat version 1.0\n' + (options?.stage ? "file 'segments/stage.mp4'" : selected.map((_, i) => `file 'segments/${String(i).padStart(3, '0')}.mp4'`).join('\n')) + '\n');
   await writeFile(join(output, 'output', 'subtitles.srt'), srtDocument(allCues));
   const audioLanguage = videoAudioLanguage(script.locale);
   const final = `output/highlights-${format}.mp4`, partialFinal = `output/highlights-${format}.partial.mp4`;
@@ -276,12 +278,12 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/edited-video.ts')) {
   const jobPath = opt('job');
   if (jobPath) {
     assert(process.argv.slice(2).every(x => x === `--job=${jobPath}` || x === '--validate-only') && process.argv.slice(2).filter(x => x.startsWith('--job=')).length === 1, 'Job cannot be mixed with other flags');
-    const { job, pathAt } = await readJob(jobPath, ['sourceProject', 'selection', 'narrationManifest', 'outputDir', 'format', 'encoder', 'encoding', 'layout', 'storyboard']);
+    const { job, pathAt } = await readJob(jobPath, ['sourceProject', 'selection', 'narrationManifest', 'outputDir', 'format', 'encoder', 'encoding', 'layout', 'storyboard', 'stage']);
     applyEncodingOptions(job.encoding);
     const source = pathAt('sourceProject')!, selection = pathAt('selection')!, narration = pathAt('narrationManifest', false), output = pathAt('outputDir')!;
     assert((job.format === 'vertical' || job.format === 'horizontal') && (job.encoder === 'cpu' || job.encoder === 'gpu'), 'Invalid format or encoder');
     assert(job.layout === undefined || job.layout === 'legacy' || job.layout === 'war-report', 'Invalid layout');
-    await makeEditedVideo(source, selection, narration, output, job.format, job.encoder, { validateOnly: process.argv.includes('--validate-only'), layout: job.layout, storyboard: pathAt('storyboard', false) });
+    await makeEditedVideo(source, selection, narration, output, job.format, job.encoder, { validateOnly: process.argv.includes('--validate-only'), layout: job.layout, storyboard: pathAt('storyboard', false), stage: pathAt('stage', false) });
   } else {
     applyEncodingCli(process.argv.slice(2));
     const source = opt('source-project'), selection = opt('selection'), narration = opt('narration-manifest'), output = opt('output-dir'), format = opt('format'), encoder = opt('encoder'), layout = opt('layout');

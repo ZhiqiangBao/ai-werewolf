@@ -1,11 +1,12 @@
 {
   "format": "werewolf-video-skill-bundle",
-  "version": 27,
-  "pipelineFiles": 85,
+  "version": 28,
+  "pipelineFiles": 91,
   "artFiles": 15,
   "artPromptFile": "assets/art/moon-village/prompts.json",
   "source": "scripts/video/",
   "features": [
+    "animated-council",
     "illustrated-storyboard",
     "clip-voice-controls",
     "phrase-aware-captions",
@@ -73,5 +74,5 @@
     "portrait-action-card",
     "portrait-actor-choice"
   ],
-  "generatedAt": "2026-12-11T23:43:39.583Z"
+  "generatedAt": "2026-12-12T00:31:07.137Z"
 }
